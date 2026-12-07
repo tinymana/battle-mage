@@ -2,7 +2,7 @@
 
 **Announcer voice ID:** `3VkFsBHdRPqWKsitgYhJ` (built into the record script)
 **Direction:** deep, gravelly epic-fantasy arcade announcer — a 90s cabinet crossed with a war herald. Shout everything, big and reverberant.
-**Settings used by the script:** model `eleven_v3`, stability 0.35, similarity 0.8, style 0.6, speaker boost on, MP3 44.1 kHz 128 kbps.
+**Settings used by the script:** model `eleven_v3`, stability 0.5, similarity 0.8, style 0.6, speaker boost on, MP3 44.1 kHz 128 kbps.
 
 ## Fastest: let the script record them
 In Terminal, inside the `battle-mage` folder (after `git pull` and `npm install`):
