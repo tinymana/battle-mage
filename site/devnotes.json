@@ -2,6 +2,21 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.1.2",
+      "date": "2026-12-07",
+      "title": "The announcer speaks",
+      "items": [
+        {
+          "tag": "new",
+          "text": "A real arcade announcer! Kill streaks, MASSACRE, BOSS INCOMING, ARCHMAGE UNLEASHED, wave clears, level-ups, ultimates and more are now fully voiced."
+        },
+        {
+          "tag": "new",
+          "text": "The bosses talk back. The Goblin King calls his horde and rages when hurt, and the Grand Witch taunts you with her illusions, each in their own voice."
+        }
+      ]
+    },
+    {
       "version": "0.1.1",
       "date": "2026-12-07",
       "title": "The road is 256 waves long",

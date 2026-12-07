@@ -1,3 +1,35 @@
 {
-  "lines": []
+  "lines": [
+    "absolute_zero",
+    "archmage_unleashed",
+    "begin",
+    "boss_defeated",
+    "boss_incoming",
+    "cursed",
+    "double_kill",
+    "eternal_chaos",
+    "flawless",
+    "game_over",
+    "gk_death",
+    "gk_enraged",
+    "gk_summon",
+    "goblin_king",
+    "grand_witch",
+    "gw_death",
+    "gw_enraged",
+    "gw_illusions",
+    "gw_summon",
+    "level_up",
+    "massacre",
+    "meteor_shower",
+    "new_record",
+    "overtime",
+    "panic_max",
+    "spell_fusion",
+    "the_king_has_fallen",
+    "thunderstorm",
+    "title",
+    "triple_kill",
+    "wave_cleared"
+  ]
 }
