@@ -12,7 +12,7 @@ In Terminal, inside the `battle-mage` folder (after `git pull` and `npm install`
 3. Happy with it? Run the same command without `ONLY=double` to record the rest (about 615 characters).
 4. Boss lines use the boss voice automatically. Override with `GOBLIN_KING_VOICE_ID=...` / `GRAND_WITCH_VOICE_ID=...` if you want them different.
 
-**Easiest of all:** download `scripts/battle_mage_voices.sh` and run `zsh ~/Downloads/battle_mage_voices.sh` — no repo or npm needed; it zips the results in Downloads.
+**Easiest of all:** download `scripts/battle_mage_voices.command` and double-click it (or run `zsh ~/Downloads/battle_mage_voices.command`) — no repo or npm needed; it zips the results in Downloads.
 5. Commit and push `public/assets/audio/announcer/` — the game picks the lines up automatically.
 
 Your API key is in ElevenLabs → profile → API Keys. It is only read from the command line, never saved. Existing files are skipped, so re-running never double-spends; to retake a line, delete its mp3 and run again.

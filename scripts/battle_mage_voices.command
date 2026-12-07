@@ -1,6 +1,6 @@
 #!/bin/zsh
 # BATTLE MAGE — record every voice line with ElevenLabs.
-# Run in Terminal:  zsh ~/Downloads/battle_mage_voices.sh
+# Double-click battle_mage_voices.command (or run: zsh ~/Downloads/battle_mage_voices.command)
 # Files go to ~/Downloads/battle-mage-voices/ and are zipped to
 # ~/Downloads/battle-mage-voices.zip — send that zip back to Claude.
 # Already-recorded lines are skipped, so running it again never double-spends credits.
@@ -23,6 +23,7 @@ if [[ -z "$ELEVENLABS_API_KEY" ]]; then
 fi
 if [[ -z "$ELEVENLABS_API_KEY" ]]; then
   echo "No API key, stopping. Find it in ElevenLabs → your profile → API Keys."
+  echo -n "Press Enter to close."; read DUMMY
   exit 1
 fi
 
@@ -33,7 +34,7 @@ echo "Goblin King voice: $GK_VOICE   Grand Witch voice: $GW_VOICE"
 echo ""
 
 # file | voice | text   ([tags] are acting direction for Eleven v3; they aren't spoken)
-LINES=(
+VOICE_LINES=(
   "double_kill|A|[shouting] DOUBLE KILL!"
   "triple_kill|A|[shouting] TRIPLE KILL!"
   "massacre|A|[shouting] MASSACRE!"
@@ -68,8 +69,8 @@ LINES=(
 )
 
 made=0; skipped=0; failed=0
-for entry in "${LINES[@]}"; do
-  file="${entry%%|*}"; rest="${entry#*|}"; who="${rest%%|*}"; text="${rest#*|}"
+for entry in "${VOICE_LINES[@]}"; do
+  IFS="|" read -r file who text <<< "$entry"
   case "$who" in
     A)  voice="$VOICE_ID" ;;
     GK) voice="$GK_VOICE" ;;
@@ -103,3 +104,6 @@ echo "Recorded $made new, skipped $skipped already done, $failed failed."
 cd "$HOME/Downloads" && rm -f battle-mage-voices.zip && zip -qr battle-mage-voices.zip battle-mage-voices -x "*.DS_Store"
 echo "Zip ready: ~/Downloads/battle-mage-voices.zip — send it back to Claude."
 open -R "$HOME/Downloads/battle-mage-voices.zip" 2>/dev/null
+echo ""
+echo -n "Press Enter to close this window."
+read DUMMY
