@@ -1,0 +1,544 @@
+{
+  "generated": "2026-12-07",
+  "note": "Generated from src/art/manifest.ts — edit that file, then run `npm run manifest`.",
+  "sprites": [
+    {
+      "key": "wizard",
+      "category": "wizards",
+      "expected": "assets/wizards/wizard.png",
+      "frameWidth": 18,
+      "frameHeight": 22,
+      "frames": 3,
+      "pivot": [
+        0.5,
+        0.92
+      ],
+      "frameNames": [
+        "idle",
+        "walk",
+        "cast"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "goblin",
+      "category": "enemies",
+      "expected": "assets/enemies/goblin.png",
+      "frameWidth": 12,
+      "frameHeight": 12,
+      "frames": 2,
+      "pivot": [
+        0.5,
+        0.92
+      ],
+      "frameNames": [
+        "idle",
+        "walk"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "goblin_archer",
+      "category": "enemies",
+      "expected": "assets/enemies/goblin_archer.png",
+      "frameWidth": 12,
+      "frameHeight": 12,
+      "frames": 3,
+      "pivot": [
+        0.5,
+        0.92
+      ],
+      "frameNames": [
+        "idle",
+        "walk",
+        "draw"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "orc",
+      "category": "enemies",
+      "expected": "assets/enemies/orc.png",
+      "frameWidth": 22,
+      "frameHeight": 19,
+      "frames": 3,
+      "pivot": [
+        0.5,
+        0.92
+      ],
+      "frameNames": [
+        "idle",
+        "walk",
+        "raise"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "skeleton",
+      "category": "enemies",
+      "expected": "assets/enemies/skeleton.png",
+      "frameWidth": 12,
+      "frameHeight": 16,
+      "frames": 2,
+      "pivot": [
+        0.5,
+        0.92
+      ],
+      "frameNames": [
+        "idle",
+        "walk"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "bone_pile",
+      "category": "enemies",
+      "expected": "assets/enemies/bone_pile.png",
+      "frameWidth": 12,
+      "frameHeight": 7,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.92
+      ],
+      "frameNames": [
+        "pile"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "witch",
+      "category": "enemies",
+      "expected": "assets/enemies/witch.png",
+      "frameWidth": 16,
+      "frameHeight": 20,
+      "frames": 3,
+      "pivot": [
+        0.5,
+        0.92
+      ],
+      "frameNames": [
+        "idle",
+        "walk",
+        "cast"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "imp",
+      "category": "enemies",
+      "expected": "assets/enemies/imp.png",
+      "frameWidth": 10,
+      "frameHeight": 9,
+      "frames": 2,
+      "pivot": [
+        0.5,
+        0.92
+      ],
+      "frameNames": [
+        "flap1",
+        "flap2"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "goblin_king",
+      "category": "bosses",
+      "expected": "assets/bosses/goblin_king.png",
+      "frameWidth": 26,
+      "frameHeight": 25,
+      "frames": 2,
+      "pivot": [
+        0.5,
+        0.92
+      ],
+      "frameNames": [
+        "idle",
+        "walk"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "grand_witch",
+      "category": "bosses",
+      "expected": "assets/bosses/grand_witch.png",
+      "frameWidth": 22,
+      "frameHeight": 26,
+      "frames": 3,
+      "pivot": [
+        0.5,
+        0.92
+      ],
+      "frameNames": [
+        "idle",
+        "sway",
+        "cast"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "p_missile",
+      "category": "spells",
+      "expected": "assets/spells/p_missile.png",
+      "frameWidth": 6,
+      "frameHeight": 6,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "p_fireball",
+      "category": "spells",
+      "expected": "assets/spells/p_fireball.png",
+      "frameWidth": 10,
+      "frameHeight": 8,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "p_ice",
+      "category": "spells",
+      "expected": "assets/spells/p_ice.png",
+      "frameWidth": 10,
+      "frameHeight": 5,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "p_bolt",
+      "category": "spells",
+      "expected": "assets/spells/p_bolt.png",
+      "frameWidth": 12,
+      "frameHeight": 4,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "p_arrow",
+      "category": "spells",
+      "expected": "assets/spells/p_arrow.png",
+      "frameWidth": 10,
+      "frameHeight": 3,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "p_curse",
+      "category": "spells",
+      "expected": "assets/spells/p_curse.png",
+      "frameWidth": 9,
+      "frameHeight": 9,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "p_bullet",
+      "category": "spells",
+      "expected": "assets/spells/p_bullet.png",
+      "frameWidth": 7,
+      "frameHeight": 7,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "p_shard",
+      "category": "spells",
+      "expected": "assets/spells/p_shard.png",
+      "frameWidth": 4,
+      "frameHeight": 3,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "p_ball",
+      "category": "spells",
+      "expected": "assets/spells/p_ball.png",
+      "frameWidth": 7,
+      "frameHeight": 7,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "meteor",
+      "category": "spells",
+      "expected": "assets/spells/meteor.png",
+      "frameWidth": 10,
+      "frameHeight": 8,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "crystal_blue",
+      "category": "ui",
+      "expected": "assets/ui/crystal_blue.png",
+      "frameWidth": 5,
+      "frameHeight": 6,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "crystal_purple",
+      "category": "ui",
+      "expected": "assets/ui/crystal_purple.png",
+      "frameWidth": 5,
+      "frameHeight": 6,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "crystal_gold",
+      "category": "ui",
+      "expected": "assets/ui/crystal_gold.png",
+      "frameWidth": 7,
+      "frameHeight": 8,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "coin",
+      "category": "ui",
+      "expected": "assets/ui/coin.png",
+      "frameWidth": 6,
+      "frameHeight": 6,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    },
+    {
+      "key": "heart",
+      "category": "ui",
+      "expected": "assets/ui/heart.png",
+      "frameWidth": 7,
+      "frameHeight": 7,
+      "frames": 1,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "frameNames": [
+        "default"
+      ],
+      "file": false,
+      "status": "placeholder"
+    }
+  ],
+  "arenas": [
+    {
+      "key": "goblin_forest",
+      "name": "Goblin Forest",
+      "expected": "assets/arenas/goblin_forest.png",
+      "size": [
+        640,
+        320
+      ],
+      "file": false,
+      "available": true
+    },
+    {
+      "key": "haunted_graveyard",
+      "name": "Haunted Graveyard",
+      "expected": "assets/arenas/haunted_graveyard.png",
+      "size": [
+        640,
+        320
+      ],
+      "file": false,
+      "available": false
+    },
+    {
+      "key": "orc_stronghold",
+      "name": "Orc Stronghold",
+      "expected": "assets/arenas/orc_stronghold.png",
+      "size": [
+        640,
+        320
+      ],
+      "file": false,
+      "available": false
+    },
+    {
+      "key": "witchs_swamp",
+      "name": "Witch's Swamp",
+      "expected": "assets/arenas/witchs_swamp.png",
+      "size": [
+        640,
+        320
+      ],
+      "file": false,
+      "available": false
+    },
+    {
+      "key": "royal_courtyard",
+      "name": "Royal Courtyard",
+      "expected": "assets/arenas/royal_courtyard.png",
+      "size": [
+        640,
+        320
+      ],
+      "file": false,
+      "available": false
+    },
+    {
+      "key": "dragons_lair",
+      "name": "Dragon's Lair",
+      "expected": "assets/arenas/dragons_lair.png",
+      "size": [
+        640,
+        320
+      ],
+      "file": false,
+      "available": false
+    },
+    {
+      "key": "kings_throne_room",
+      "name": "King's Throne Room",
+      "expected": "assets/arenas/kings_throne_room.png",
+      "size": [
+        640,
+        320
+      ],
+      "file": false,
+      "available": false
+    },
+    {
+      "key": "eternal_void",
+      "name": "Eternal Void",
+      "expected": "assets/arenas/eternal_void.png",
+      "size": [
+        640,
+        320
+      ],
+      "file": false,
+      "available": false
+    }
+  ],
+  "backgrounds": {
+    "title": "assets/backgrounds/title_scene.jpg",
+    "logo": "assets/branding/logo.png",
+    "throne": "assets/backgrounds/throne_room_small.jpg",
+    "dragonfire": "assets/backgrounds/dragonfire_small.jpg",
+    "lightning": "assets/backgrounds/lightning_stand_small.jpg",
+    "sunset": "assets/backgrounds/sunset_valley_small.jpg"
+  },
+  "audioOverrides": {}
+}

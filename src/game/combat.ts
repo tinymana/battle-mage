@@ -1,0 +1,734 @@
+/**
+ * Projectiles (player + enemy), area zones (spells, telegraphs, spawns) and
+ * spell casting. Every damage number in the game flows through here or
+ * EnemySystem.damage so modifiers apply consistently.
+ */
+import Phaser from 'phaser';
+import { ARENA, CURSE, PANIC } from '../config/balance';
+import { VERSATILITY_BONUS } from '../config/classes';
+import type { EliteMod } from '../config/enemies';
+import { SPELLS, spellDamage, ELEMENT_COLORS } from '../config/spells';
+import type { Element, EnemyId, EntryKind, SlotId, SpellId } from '../config/types';
+import type { EnemySystem } from './enemies';
+import type { Enemy, Proj, Zone, ZoneKind } from './types';
+import type { World } from './world';
+
+const W = ARENA.width;
+const H = ARENA.height;
+const WALL = ARENA.wall;
+const MAX_PROJ = 700;
+
+export interface ZoneInit {
+  kind: ZoneKind;
+  x: number;
+  y: number;
+  r: number;
+  dur: number;
+  dmg?: number;
+  owner?: number;
+  a?: number;
+  b?: number;
+  angle?: number;
+  points?: { x: number; y: number }[];
+}
+
+export class Combat {
+  readonly projs: Proj[] = [];
+  readonly zones: Zone[] = [];
+  private hitBuf: Enemy[] = [];
+  private staticT = 1.1;
+  /** Damage dealt per spell this run (for the game-over breakdown). */
+  readonly damageBySpell: Record<string, number> = {};
+
+  constructor(private w: World, private enemies: EnemySystem) {
+    for (let i = 0; i < MAX_PROJ; i++) {
+      const sprite = w.phaser.add.image(0, 0, 'p_missile').setVisible(false);
+      this.projs.push({
+        id: i, active: false, owner: 'player', x: 0, y: 0, vx: 0, vy: 0, r: 3, dmg: 0, element: 'arcane',
+        life: 0, pierce: 0, hits: [], spell: null, homing: 0, explode: 0, chain: 0, curse: false,
+        minDist: 999, grazed: false, sprite, spin: 0, trail: 0, shrapnel: false,
+      });
+    }
+  }
+
+  // ───────── damage model ─────────
+  elementMult(el: Element): number {
+    const m = this.w.build.mods();
+    if (el === 'fire') return 1 + (m.fireDamage ?? 0);
+    if (el === 'frost') return 1 + (m.frostDamage ?? 0);
+    if (el === 'lightning') return 1 + (m.lightningDamage ?? 0);
+    return 1;
+  }
+
+  /** Damage before crit for a base value. */
+  scale(base: number, el: Element): number {
+    const st = this.w.stats();
+    const versatility = this.w.build.cls.id === 'battle_mage' ? 1 + VERSATILITY_BONUS * this.w.build.disciplinesInvested() : 1;
+    return base * st.spellPower * this.elementMult(el) * versatility * (this.w.panicActive ? PANIC.damageMult : 1);
+  }
+
+  /** Roll a crit against a target and deal damage. Returns the damage dealt. */
+  hit(e: Enemy, base: number, el: Element, spell: SpellId | null, kx = 0, ky = 0, allowCrit = true): number {
+    if (!e.active) return 0;
+    const st = this.w.stats();
+    let dmg = this.scale(base, el);
+    let chance = st.critChance;
+    if (e.burnT > 0) chance += 0.12 * this.w.build.mod('kindling');
+    const crit = allowCrit && Math.random() < chance;
+    if (crit) dmg *= st.critDamage;
+    const wasBurning = e.burnT > 0;
+    const killed = this.enemies.damage(e, dmg, el, kx, ky);
+    this.damageBySpell[spell ?? 'other'] = (this.damageBySpell[spell ?? 'other'] ?? 0) + dmg;
+    if (!e.pile || killed) this.onHitEffects(e, dmg, el, crit, killed, spell);
+    if (crit) {
+      this.w.fx.text(e.x, e.y - e.radius * 2 - 4, `${Math.round(dmg)}!`, '#ffd060');
+      this.w.sfx('crit');
+    } else if (dmg >= 30) this.w.fx.text(e.x, e.y - e.radius * 2 - 4, `${Math.round(dmg)}`, '#ffffff');
+    else this.w.sfx('hit', 1 + Math.random() * 0.2);
+    void wasBurning;
+    return dmg;
+  }
+
+  private onHitEffects(e: Enemy, dmg: number, el: Element, crit: boolean, killed: boolean, spell: SpellId | null) {
+    const m = this.w.build.mods();
+    if (el === 'fire' && m.burn && !killed) {
+      e.burnDps = Math.max(e.burnDps, (dmg * 0.25 * m.burn) / 3);
+      e.burnT = 3;
+    }
+    if (el === 'frost' && !killed) this.enemies.applyFrost(e);
+    if (el === 'lightning' && crit && m.overload) {
+      const r = 26 + 6 * m.overload;
+      this.w.fx.ring(e.x, e.y - 4, r, 0x9fe8ff, 0.25);
+      for (const o of this.enemies.inCircle(e.x, e.y, r, [])) {
+        if (o !== e) this.enemies.damage(o, dmg * 0.4 * m.overload, 'lightning');
+      }
+      this.w.sfx('zap');
+    }
+    void spell;
+  }
+
+  /** Lightning chain from a struck enemy. */
+  chain(from: Enemy, base: number, jumps: number, spell: SpellId | null) {
+    let cur: Enemy | null = from;
+    const visited = new Set<number>([from.id]);
+    let dmg = base * 0.65;
+    for (let j = 0; j < jumps && cur; j++) {
+      const sx: number = cur.x;
+      const sy: number = cur.y - 6;
+      const nxt = this.enemies.nearest(sx, sy + 6, 78, (o) => visited.has(o.id));
+      if (!nxt) break;
+      visited.add(nxt.id);
+      this.w.fx.lightning(sx, sy, nxt.x, nxt.y - 6, 0x9fe8ff, 0.16, 2);
+      this.hit(nxt, dmg, 'lightning', spell);
+      cur = nxt;
+      dmg *= 0.9;
+    }
+  }
+
+  // ───────── projectiles ─────────
+  private alloc(): Proj | null {
+    for (let i = 0; i < MAX_PROJ; i++) {
+      const p = this.projs[i];
+      if (!p.active) return p;
+    }
+    return null;
+  }
+
+  firePlayer(spell: SpellId, x: number, y: number, angle: number, opts: { speed: number; dmg: number; r: number; life: number; pierce?: number; homing?: number; explode?: number; chain?: number; texture: string; element: Element }): Proj | null {
+    const p = this.alloc();
+    if (!p) return null;
+    const st = this.w.stats();
+    const sp = opts.speed * st.projectileSpeed;
+    Object.assign(p, {
+      active: true, owner: 'player', x, y, vx: Math.cos(angle) * sp, vy: Math.sin(angle) * sp, r: opts.r,
+      dmg: opts.dmg, element: opts.element, life: opts.life, pierce: (opts.pierce ?? 0) + this.w.build.mod('pierce'),
+      spell, homing: opts.homing ?? 0, explode: opts.explode ?? 0, chain: opts.chain ?? 0, curse: false,
+      minDist: 999, grazed: false, spin: 0, trail: 0, shrapnel: false,
+    } satisfies Partial<Proj>);
+    p.hits.length = 0;
+    p.sprite.setTexture(opts.texture).setVisible(true).setPosition(x, y).setRotation(angle).setAlpha(1).setScale(1).setDepth(4000).setBlendMode(Phaser.BlendModes.ADD);
+    return p;
+  }
+
+  /** Shatter shrapnel. */
+  playerShard(x: number, y: number, angle: number, dmg: number) {
+    const p = this.firePlayer('ice_shards', x, y, angle, { speed: 200, dmg, r: 2, life: 0.35, texture: 'p_shard', element: 'frost' });
+    if (p) {
+      p.shrapnel = true;
+      p.pierce = 0;
+    }
+  }
+
+  enemyShot(x: number, y: number, angle: number, speed: number, dmg: number, texture: string, opts: { curse?: boolean; homing?: number } = {}): void {
+    const p = this.alloc();
+    if (!p) return;
+    Object.assign(p, {
+      active: true, owner: 'enemy', x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+      r: texture === 'p_arrow' ? 2 : 3, dmg, element: 'dark', life: 6, pierce: 0, spell: null,
+      homing: opts.homing ?? 0, explode: 0, chain: 0, curse: !!opts.curse, minDist: 999, grazed: false,
+      spin: texture === 'p_curse' ? 4 : 0, trail: 0, shrapnel: false,
+    } satisfies Partial<Proj>);
+    p.hits.length = 0;
+    p.sprite.setTexture(texture).setVisible(true).setPosition(x, y).setRotation(angle).setAlpha(1).setScale(1).setDepth(4100).setBlendMode(Phaser.BlendModes.NORMAL);
+  }
+
+  private kill(p: Proj) {
+    if (p.owner === 'enemy' && !p.grazed) {
+      const pl = this.w.player;
+      const nm = PANIC.fill.nearMissRadius + pl.radius;
+      if (p.minDist < nm && p.minDist > pl.radius + p.r && pl.alive) {
+        this.w.addPanic(PANIC.fill.nearMiss);
+        this.w.fx.text(pl.x, pl.y - 22, 'CLOSE!', '#ff9af0');
+      }
+    }
+    if (p.owner === 'player' && p.explode > 0) this.explode(p);
+    p.active = false;
+    p.sprite.setVisible(false);
+  }
+
+  private explode(p: Proj) {
+    const st = this.w.stats();
+    const lvl = p.explode;
+    const r = (16 + lvl * 6) * st.area;
+    this.w.fx.burst(p.x, p.y, 0xff8a1c, 16, 110, 0.4);
+    this.w.fx.burst(p.x, p.y, 0xffd060, 8, 60, 0.3);
+    this.w.fx.ring(p.x, p.y, r, 0xff6a1c, 0.2);
+    this.w.sfx('explosion');
+    for (const e of this.enemies.inCircle(p.x, p.y, r, this.hitBuf)) {
+      this.hit(e, p.dmg * (0.25 + 0.15 * lvl), 'fire', p.spell, 0, 0);
+    }
+    p.explode = 0;
+  }
+
+  // ───────── zones ─────────
+  addZone(z: ZoneInit): Zone {
+    const zone: Zone = {
+      kind: z.kind, x: z.x, y: z.y, r: z.r, t: 0, dur: z.dur, dmg: z.dmg ?? 0, a: z.a ?? 0, b: z.b ?? 0,
+      tick: 0, owner: z.owner ?? -1, done: false, angle: z.angle, points: z.points,
+    };
+    this.zones.push(zone);
+    return zone;
+  }
+
+  /** Telegraphed spawn (portal / burrow) that produces an enemy when it completes. */
+  spawnZone(enemy: EnemyId, x: number, y: number, entry: EntryKind, elite: EliteMod | null, required: boolean, hpScale: number, dur = 0.85): void {
+    const z = this.addZone({ kind: 'spawn', x: Math.max(WALL + 10, Math.min(W - WALL - 10, x)), y: Math.max(WALL + 12, Math.min(H - WALL - 6, y)), r: 10, dur });
+    z.spawn = { enemy, elite, required, hpScale };
+    z.a = entry === 'burrow' ? 1 : 0;
+  }
+
+  clear(): void {
+    for (const p of this.projs) {
+      p.active = false;
+      p.sprite.setVisible(false);
+    }
+    for (const z of this.zones) z.sprite?.destroy();
+    this.zones.length = 0;
+  }
+
+  clearEnemyProjectiles(): void {
+    for (const p of this.projs) {
+      if (p.active && p.owner === 'enemy') {
+        this.w.fx.burst(p.x, p.y, 0xb07aff, 3, 30, 0.3);
+        p.active = false;
+        p.sprite.setVisible(false);
+      }
+    }
+    for (const z of this.zones) if (z.kind === 'smash' || z.kind === 'leap' || z.kind === 'curse_zone') z.done = true;
+  }
+
+  /** Pending required spawns (so a wave doesn't end while portals are open). */
+  pendingRequiredSpawns(): number {
+    let n = 0;
+    for (const z of this.zones) if (z.kind === 'spawn' && !z.done && z.spawn?.required) n++;
+    return n;
+  }
+
+  // ───────── casting ─────────
+  /** Cast an ability/ultimate (cooldown based). Bolts are fired by fireBolt. */
+  castAbility(spell: SpellId): boolean {
+    const def = SPELLS[spell];
+    const pl = this.w.player;
+    const st = this.w.stats();
+    if ((pl.cooldowns[spell] ?? 0) > 0) return false;
+    const cost = this.w.panicActive && PANIC.removeManaCosts ? 0 : def.manaCost;
+    if (pl.mana < cost) {
+      this.w.fx.text(pl.x, pl.y - 26, 'NO MANA', '#6ad8ff');
+      return false;
+    }
+    pl.mana -= cost;
+    pl.cooldowns[spell] = (def.cooldown ?? 1) * (1 - st.cooldownReduction);
+    pl.castAnimT = 0.25;
+    const rank = this.w.build.spellRank(spell);
+    const base = spellDamage(def, rank);
+    const ax = pl.aimX;
+    const ay = pl.aimY;
+    const ang = Math.atan2(ay, ax);
+    const inferno = 1 + 0.3 * this.w.build.mod('inferno');
+    switch (spell) {
+      case 'flame_wall': {
+        const cx = Phaser.Math.Clamp(pl.x + ax * 52, WALL + 8, W - WALL - 8);
+        const cy = Phaser.Math.Clamp(pl.y + ay * 52, WALL + 8, H - WALL - 4);
+        const n = Math.round((def.count ?? 9) * inferno * st.area);
+        const pts = [];
+        for (let i = 0; i < n; i++) {
+          const o = (i - (n - 1) / 2) * 9;
+          pts.push({ x: cx - ay * o, y: cy + ax * o });
+        }
+        this.addZone({ kind: 'flame_wall', x: cx, y: cy, r: (def.radius ?? 9) * st.area, dur: (def.duration ?? 4) * inferno, dmg: base, points: pts });
+        this.w.sfx('cast_fire');
+        break;
+      }
+      case 'flamethrower':
+        this.addZone({ kind: 'flamethrower', x: pl.x, y: pl.y, r: (def.radius ?? 78) * st.area * inferno, dur: (def.duration ?? 1.6) * inferno, dmg: base, a: ((def.spreadDeg ?? 38) * Math.PI) / 180 });
+        this.w.sfx('cast_fire');
+        break;
+      case 'meteor_shower':
+        this.addZone({ kind: 'thunderstorm', x: 0, y: 0, r: (def.radius ?? 30) * st.area, dur: def.duration ?? 3, dmg: base, a: 1, b: (def.duration ?? 3) / (def.count ?? 16) });
+        this.w.callout('METEOR SHOWER!', 'big');
+        this.w.sfx('meteor');
+        break;
+      case 'frost_nova': {
+        const r = (def.radius ?? 72) * st.area;
+        this.w.fx.ring(pl.x, pl.y - 4, r, 0xaaf0ff, 0.35);
+        this.w.fx.ring(pl.x, pl.y - 4, r * 0.6, 0xffffff, 0.25);
+        this.w.fx.burst(pl.x, pl.y - 4, 0xc8f6ff, 40, r * 2.2, 0.4);
+        for (const e of this.enemies.inCircle(pl.x, pl.y, r, this.hitBuf).slice()) {
+          const dx = e.x - pl.x;
+          const dy = e.y - pl.y;
+          const d = Math.hypot(dx, dy) || 1;
+          this.hit(e, base, 'frost', spell, (dx / d) * 120, (dy / d) * 120);
+          if (e.active) this.enemies.freeze(e, def.duration ?? 1.5);
+        }
+        this.w.sfx('nova');
+        break;
+      }
+      case 'blizzard': {
+        const tx = Phaser.Math.Clamp(pl.x + ax * 105, WALL + 20, W - WALL - 20);
+        const ty = Phaser.Math.Clamp(pl.y + ay * 105, WALL + 20, H - WALL - 10);
+        this.addZone({ kind: 'blizzard', x: tx, y: ty, r: (def.radius ?? 60) * st.area, dur: def.duration ?? 5, dmg: base });
+        this.w.sfx('cast_frost');
+        break;
+      }
+      case 'absolute_zero': {
+        this.w.fx.flash(0xc8f6ff, 0.5, 260);
+        this.w.callout('ABSOLUTE ZERO!', 'big');
+        for (const e of this.enemies.list) {
+          if (!e.active || e.state === 'intro') continue;
+          this.hit(e, base, 'frost', spell, 0, 0, false);
+          if (e.active) this.enemies.freeze(e, def.duration ?? 3.2);
+          if (e.active) this.w.fx.burst(e.x, e.y - 6, 0xe8fbff, 4, 40, 0.5);
+        }
+        this.w.sfx('freeze');
+        this.w.sfx('nova');
+        break;
+      }
+      case 'ball_lightning':
+        this.addZone({ kind: 'ball', x: pl.x + ax * 10, y: pl.y - 6 + ay * 10, r: (def.radius ?? 64) * st.area, dur: def.duration ?? 4.5, dmg: base, a: Math.cos(ang) * (def.speed ?? 62) * st.projectileSpeed, b: Math.sin(ang) * (def.speed ?? 62) * st.projectileSpeed });
+        this.w.sfx('cast_lightning');
+        break;
+      case 'thunderstorm':
+        this.addZone({ kind: 'thunderstorm', x: 0, y: 0, r: 18 * st.area, dur: def.duration ?? 6, dmg: base, a: 0, b: 0.15 });
+        this.w.callout('THUNDERSTORM!', 'big');
+        this.w.sfx('thunder');
+        break;
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  /** Fire a bolt spell; returns false if out of mana. */
+  fireBolt(spell: SpellId): boolean {
+    const def = SPELLS[spell];
+    const pl = this.w.player;
+    const cost = this.w.panicActive && PANIC.removeManaCosts ? 0 : def.manaCost;
+    if (pl.mana < cost) return false;
+    pl.mana -= cost;
+    pl.castAnimT = 0.12;
+    const rank = this.w.build.spellRank(spell);
+    const base = spellDamage(def, rank);
+    const ang = Math.atan2(pl.aimY, pl.aimX);
+    const ox = pl.x + pl.aimX * 8;
+    const oy = pl.y - 9 + pl.aimY * 6;
+    const m = this.w.build.mods();
+    const common = { speed: def.speed ?? 250, dmg: base, r: def.radius ?? 3, life: def.life ?? 1.2, element: def.element };
+    switch (spell) {
+      case 'magic_missile':
+        this.firePlayer(spell, ox, oy, ang + (Math.random() - 0.5) * 0.08, { ...common, homing: 3.2, texture: 'p_missile' });
+        this.w.sfx('cast_arcane');
+        break;
+      case 'fireball': {
+        const n = 1 + (m.fireSplit ?? 0);
+        for (let i = 0; i < n; i++) {
+          const a = ang + (n === 1 ? 0 : (i - (n - 1) / 2) * 0.2);
+          this.firePlayer(spell, ox, oy, a, { ...common, explode: m.explode ?? 0, texture: 'p_fireball' });
+        }
+        this.w.sfx('cast_fire');
+        break;
+      }
+      case 'ice_shards': {
+        const n = def.count ?? 3;
+        const spread = ((def.spreadDeg ?? 16) * Math.PI) / 180;
+        for (let i = 0; i < n; i++) {
+          const a = ang + (i - (n - 1) / 2) * (spread / (n - 1));
+          this.firePlayer(spell, ox, oy, a, { ...common, pierce: def.pierce ?? 1, texture: 'p_ice' });
+        }
+        this.w.sfx('cast_frost');
+        break;
+      }
+      case 'lightning_bolt':
+        this.firePlayer(spell, ox, oy, ang + (Math.random() - 0.5) * 0.05, { ...common, chain: m.chain ?? 0, texture: 'p_bolt' });
+        this.w.sfx('cast_lightning');
+        break;
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  /** Called every frame for held bolt slots. */
+  updateBoltSlot(slot: Extract<SlotId, 'primary' | 'secondary'>, held: boolean, dt: number, fallback: SpellId): void {
+    const pl = this.w.player;
+    const spell = this.w.build.slots[slot];
+    if (!spell) return;
+    const def = SPELLS[spell];
+    if (def.kind !== 'bolt') return;
+    pl.boltTimers[slot] = Math.max(-0.05, pl.boltTimers[slot] - dt);
+    if (!held || pl.boltTimers[slot] > 0) return;
+    const st = this.w.stats();
+    let use: SpellId = spell;
+    if (!this.fireBolt(spell)) {
+      if (slot === 'primary' && spell !== fallback) {
+        use = fallback;
+        this.fireBolt(fallback);
+      } else {
+        pl.boltTimers[slot] = 0.2;
+        return;
+      }
+    }
+    pl.boltTimers[slot] += 1 / ((SPELLS[use].rate ?? 3) * st.castSpeed);
+  }
+
+  // ───────── update ─────────
+  update(dt: number): void {
+    const pl = this.w.player;
+    for (const p of this.projs) {
+      if (!p.active) continue;
+      p.life -= dt;
+      if (p.homing > 0) {
+        const target = p.owner === 'player' ? this.enemies.nearest(p.x, p.y, 110) : pl.alive ? pl : null;
+        if (target) {
+          const want = Math.atan2(target.y - (p.owner === 'player' ? 6 : 0) - p.y, target.x - p.x);
+          const cur = Math.atan2(p.vy, p.vx);
+          let d = want - cur;
+          while (d > Math.PI) d -= Math.PI * 2;
+          while (d < -Math.PI) d += Math.PI * 2;
+          const turn = Math.max(-p.homing * dt, Math.min(p.homing * dt, d));
+          const sp = Math.hypot(p.vx, p.vy);
+          p.vx = Math.cos(cur + turn) * sp;
+          p.vy = Math.sin(cur + turn) * sp;
+        }
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.life <= 0 || p.x < -20 || p.x > W + 20 || p.y < -30 || p.y > H + 20) {
+        this.kill(p);
+        continue;
+      }
+      if (p.owner === 'player') {
+        // Trails.
+        p.trail -= dt;
+        if (p.trail <= 0) {
+          p.trail = 0.03;
+          const col = p.spell === 'fireball' ? 0xff8a1c : p.spell === 'lightning_bolt' ? 0x9fe8ff : p.spell === 'ice_shards' ? 0xaaf0ff : 0xc98bff;
+          this.w.fx.spawn(p.x, p.y, -p.vx * 0.05, -p.vy * 0.05, col, 0.22, p.spell === 'fireball' ? 1.5 : 1, 4);
+        }
+        const cands = this.enemies.inCircle(p.x, p.y + 6, p.r, this.hitBuf);
+        let consumed = false;
+        for (const e of cands) {
+          if (p.hits.includes(e.id) || (e.def.id === 'illusion' && false)) continue;
+          p.hits.push(e.id);
+          const kl = Math.hypot(p.vx, p.vy) || 1;
+          const kb = p.spell === 'fireball' ? 70 : 35;
+          this.hit(e, p.dmg, p.element, p.spell, (p.vx / kl) * kb, (p.vy / kl) * kb);
+          if (p.chain > 0 && !p.shrapnel) this.chain(e, p.dmg, p.chain, p.spell);
+          if (p.pierce <= 0) {
+            consumed = true;
+            break;
+          }
+          p.pierce--;
+        }
+        if (consumed) {
+          this.w.fx.burst(p.x, p.y, ELEMENT_COLORS[p.element], 5, 50, 0.25);
+          this.kill(p);
+          continue;
+        }
+        p.sprite.setPosition(Math.round(p.x), Math.round(p.y)).setRotation(Math.atan2(p.vy, p.vx));
+      } else {
+        // Enemy projectile vs player.
+        const dx = pl.x - p.x;
+        const dy = pl.y - 7 - p.y;
+        const d = Math.hypot(dx, dy);
+        if (d < p.minDist) p.minDist = d;
+        if (pl.alive && d < pl.radius + p.r) {
+          if (this.w.damagePlayer(p.dmg, p.x, p.y, { curse: p.curse })) {
+            p.grazed = true;
+            this.kill(p);
+            continue;
+          }
+        }
+        if (p.spin) p.sprite.rotation += p.spin * dt;
+        else p.sprite.setRotation(Math.atan2(p.vy, p.vx));
+        p.sprite.setPosition(Math.round(p.x), Math.round(p.y));
+      }
+    }
+
+    // Static Field aura.
+    const sf = this.w.build.mod('staticField');
+    if (sf && pl.alive) {
+      this.staticT -= dt;
+      if (this.staticT <= 0) {
+        this.staticT = 1.1;
+        const targets = this.enemies.inCircle(pl.x, pl.y, 72, []).filter((e) => !e.pile).slice(0, 1 + sf);
+        for (const e of targets) {
+          this.w.fx.lightning(pl.x, pl.y - 10, e.x, e.y - 6, 0xfff07a, 0.12, 1);
+          this.hit(e, 6 + 4 * sf, 'lightning', null);
+        }
+        if (targets.length) this.w.sfx('zap');
+      }
+    }
+
+    this.updateZones(dt);
+  }
+
+  private updateZones(dt: number) {
+    const pl = this.w.player;
+    const g = this.w.telegraph();
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      const z = this.zones[i];
+      z.t += dt;
+      const f = Math.min(1, z.t / z.dur);
+      switch (z.kind) {
+        case 'smash':
+        case 'leap':
+        case 'curse_zone': {
+          // Enemy telegraph: red (or magenta) circle that fills as it nears impact.
+          const col = z.kind === 'curse_zone' ? 0xff3ad8 : 0xff3040;
+          g.fillStyle(col, 0.1 + f * 0.25);
+          g.fillEllipse(z.x, z.y, z.r * 2, z.r * 1.6);
+          g.lineStyle(1, col, 0.5 + f * 0.5);
+          g.strokeEllipse(z.x, z.y, z.r * 2, z.r * 1.6);
+          g.fillStyle(col, 0.35);
+          g.fillEllipse(z.x, z.y, z.r * 2 * f, z.r * 1.6 * f);
+          if (z.t >= z.dur && !z.done) {
+            z.done = true;
+            const owner = this.enemies.list[z.owner];
+            const ownerAlive = z.owner < 0 || (owner && owner.active && owner.frozenT <= 0) || z.kind !== 'smash';
+            if (ownerAlive) {
+              const dx = (pl.x - z.x) / z.r;
+              const dy = (pl.y - z.y) / (z.r * 0.8);
+              const inside = dx * dx + dy * dy <= 1;
+              if (inside) this.w.damagePlayer(z.dmg, z.x, z.y, { curse: z.kind === 'curse_zone' });
+              else if (dx * dx + dy * dy <= 1.8 && pl.alive) {
+                this.w.addPanic(PANIC.fill.meleeNearMiss);
+                this.w.fx.text(pl.x, pl.y - 22, 'CLOSE!', '#ff9af0');
+              }
+              const col2 = z.kind === 'curse_zone' ? 0xff5ad8 : 0xc7851c;
+              this.w.fx.burst(z.x, z.y, col2, z.kind === 'leap' ? 40 : 18, z.r * 3, 0.45, z.kind === 'leap' ? 2 : 1);
+              this.w.fx.shake(z.kind === 'leap' ? 6 : z.kind === 'smash' ? 3 : 1.5);
+              this.w.sfx(z.kind === 'curse_zone' ? 'curse' : 'smash');
+              if (z.kind === 'leap' && z.a > 0) {
+                for (let k = 0; k < z.a; k++) this.enemyShot(z.x, z.y - 4, (k / z.a) * Math.PI * 2, 95, 12, 'p_bullet');
+              }
+            }
+          }
+          if (z.done) this.zones.splice(i, 1);
+          continue;
+        }
+        case 'spawn': {
+          const burrow = z.a === 1;
+          const col = burrow ? 0x8a5a2e : 0xb05aff;
+          if (burrow) {
+            g.fillStyle(0x2a1a14, 0.4 + f * 0.4);
+            g.fillEllipse(z.x, z.y, 10 + f * 10, 5 + f * 5);
+            if (Math.random() < dt * 30) this.w.fx.spawn(z.x + (Math.random() - 0.5) * 12, z.y, (Math.random() - 0.5) * 40, -40 - Math.random() * 30, col, 0.4, 1, 1, 160);
+          } else {
+            g.lineStyle(2, col, 0.4 + f * 0.6);
+            g.strokeEllipse(z.x, z.y - 6, 6 + f * 14, 10 + f * 18);
+            g.fillStyle(0x140c1c, 0.6);
+            g.fillEllipse(z.x, z.y - 6, 3 + f * 10, 6 + f * 14);
+            if (Math.random() < dt * 25) this.w.fx.spawn(z.x + (Math.random() - 0.5) * 16, z.y - 6 + (Math.random() - 0.5) * 20, 0, -10, 0xd890ff, 0.35);
+          }
+          if (z.t >= z.dur && !z.done && z.spawn) {
+            z.done = true;
+            const e = this.enemies.spawn(z.spawn.enemy, z.x, z.y, { elite: z.spawn.elite, required: z.spawn.required, hpScale: z.spawn.hpScale, dmgMult: 1 + Math.max(0, this.w.wave - 10) * 0.05 });
+            e.inside = true;
+            this.w.fx.burst(z.x, z.y - 4, col, 10, 60, 0.35);
+          }
+          if (z.done) this.zones.splice(i, 1);
+          continue;
+        }
+        case 'flame_wall': {
+          z.tick -= dt;
+          const pts = z.points!;
+          for (const pt of pts) {
+            if (Math.random() < dt * 22) this.w.fx.spawn(pt.x + (Math.random() - 0.5) * 6, pt.y, (Math.random() - 0.5) * 8, -30 - Math.random() * 30, Math.random() < 0.3 ? 0xffd060 : 0xff6a1c, 0.45, 1.5, 1);
+          }
+          g.fillStyle(0xff6a1c, 0.18 * (1 - f * 0.5));
+          for (const pt of pts) g.fillEllipse(pt.x, pt.y, z.r * 1.6, z.r);
+          if (z.tick <= 0) {
+            z.tick = 0.2;
+            const hitSet = new Set<number>();
+            for (const pt of pts) {
+              for (const e of this.enemies.inCircle(pt.x, pt.y, z.r, this.hitBuf)) {
+                if (hitSet.has(e.id)) continue;
+                hitSet.add(e.id);
+                this.hit(e, z.dmg * 0.2, 'fire', 'flame_wall', 0, 0);
+                if (e.active) {
+                  e.burnDps = Math.max(e.burnDps, z.dmg * 0.15);
+                  e.burnT = Math.max(e.burnT, 1.5);
+                }
+              }
+            }
+          }
+          break;
+        }
+        case 'flamethrower': {
+          z.x = pl.x;
+          z.y = pl.y - 8;
+          const ang = Math.atan2(pl.aimY, pl.aimX);
+          this.w.fx.cone(z.x + pl.aimX * 6, z.y + pl.aimY * 6, ang, z.a, Math.random() < 0.4 ? 0xffd060 : 0xff6a1c, 6, z.r * 2.2, 0.38, 1.5);
+          z.tick -= dt;
+          if (z.tick <= 0) {
+            z.tick = 0.1;
+            for (const e of this.enemies.inCircle(z.x, z.y + 8, z.r, this.hitBuf).slice()) {
+              const ea = Math.atan2(e.y - 6 - z.y, e.x - z.x);
+              let d = ea - ang;
+              while (d > Math.PI) d -= Math.PI * 2;
+              while (d < -Math.PI) d += Math.PI * 2;
+              if (Math.abs(d) <= z.a / 2 + 0.12) this.hit(e, z.dmg * 0.1, 'fire', 'flamethrower', pl.aimX * 12, pl.aimY * 12);
+            }
+            this.w.sfx('burn');
+          }
+          break;
+        }
+        case 'blizzard': {
+          g.fillStyle(0xc8f6ff, 0.08 + Math.sin(z.t * 6) * 0.02);
+          g.fillEllipse(z.x, z.y, z.r * 2, z.r * 1.6);
+          g.lineStyle(1, 0xc8f6ff, 0.35);
+          g.strokeEllipse(z.x, z.y, z.r * 2, z.r * 1.6);
+          for (let k = 0; k < 3; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const rr = Math.sqrt(Math.random()) * z.r;
+            this.w.fx.spawn(z.x + Math.cos(a) * rr - 10, z.y + Math.sin(a) * rr * 0.8 - 20, 40, 60, Math.random() < 0.5 ? 0xffffff : 0xaaf0ff, 0.35, 1, 0);
+          }
+          z.tick -= dt;
+          if (z.tick <= 0) {
+            z.tick = 0.25;
+            for (const e of this.enemies.inCircle(z.x, z.y, z.r * 0.9, this.hitBuf).slice()) this.hit(e, z.dmg * 0.25, 'frost', 'blizzard');
+          }
+          break;
+        }
+        case 'ball': {
+          z.x += z.a * dt;
+          z.y += z.b * dt;
+          if (z.x < WALL || z.x > W - WALL) z.a *= -1;
+          if (z.y < WALL || z.y > H - WALL) z.b *= -1;
+          if (!z.sprite) z.sprite = this.w.phaser.add.image(z.x, z.y, 'p_ball').setBlendMode(Phaser.BlendModes.ADD).setDepth(4000);
+          z.sprite.setPosition(z.x, z.y).setScale(1.3 + Math.sin(z.t * 20) * 0.25);
+          if (Math.random() < dt * 30) this.w.fx.spawn(z.x, z.y, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60, 0x9fe8ff, 0.2);
+          z.tick -= dt;
+          if (z.tick <= 0) {
+            z.tick = 0.22;
+            const targets = this.enemies.inCircle(z.x, z.y + 6, z.r, []).filter((e) => !e.pile);
+            targets.sort((p1, p2) => Math.hypot(p1.x - z.x, p1.y - z.y) - Math.hypot(p2.x - z.x, p2.y - z.y));
+            const count = SPELLS.ball_lightning.count ?? 2;
+            for (const e of targets.slice(0, count)) {
+              this.w.fx.lightning(z.x, z.y, e.x, e.y - 6, 0x9fe8ff, 0.12, 2);
+              this.hit(e, z.dmg, 'lightning', 'ball_lightning');
+              const ch = this.w.build.mod('chain');
+              if (ch && e.active) this.chain(e, z.dmg, Math.ceil(ch / 2), 'ball_lightning');
+            }
+            if (targets.length) this.w.sfx('zap');
+          }
+          break;
+        }
+        case 'thunderstorm': {
+          // a=0 thunderstorm (lightning strikes), a=1 meteor shower (telegraphed meteors).
+          z.tick -= dt;
+          if (z.tick <= 0) {
+            z.tick = z.b;
+            const targets = this.enemies.list.filter((e) => e.active && !e.pile && e.state !== 'intro' && e.inside);
+            const tgt = targets.length ? targets[Math.floor(Math.random() * targets.length)] : null;
+            const tx = tgt ? tgt.x + (Math.random() - 0.5) * 10 : 40 + Math.random() * (W - 80);
+            const ty = tgt ? tgt.y : 40 + Math.random() * (H - 80);
+            if (z.a === 0) {
+              this.w.fx.lightning(tx + (Math.random() - 0.5) * 30, -10, tx, ty - 4, 0xfffa9a, 0.18, 3);
+              this.w.fx.burst(tx, ty, 0xfffa9a, 8, 70, 0.3);
+              for (const e of this.enemies.inCircle(tx, ty, z.r, this.hitBuf).slice()) {
+                this.hit(e, z.dmg, 'lightning', 'thunderstorm');
+                const ch = this.w.build.mod('chain');
+                if (ch && e.active) this.chain(e, z.dmg * 0.6, ch, 'thunderstorm');
+              }
+              this.w.sfx('thunder');
+              this.w.fx.shake(1.5);
+            } else {
+              this.addZone({ kind: 'meteor', x: tx, y: ty, r: z.r, dur: 0.7, dmg: z.dmg });
+            }
+          }
+          if (z.a === 0 && Math.random() < 0.05) this.w.fx.flash(0xfffa9a, 0.1, 60);
+          break;
+        }
+        case 'meteor': {
+          g.lineStyle(1, 0xff8a1c, 0.5 + f * 0.5);
+          g.strokeEllipse(z.x, z.y, z.r * 2, z.r * 1.6);
+          g.fillStyle(0xff6a1c, 0.12 + f * 0.2);
+          g.fillEllipse(z.x, z.y, z.r * 2 * f, z.r * 1.6 * f);
+          if (!z.sprite) z.sprite = this.w.phaser.add.image(z.x, z.y, 'meteor').setDepth(7000);
+          z.sprite.setPosition(z.x + (1 - f) * 60, z.y - (1 - f) * 200);
+          this.w.fx.spawn(z.sprite.x, z.sprite.y, 20, -40, 0xff8a1c, 0.3, 1.5);
+          if (z.t >= z.dur && !z.done) {
+            z.done = true;
+            this.w.fx.burst(z.x, z.y, 0xff8a1c, 26, 140, 0.5, 2);
+            this.w.fx.burst(z.x, z.y, 0xffd060, 12, 80, 0.4);
+            this.w.fx.shake(3);
+            this.w.sfx('explosion');
+            for (const e of this.enemies.inCircle(z.x, z.y, z.r, this.hitBuf).slice()) {
+              const dx = e.x - z.x;
+              const dy = e.y - z.y;
+              const d = Math.hypot(dx, dy) || 1;
+              this.hit(e, z.dmg, 'fire', 'meteor_shower', (dx / d) * 140, (dy / d) * 140);
+              if (e.active && this.w.build.mod('burn')) {
+                e.burnDps = Math.max(e.burnDps, z.dmg * 0.1);
+                e.burnT = 3;
+              }
+            }
+          }
+          break;
+        }
+        case 'shock':
+          break;
+      }
+      if (z.t >= z.dur) {
+        z.sprite?.destroy();
+        this.zones.splice(i, 1);
+      }
+    }
+  }
+
+  /** Storm Step: shock around a point. */
+  shockAt(x: number, y: number, dmg: number) {
+    this.w.fx.ring(x, y - 4, 30, 0x9fe8ff, 0.2);
+    for (let k = 0; k < 4; k++) {
+      const a = Math.random() * Math.PI * 2;
+      this.w.fx.lightning(x, y - 6, x + Math.cos(a) * 28, y - 6 + Math.sin(a) * 22, 0x9fe8ff, 0.12, 1);
+    }
+    for (const e of this.enemies.inCircle(x, y, 30, this.hitBuf).slice()) this.hit(e, dmg, 'lightning', null);
+    this.w.sfx('zap');
+  }
+
+  curseDuration(): number {
+    return CURSE.duration;
+  }
+}

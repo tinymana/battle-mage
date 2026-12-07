@@ -1,0 +1,668 @@
+/**
+ * HTML UI controller: main menu, mode select, HUD, pause, game over, options,
+ * bestiary, records, Wizard Tower, callouts and the touch overlay.
+ */
+import type Phaser from 'phaser';
+import { audio } from '../audio/audio';
+import { iconUrl, portraitUrl } from '../art/textures';
+import { BACKGROUNDS } from '../art/manifest';
+import { ARENA } from '../config/balance';
+import { CLASSES } from '../config/classes';
+import { ENEMIES } from '../config/enemies';
+import { SPELLS } from '../config/spells';
+import type { EnemyId, SlotId } from '../config/types';
+import { dailyKey } from '../core/rng';
+import { loadSave, resetSave, writeSave, type Records, type Settings } from '../core/save';
+import { Build } from '../game/build';
+import type { InputManager } from '../game/input';
+import { remoteLeaderboard } from '../net/leaderboard';
+import type { GameScene, GameStartData } from '../scenes/GameScene';
+import { commands, ui, type GameOverData, type HudState } from './bus';
+import { $, fmtNum, fmtTime, h, isTouchDevice } from './dom';
+import { SkillTreeView } from './skilltree';
+import { TouchControls } from './touch';
+
+const SLOT_KEYS: Record<SlotId, string> = { primary: 'LMB', secondary: 'RMB', q: 'Q', e: 'E', ult: 'R' };
+
+export class App {
+  private touch: TouchControls;
+  private skills = new SkillTreeView();
+  private hudEl!: HTMLElement;
+  private hudRefs: Record<string, HTMLElement> = {};
+  private inGame = false;
+  private paused = false;
+  private screens: Record<string, HTMLElement> = {};
+  private touchMode = isTouchDevice();
+  private debug = new URLSearchParams(location.search).has('debug');
+  private selectedClass = 'battle_mage';
+
+  constructor(private game: Phaser.Game, private input: InputManager) {
+    this.touch = new TouchControls(input);
+    document.body.append(this.touch.root, this.skills.el);
+    this.buildHud();
+    this.buildCallouts();
+    this.buildMenu();
+    this.buildPause();
+    this.buildRotate();
+    this.applySettings(loadSave().settings);
+    document.body.classList.toggle('touchmode', this.touchMode);
+    document.body.classList.toggle('desktop', !this.touchMode);
+    this.bindGameEvents();
+    this.bindGlobal();
+    this.layout();
+    window.addEventListener('resize', () => this.layout());
+    window.visualViewport?.addEventListener('resize', () => this.layout());
+    game.scale.on('resize', () => this.layout());
+    setTimeout(() => this.layout(), 100);
+    this.showMenu();
+  }
+
+  // ───────── layout: keep the HUD glued to the letterboxed canvas ─────────
+  private layout() {
+    const c = this.game.canvas;
+    if (!c) return;
+    const r = c.getBoundingClientRect();
+    const s = document.documentElement.style;
+    s.setProperty('--gx', `${r.left}px`);
+    s.setProperty('--gy', `${r.top}px`);
+    s.setProperty('--gw', `${r.width}px`);
+    s.setProperty('--gh', `${r.height}px`);
+    // HUD sizes are authored against a 320px-tall reference so they stay compact on phones.
+    s.setProperty('--u', `${r.height / 320}px`);
+    void ARENA;
+  }
+
+  private bindGlobal() {
+    const unlock = () => audio.unlock();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    window.addEventListener('touchend', unlock);
+    // Switch HUD affordances when the player changes device.
+    // Use pointerType (not mouse events): iOS/Android fire compatibility mouse
+    // events after taps, which must never flip a touch player to desktop mode.
+    let lastTouch = 0;
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        lastTouch = performance.now();
+        this.setTouchMode(true);
+      }
+    }, { capture: true });
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse' && (e.movementX || e.movementY) && performance.now() - lastTouch > 1500) this.setTouchMode(false);
+    });
+    window.addEventListener('keydown', () => {
+      if (performance.now() - lastTouch > 1500) this.setTouchMode(false);
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && !this.inGame) this.closeTopModal();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.inGame && !this.paused) commands.emit('pause', true);
+    });
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
+    document.addEventListener('dblclick', (e) => e.preventDefault());
+  }
+
+  private setTouchMode(t: boolean) {
+    if (this.touchMode === t) return;
+    this.touchMode = t;
+    document.body.classList.toggle('touchmode', t);
+    document.body.classList.toggle('desktop', !t);
+    this.touch.setVisible(t && this.inGame && !this.paused);
+    this.hudRefs.spellbar?.classList.toggle('hidden', t);
+  }
+
+  private applySettings(s: Settings) {
+    audio.setVolumes({ music: s.music, sfx: s.sfx, announcer: s.announcer });
+    this.touch.applySettings(s.controlSize, s.controlOpacity);
+    let crt = document.getElementById('crt');
+    if (s.crt && !crt) {
+      crt = h('div', { id: 'crt' });
+      document.body.append(crt);
+    } else if (!s.crt && crt) crt.remove();
+    const scene = this.scene();
+    if (scene?.fx) {
+      scene.fx.shakeEnabled = s.screenShake;
+      scene.fx.numbersEnabled = s.damageNumbers;
+    }
+  }
+
+  private scene(): GameScene | null {
+    const mgr = this.game.scene;
+    if (!mgr.isActive('game') && !mgr.isPaused('game')) return null;
+    return mgr.getScene('game') as GameScene;
+  }
+
+  // ───────── main menu ─────────
+  private buildMenu() {
+    const bg = h('div', { class: 'bg' });
+    bg.style.backgroundImage = `url(${BACKGROUNDS.title})`;
+    const col = h('div', { class: 'menu-col' },
+      h('button', { class: 'px-btn primary', id: 'btn-play', onclick: () => this.openModeSelect() }, 'PLAY'),
+      h('button', { class: 'px-btn', onclick: () => this.skills.open(new Build(this.selectedClass), { readOnly: true, onClose: () => {} }) }, 'SKILL TREE'),
+      h('button', { class: 'px-btn', onclick: () => this.openTower() }, 'WIZARD TOWER'),
+      h('button', { class: 'px-btn', onclick: () => this.openBestiary() }, 'BESTIARY'),
+      h('button', { class: 'px-btn', onclick: () => this.openRecords() }, 'LEADERBOARDS'),
+      h('button', { class: 'px-btn', onclick: () => this.openOptions() }, 'OPTIONS'),
+    );
+    for (const b of col.querySelectorAll('button')) b.addEventListener('click', () => audio.sfx('ui_click'));
+    const menu = h('div', { id: 'menu', class: 'screen' },
+      bg,
+      h('div', { class: 'shade' }),
+      col,
+      h('div', { class: 'tagline' }, 'SURVIVE THE HORDES', h('br'), 'LEVEL YOUR MAGIC', h('br'), 'DEFEAT THE KING'),
+      h('div', { class: 'studio' }, 'TINY MANA STUDIOS'),
+      h('div', { class: 'version' }, `v${__APP_VERSION__} · PHASE 1`),
+    );
+    document.body.append(menu);
+    this.screens.menu = menu;
+  }
+
+  showMenu(): void {
+    this.inGame = false;
+    this.paused = false;
+    this.touch.setVisible(false);
+    this.hudEl.classList.add('hidden');
+    this.hidePause();
+    this.screens.menu.classList.remove('hidden');
+    audio.playMusic('menu');
+    document.body.classList.remove('unleashed');
+  }
+
+  private closeTopModal() {
+    const open = [...document.querySelectorAll('.screen.dim:not(.hidden)')].pop() as HTMLElement | undefined;
+    if (!open) return;
+    if (open === this.skills.el) this.skills.close();
+    else if (open.id !== 'pause') open.remove();
+  }
+
+  private modal(id: string, title: string, ...body: (Node | string)[]): HTMLElement {
+    document.getElementById(id)?.remove();
+    const close = h('button', { class: 'px-btn close', 'aria-label': 'Close', onclick: () => { audio.sfx('ui_back'); scr.remove(); } }, 'X');
+    const scr = h('div', { id, class: 'screen dim' }, h('div', { class: 'modal panel' }, close, h('h2', { class: 'title' }, title), ...body));
+    scr.addEventListener('pointerdown', (e) => {
+      if (e.target === scr) scr.remove();
+    });
+    document.body.append(scr);
+    return scr;
+  }
+
+  private openModeSelect() {
+    const save = loadSave();
+    const day = dailyKey();
+    const classes = h('div', { class: 'class-row' });
+    for (const c of CLASSES) {
+      classes.append(h('div', { class: `class-chip ${c.id === this.selectedClass ? 'sel' : ''} ${c.available ? '' : 'locked'}` }, c.available ? c.name.toUpperCase() : `${c.name.toUpperCase()} · LOCKED`));
+    }
+    const cls = CLASSES.find((c) => c.id === this.selectedClass)!;
+    const scr = this.modal('modes', 'CHOOSE YOUR TRIAL',
+      h('div', { class: 'mode-cards' },
+        h('button', { class: 'mode-card', id: 'mode-standard', onclick: () => { scr.remove(); this.startGame({ mode: 'standard' }); } },
+          h('h3', {}, 'CAMPAIGN'),
+          'Waves 1-10: the Goblin Uprising, the Goblin King, the Orc Invasion and the Grand Witch. Then Overtime: endless elite waves.',
+          h('div', { class: 'gold', style: 'margin-top:6px' }, `BEST: ${fmtNum(save.records.standard.bestScore)} · WAVE ${save.records.standard.bestWave}`)),
+        h('button', { class: 'mode-card', id: 'mode-daily', onclick: () => { scr.remove(); this.startGame({ mode: 'daily' }); } },
+          h('h3', {}, 'DAILY CHALLENGE'),
+          `Seeded for ${day}: everyone faces identical waves and drops today. Records are kept separately.`,
+          h('div', { class: 'gold', style: 'margin-top:6px' }, `TODAY: ${fmtNum(save.records.daily.byDay[day] ?? 0)}`)),
+      ),
+      h('div', { class: 'tiny muted' }, 'WIZARD'),
+      classes,
+      h('div', { class: 'tiny' }, `${cls.name.toUpperCase()} — starts with ${SPELLS[cls.startingSpell].name}. Passive: ${cls.passiveName} — ${cls.passiveDesc}`),
+      h('div', { class: 'tiny muted' }, this.touchMode ? 'LEFT THUMB: MOVE · RIGHT THUMB: AIM + FIRE · buttons: dash & spells' : 'WASD MOVE · MOUSE AIM · LMB FIRE · ARROWS = 8-WAY FIRE · SPACE DASH · Q/E/R SPELLS · F UNLEASH'),
+    );
+  }
+
+  startGame(data: Omit<GameStartData, 'debug'>): void {
+    audio.unlock();
+    this.screens.menu.classList.add('hidden');
+    document.getElementById('gameover')?.remove();
+    document.getElementById('victory')?.remove();
+    this.hideBannerNow();
+    if (this.touchMode) this.goFullscreen();
+    const mgr = this.game.scene;
+    if (mgr.isActive('game') || mgr.isPaused('game')) mgr.stop('game');
+    mgr.start('game', { ...data, classId: this.selectedClass, debug: this.debug } satisfies GameStartData);
+    this.inGame = true;
+    this.paused = false;
+    this.hudEl.classList.remove('hidden');
+    this.hudRefs.recovery.classList.add('hidden');
+    this.touch.setVisible(this.touchMode);
+    this.hudRefs.spellbar.classList.toggle('hidden', this.touchMode);
+    this.input.reset();
+    setTimeout(() => this.layout(), 50);
+  }
+
+  private goFullscreen() {
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+    try {
+      if (!document.fullscreenElement && el.requestFullscreen) {
+        el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+          const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+          o?.lock?.('landscape').catch(() => {});
+        }).catch(() => {});
+      }
+    } catch {
+      /* iOS Safari: use Add to Home Screen for full screen */
+    }
+  }
+
+  private quitToMenu() {
+    const mgr = this.game.scene;
+    if (mgr.isActive('game') || mgr.isPaused('game')) mgr.stop('game');
+    this.skills.el.classList.add('hidden');
+    this.showMenu();
+  }
+
+  // ───────── HUD ─────────
+  private buildHud() {
+    const r = this.hudRefs;
+    const bar = (cls: string) => {
+      const el = h('div', { class: `bar ${cls}` }, h('i'), h('span'));
+      r[cls] = el;
+      return el;
+    };
+    r.pause = h('button', { class: 'hud-pause', 'aria-label': 'Pause', onclick: () => commands.emit('pause', true) }, 'II');
+    r.level = h('span', {}, 'LV 1');
+    r.skillBadge = h('button', { class: 'skill-badge hidden', onclick: () => this.openRunSkills() }, '+1 SKILL');
+    r.curse = h('span', { class: 'cursed-tag hidden' }, 'CURSED');
+    r.tl = h('div', { class: 'hud-tl' }, r.pause, h('div', { class: 'bars' }, bar('hp'), bar('mp'), bar('xp'), h('div', { class: 'lvl-row' }, r.level, r.skillBadge, r.curse)));
+    r.wave = h('div', { class: 'wave-line' }, 'WAVE 1');
+    r.sub = h('div', { class: 'sub-line' }, '');
+    r.panic = h('div', { class: 'panic', role: 'button', 'aria-label': 'Panic meter — tap to unleash when full', onpointerdown: () => this.input.press('unleash') }, h('i'), h('span', {}, 'PANIC'));
+    r.tc = h('div', { class: 'hud-tc' }, r.wave, r.sub, r.panic);
+    r.score = h('div', { class: 'score' }, '0');
+    r.mult = h('div', { class: 'mult' }, 'x1');
+    r.gold = h('div', { class: 'gold-count' }, '');
+    r.tr = h('div', { class: 'hud-tr' }, r.score, r.mult, r.gold);
+    r.bossName = h('div', { class: 'name' }, '');
+    r.bossBar = h('div', { class: 'bar' }, h('i'));
+    r.boss = h('div', { class: 'boss-bar hidden' }, r.bossName, r.bossBar);
+    r.spellbar = h('div', { class: 'spellbar' });
+    for (const s of ['primary', 'secondary', 'q', 'e', 'ult'] as SlotId[]) {
+      const el = h('div', { class: 'slot', 'data-slot': s }, h('img', { alt: '' }), h('div', { class: 'cd' }), h('div', { class: 'key' }, SLOT_KEYS[s]));
+      r[`slot_${s}`] = el;
+      r.spellbar.append(el);
+    }
+    const dashSlot = h('div', { class: 'slot' }, h('img', { alt: '', src: iconUrl('dash') }), h('div', { class: 'cd' }), h('div', { class: 'key' }, 'SPC'));
+    r.slot_dash = dashSlot;
+    r.spellbar.append(dashSlot);
+    r.recText = h('div', {});
+    r.recSkills = h('button', { class: 'px-btn small', onclick: () => this.openRunSkills() }, 'SKILL TREE');
+    r.recovery = h('div', { class: 'recovery panel hidden' }, r.recText, h('div', { class: 'row' }, r.recSkills, h('button', { class: 'px-btn small primary', id: 'btn-ready', onclick: () => commands.emit('nextWave', undefined) }, 'READY >')));
+    this.hudEl = h('div', { id: 'hud', class: 'hidden' }, r.tl, r.tc, r.tr, r.boss, r.spellbar, r.recovery);
+    document.body.append(this.hudEl);
+  }
+
+  private setBar(el: HTMLElement, v: number, max: number, label?: string) {
+    const pct = `${Math.max(0, Math.min(100, (v / Math.max(1, max)) * 100))}%`;
+    const i = el.firstElementChild as HTMLElement;
+    if (i.style.width !== pct) i.style.width = pct;
+    if (label !== undefined) {
+      const s = el.querySelector('span');
+      if (s && s.textContent !== label) s.textContent = label;
+    }
+  }
+
+  private text(el: HTMLElement, t: string) {
+    if (el.textContent !== t) el.textContent = t;
+  }
+
+  private updateHud(s: HudState) {
+    const r = this.hudRefs;
+    this.setBar(r.hp, s.hp, s.maxHp, `${Math.ceil(s.hp)}/${Math.round(s.maxHp)}`);
+    r.hp.classList.toggle('low', s.hp / s.maxHp < 0.25);
+    this.setBar(r.mp, s.mana, s.maxMana, `${Math.floor(s.mana)}`);
+    this.setBar(r.xp, s.xp, s.xpNext);
+    this.text(r.level, `LV ${s.level}`);
+    r.skillBadge.classList.toggle('hidden', s.points <= 0);
+    this.text(r.skillBadge, `+${s.points} SKILL`);
+    r.curse.classList.toggle('hidden', !s.cursed);
+    this.text(r.wave, `WAVE ${s.wave}`);
+    this.text(r.sub, s.recovery !== null ? `NEXT WAVE IN ${Math.ceil(s.recovery)}` : `FOES ${s.remaining} · ${fmtTime(s.time)}`);
+    this.setBar(r.panic, s.panic, s.panicMax, s.panicActive ? `UNLEASHED ${s.panicLeft.toFixed(1)}` : s.panic >= s.panicMax ? (this.touchMode ? 'TAP: UNLEASH!' : 'F: UNLEASH!') : 'PANIC');
+    r.panic.classList.toggle('full', s.panic >= s.panicMax && !s.panicActive);
+    r.panic.classList.toggle('active', s.panicActive);
+    this.text(r.score, String(Math.round(s.score)).padStart(7, '0'));
+    this.text(r.mult, s.multiplier > 1 ? `x${s.multiplier.toFixed(1)} · ${s.streak}` : s.streak > 1 ? `STREAK ${s.streak}` : 'x1');
+    r.mult.classList.toggle('hot', s.multiplier >= 3);
+    this.text(r.gold, `GOLD ${s.gold}`);
+    if (s.boss) {
+      r.boss.classList.remove('hidden');
+      this.text(r.bossName, `${s.boss.name.toUpperCase()}${s.boss.phase > 1 ? ' — ENRAGED' : ''}`);
+      this.setBar(r.bossBar, s.boss.hp, s.boss.max);
+    } else r.boss.classList.add('hidden');
+    for (const sl of s.slots) {
+      const el = r[`slot_${sl.slot}`];
+      const img = el.querySelector('img') as HTMLImageElement;
+      const want = sl.spell ? iconUrl(sl.spell) : '';
+      if (img.getAttribute('src') !== want) {
+        if (want) img.src = want;
+        else img.removeAttribute('src');
+        el.title = sl.spell ? SPELLS[sl.spell].name : 'Empty';
+      }
+      el.classList.toggle('empty', !sl.spell);
+      el.classList.toggle('nomana', !!sl.spell && !sl.affordable);
+      el.style.setProperty('--cd', String(sl.cdMax > 0 ? Math.min(1, sl.cd / sl.cdMax) : 0));
+    }
+    r.slot_dash.style.setProperty('--cd', String(s.dashMax > 0 ? Math.min(1, s.dashCd / s.dashMax) : 0));
+    if (s.recovery !== null) {
+      this.text(r.recSkills, s.points > 0 ? `SKILL TREE (+${s.points})` : 'SKILL TREE');
+    }
+    // Fade whichever HUD corner the wizard is standing under.
+    const top = s.py < 0.27;
+    r.tl.classList.toggle('fade', top && s.px < 0.34);
+    r.tc.classList.toggle('fade', top && s.px >= 0.3 && s.px <= 0.7);
+    r.tr.classList.toggle('fade', top && s.px > 0.7);
+    this.touch.update(s);
+  }
+
+  // ───────── callouts & banners ─────────
+  private buildCallouts() {
+    document.body.append(h('div', { id: 'callouts' }), h('div', { id: 'banner' }, h('div', { class: 'b-title' }), h('div', { class: 'b-sub' })));
+  }
+
+  private callout(text: string, kind: string) {
+    const box = $('#callouts');
+    while (box.children.length >= 3) box.firstElementChild!.remove();
+    const el = h('div', { class: `callout ${kind}` }, text);
+    box.append(el);
+    setTimeout(() => el.remove(), 1450);
+  }
+
+  private banner(title: string, sub: string, boss = false) {
+    const b = $('#banner');
+    this.text(b.querySelector('.b-title') as HTMLElement, title);
+    this.text(b.querySelector('.b-sub') as HTMLElement, sub);
+    b.classList.toggle('boss', boss);
+    b.classList.remove('show');
+    void b.offsetWidth;
+    b.classList.add('show');
+  }
+
+  private hideBannerNow() {
+    $('#banner').classList.remove('show');
+    $('#callouts').replaceChildren();
+  }
+
+  // ───────── pause ─────────
+  private buildPause() {
+    const p = h('div', { id: 'pause', class: 'screen dim hidden' },
+      h('div', { class: 'modal panel', style: 'width:min(420px,92vw)' },
+        h('h2', { class: 'title' }, 'PAUSED'),
+        h('button', { class: 'px-btn primary', id: 'btn-resume', onclick: () => commands.emit('pause', false) }, 'RESUME'),
+        h('button', { class: 'px-btn', onclick: () => this.openRunSkills() }, 'SKILL TREE'),
+        h('button', { class: 'px-btn', onclick: () => this.openOptions() }, 'OPTIONS'),
+        h('button', { class: 'px-btn danger', onclick: () => { commands.emit('pause', false); this.quitToMenu(); } }, 'QUIT TO MENU'),
+      ),
+    );
+    document.body.append(p);
+    this.screens.pause = p;
+  }
+
+  private hidePause() {
+    this.screens.pause?.classList.add('hidden');
+  }
+
+  private openRunSkills() {
+    const sc = this.scene();
+    if (!sc?.build) return;
+    const wasPaused = this.paused;
+    if (!wasPaused) commands.emit('pause', true);
+    commands.emit('holdRecovery', true);
+    this.screens.pause.classList.add('hidden');
+    this.skills.open(sc.build, {
+      readOnly: false,
+      onChange: () => commands.emit('buildChanged', undefined),
+      onClose: () => {
+        commands.emit('holdRecovery', false);
+        if (!wasPaused) commands.emit('pause', false);
+        else this.screens.pause.classList.remove('hidden');
+      },
+    });
+  }
+
+  // ───────── game events ─────────
+  private bindGameEvents() {
+    ui.on('hud', (s) => this.updateHud(s));
+    ui.on('callout', ({ text, kind }) => this.callout(text, kind));
+    ui.on('banner', ({ title, subtitle, boss }) => this.banner(title, subtitle, boss));
+    ui.on('pause', (p) => {
+      this.paused = p;
+      const skillsOpen = this.skills.isOpen;
+      this.screens.pause.classList.toggle('hidden', !p || skillsOpen);
+      this.touch.setVisible(this.touchMode && this.inGame && !p);
+    });
+    ui.on('recovery', ({ active, wave, bonus }) => {
+      this.hudRefs.recovery.classList.toggle('hidden', !active);
+      if (active) this.hudRefs.recText.replaceChildren(h('div', { class: 'gold' }, `WAVE ${wave} CLEARED`), h('div', {}, `+${fmtNum(bonus)} BONUS`));
+    });
+    ui.on('levelup', () => {
+      /* badge updates through the HUD */
+    });
+    ui.on('victory', ({ title, subtitle }) => {
+      commands.emit('pause', true);
+      this.screens.pause.classList.add('hidden');
+      const scr = h('div', { id: 'victory', class: 'screen dim' },
+        h('div', { class: 'modal panel', style: 'width:min(560px,92vw);text-align:center' },
+          h('h2', { class: 'title' }, title),
+          h('div', { class: 'small' }, subtitle),
+          h('div', { class: 'tiny muted' }, 'The King\'s Royal Army, the Dragon Age and the Mad King himself arrive in Phase 2.'),
+          h('button', { class: 'px-btn primary', onclick: () => { scr.remove(); commands.emit('pause', false); } }, 'FIGHT ON'),
+        ),
+      );
+      document.body.append(scr);
+    });
+    ui.on('gameover', (d) => this.showGameOver(d));
+  }
+
+  private showGameOver(d: GameOverData) {
+    this.inGame = false;
+    this.touch.setVisible(false);
+    this.hudEl.classList.add('hidden');
+    audio.playMusic('menu');
+    const maxDmg = Math.max(1, ...d.damageBySpell.map((x) => x.dmg));
+    const kv = (k: string, v: string, pb = false) => h('div', { class: 'kv' }, h('span', {}, k), h('b', { class: pb ? 'pb' : '' }, v));
+    const isPb = (label: string) => d.newBests.includes(label);
+    const left = h('div', {},
+      h('div', { class: 'tiny muted' }, d.mode === 'daily' ? `DAILY CHALLENGE ${dailyKey()}` : 'CAMPAIGN'),
+      h('div', { class: 'go-big' }, fmtNum(d.score)),
+      kv('Wave reached', String(d.wave), isPb('Wave')),
+      kv('Survival time', fmtTime(d.time), isPb('Survival time')),
+      kv('Enemies defeated', fmtNum(d.kills), isPb('Kills')),
+      kv('Bosses defeated', String(d.bosses), isPb('Bosses')),
+      kv('Best kill streak', String(d.bestStreak), isPb('Kill streak')),
+      kv('Level', String(d.level)),
+      kv('Gold', String(d.gold)),
+      kv('Arcane Essence earned', `+${d.essence}`),
+      d.newBests.length ? h('div', { class: 'pb small', style: 'margin-top:6px' }, `NEW PERSONAL BEST: ${d.newBests.join(', ').toUpperCase()}`) : null,
+    );
+    const right = h('div', { class: 'scroll', style: 'max-height:56vh' }, h('div', { class: 'tiny gold' }, 'DAMAGE BY SPELL'));
+    if (!d.damageBySpell.length) right.append(h('div', { class: 'tiny muted' }, 'No spell damage dealt.'));
+    for (const x of d.damageBySpell.slice(0, 7)) {
+      right.append(h('div', { class: 'dmg-row' }, `${x.name} — ${fmtNum(x.dmg)}`, h('div', { class: 'bar' }, h('i', { style: `width:${(x.dmg / maxDmg) * 100}%` }))));
+    }
+    right.append(h('div', { class: 'tiny gold', style: 'margin-top:8px' }, 'FINAL BUILD'));
+    right.append(h('div', { class: 'tiny' }, d.build.length ? d.build.map((b) => `${b.name} ${b.rank}/${b.max}`).join(' · ') : 'No skills learned'));
+    if (d.discovered.length) {
+      right.append(h('div', { class: 'tiny gold', style: 'margin-top:8px' }, 'DISCOVERED'));
+      right.append(h('div', { class: 'tiny' }, d.discovered.join(' · ')));
+    }
+    right.append(h('div', { class: 'tiny muted', style: 'margin-top:8px' }, 'Equipment drops arrive in Phase 2.'));
+    const scr = h('div', { id: 'gameover', class: 'screen dim' },
+      h('div', { class: 'screen-bg', style: `background-image:url(${BACKGROUNDS.sunset})` }),
+      h('div', { class: 'modal panel', style: 'position:relative' },
+        h('h2', { class: 'title' }, 'THE BATTLE MAGE HAS FALLEN'),
+        h('div', { class: 'go-grid' }, left, right),
+        h('div', { class: 'row' },
+          h('button', { class: 'px-btn primary', id: 'btn-again', onclick: () => { scr.remove(); this.startGame({ mode: d.mode }); } }, 'PLAY AGAIN'),
+          h('button', { class: 'px-btn', onclick: () => { scr.remove(); this.quitToMenu(); this.openTower(); } }, 'WIZARD TOWER'),
+          h('button', { class: 'px-btn', onclick: () => { scr.remove(); this.quitToMenu(); } }, 'MENU'),
+        ),
+      ),
+    );
+    document.body.append(scr);
+    const remote = remoteLeaderboard();
+    if (remote && d.essence > 0) {
+      void remote.submit({ name: 'BATTLE MAGE', score: d.score, wave: d.wave, time: d.time, classId: this.selectedClass, board: d.mode, day: d.mode === 'daily' ? dailyKey() : undefined, version: __APP_VERSION__ });
+    }
+  }
+
+  // ───────── secondary screens ─────────
+  private openOptions() {
+    const save = loadSave();
+    const s = save.settings;
+    const commit = () => {
+      writeSave(save);
+      this.applySettings(s);
+    };
+    const slider = (label: string, key: keyof Settings, min: number, max: number, step: number) => {
+      const input = h('input', { type: 'range', min, max, step, value: String(s[key]) }) as HTMLInputElement;
+      input.addEventListener('input', () => {
+        (s[key] as number) = Number(input.value);
+        commit();
+      });
+      input.addEventListener('change', () => audio.sfx('ui_click'));
+      return h('label', { class: 'opt' }, label, input);
+    };
+    const toggle = (label: string, key: keyof Settings) => {
+      const input = h('input', { type: 'checkbox' }) as HTMLInputElement;
+      input.checked = !!s[key];
+      input.addEventListener('change', () => {
+        (s[key] as boolean) = input.checked;
+        commit();
+        audio.sfx('ui_click');
+      });
+      return h('label', { class: 'opt' }, label, input);
+    };
+    const voice = h('input', { type: 'checkbox' }) as HTMLInputElement;
+    voice.checked = audio.voiceAnnouncer;
+    voice.addEventListener('change', () => {
+      audio.voiceAnnouncer = voice.checked;
+      try {
+        localStorage.setItem('battle-mage.voice', voice.checked ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+    });
+    const scr = this.modal('options', 'OPTIONS',
+      h('div', { class: 'scroll', style: 'max-height:72vh;padding-right:6px' },
+        slider('MUSIC', 'music', 0, 1, 0.05),
+        slider('EFFECTS', 'sfx', 0, 1, 0.05),
+        slider('ANNOUNCER', 'announcer', 0, 1, 0.05),
+        h('label', { class: 'opt' }, 'ANNOUNCER VOICE (DEVICE SPEECH)', voice),
+        slider('TOUCH CONTROL SIZE', 'controlSize', 0.7, 1.4, 0.05),
+        slider('TOUCH CONTROL OPACITY', 'controlOpacity', 0.2, 1, 0.05),
+        toggle('CRT SCANLINES', 'crt'),
+        toggle('SCREEN SHAKE', 'screenShake'),
+        toggle('DAMAGE NUMBERS', 'damageNumbers'),
+        h('div', { class: 'controls-help', style: 'margin-top:10px' },
+          h('div', {}, h('b', {}, 'MOBILE'), ' left thumb anywhere = move · right thumb anywhere = aim & auto-fire · DASH / 2ND / Q / E / ULT buttons · tap PANIC bar or UNLEASH when full'),
+          h('div', {}, h('b', {}, 'KEYBOARD'), ' WASD move · mouse aim · LMB primary · RMB secondary · arrow keys 8-way fire · SPACE dash · Q/E abilities · R ultimate · F unleash · ESC pause'),
+          h('div', {}, h('b', {}, 'CONTROLLER'), ' left stick move · right stick aim + fire · RT primary · LT secondary · A dash · X/Y abilities · B ultimate · LB/RB unleash · START pause'),
+        ),
+        h('div', { class: 'row', style: 'margin-top:10px' },
+          h('button', { class: 'px-btn small', onclick: () => this.goFullscreen() }, 'FULLSCREEN'),
+          h('button', { class: 'px-btn small danger', onclick: () => {
+            if (confirm('Erase all records, essence and settings?')) {
+              resetSave();
+              scr.remove();
+              this.applySettings(loadSave().settings);
+            }
+          } }, 'RESET SAVE'),
+        ),
+        h('div', { class: 'tiny muted', style: 'margin-top:8px' }, 'iPhone/iPad: Share → Add to Home Screen for full-screen landscape play.'),
+      ),
+    );
+  }
+
+  private openBestiary() {
+    const save = loadSave();
+    const cards = h('div', { class: 'cards' });
+    const order: EnemyId[] = ['goblin', 'goblin_archer', 'skeleton', 'orc', 'witch', 'imp', 'goblin_king', 'grand_witch'];
+    for (const id of order) {
+      const def = ENEMIES[id];
+      const rec = save.bestiary[id];
+      const seen = !!rec?.seen;
+      cards.append(h('div', { class: 'card' },
+        h('img', { src: portraitUrl(def.sprite, 3), class: seen ? '' : 'unseen', alt: '' }),
+        h('div', {},
+          h('h4', {}, seen ? def.name.toUpperCase() : '???'),
+          h('div', {}, seen ? def.lore : 'Not yet encountered.'),
+          seen ? h('div', { class: 'gold' }, `DEFEATED ${fmtNum(rec.killed)}${def.boss ? ' · BOSS' : ''}`) : null,
+        ),
+      ));
+    }
+    cards.append(h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Knights, Trolls, Assassins, Necromancers, Dragons, Royal Guards, the Black Knight, the Ancient Dragon and the Mad King arrive in Phase 2.')));
+    this.modal('bestiary', 'BESTIARY', h('div', { class: 'scroll', style: 'max-height:74vh' }, cards));
+  }
+
+  private recordsTable(r: Records) {
+    return h('table', { class: 'rec' },
+      h('tr', {}, h('th', {}, 'Highest score'), h('td', {}, fmtNum(r.bestScore))),
+      h('tr', {}, h('th', {}, 'Highest wave'), h('td', {}, String(r.bestWave))),
+      h('tr', {}, h('th', {}, 'Longest survival'), h('td', {}, fmtTime(r.longestTime))),
+      h('tr', {}, h('th', {}, 'Most enemies in a run'), h('td', {}, fmtNum(r.mostKills))),
+      h('tr', {}, h('th', {}, 'Most bosses in a run'), h('td', {}, String(r.mostBosses))),
+      h('tr', {}, h('th', {}, 'Highest kill streak'), h('td', {}, String(r.bestStreak))),
+      h('tr', {}, h('th', {}, 'Fastest King defeat'), h('td', {}, r.fastestKing ? fmtTime(r.fastestKing) : '— (Phase 2)')),
+      h('tr', {}, h('th', {}, 'Best by class'), h('td', {}, Object.entries(r.byClass).map(([k, v]) => `${CLASSES.find((c) => c.id === k)?.name ?? k}: ${fmtNum(v)}`).join(' · ') || '—')),
+      h('tr', {}, h('th', {}, 'Best by difficulty'), h('td', {}, Object.entries(r.byDifficulty).map(([k, v]) => `${k}: ${fmtNum(v)}`).join(' · ') || '—')),
+    );
+  }
+
+  private openRecords() {
+    const save = loadSave();
+    const body = h('div', { class: 'scroll', style: 'max-height:74vh' });
+    const show = (board: 'standard' | 'daily') => {
+      const r = board === 'daily' ? save.records.daily : save.records.standard;
+      const top = h('table', { class: 'rec' }, h('tr', {}, h('th', {}, '#'), h('th', {}, 'SCORE'), h('th', {}, 'WAVE'), h('th', {}, 'TIME'), h('th', {}, 'DATE')));
+      r.top.forEach((t, i) => top.append(h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, fmtNum(t.score)), h('td', {}, String(t.wave)), h('td', {}, fmtTime(t.time)), h('td', {}, (t.seed ?? t.date).slice(0, 10)))));
+      body.replaceChildren(
+        h('div', { class: 'row' },
+          h('button', { class: `px-btn small ${board === 'standard' ? 'primary' : ''}`, onclick: () => show('standard') }, 'CAMPAIGN'),
+          h('button', { class: `px-btn small ${board === 'daily' ? 'primary' : ''}`, onclick: () => show('daily') }, 'DAILY'),
+        ),
+        this.recordsTable(r),
+        h('div', { class: 'tiny gold', style: 'margin-top:10px' }, 'TOP RUNS'),
+        r.top.length ? top : h('div', { class: 'tiny muted' }, 'No runs yet.'),
+        h('div', { class: 'tiny muted', style: 'margin-top:10px' }, remoteLeaderboard() ? 'Global leaderboard connected.' : 'Global leaderboards are prepared but not configured yet — these are your personal records on this device.'),
+      );
+    };
+    show('standard');
+    this.modal('records', 'LEADERBOARDS', body);
+  }
+
+  private openTower() {
+    const save = loadSave();
+    const c = save.career;
+    const learned = save.spellbook.spellsLearned.map((s) => SPELLS[s as keyof typeof SPELLS]?.name ?? s);
+    const roster = h('div', { class: 'class-row' });
+    for (const k of CLASSES) roster.append(h('div', { class: `class-chip ${k.available ? 'sel' : 'locked'}` }, k.available ? k.name.toUpperCase() : `${k.name.toUpperCase()} · LOCKED`));
+    this.modal('tower', 'WIZARD TOWER',
+      h('div', { class: 'scroll', style: 'max-height:74vh' },
+        h('div', { class: 'small gold' }, `ARCANE ESSENCE: ${fmtNum(c.essence)}`),
+        h('div', { class: 'tiny muted' }, 'Essence is earned from every run. Permanent unlocks (new wizards, starting spells, cosmetics) open in Phase 3 — they will add playstyles, not raw power.'),
+        h('div', { class: 'tiny gold', style: 'margin-top:10px' }, 'WIZARDS'),
+        roster,
+        h('div', { class: 'tiny gold', style: 'margin-top:10px' }, 'CAREER'),
+        h('table', { class: 'rec' },
+          h('tr', {}, h('th', {}, 'Runs'), h('td', {}, fmtNum(c.runs))),
+          h('tr', {}, h('th', {}, 'Enemies defeated'), h('td', {}, fmtNum(c.kills))),
+          h('tr', {}, h('th', {}, 'Bosses defeated'), h('td', {}, fmtNum(c.bosses))),
+          h('tr', {}, h('th', {}, 'Time in battle'), h('td', {}, fmtTime(c.timePlayed))),
+          h('tr', {}, h('th', {}, 'Essence earned (all time)'), h('td', {}, fmtNum(c.totalEssence))),
+        ),
+        h('div', { class: 'tiny gold', style: 'margin-top:10px' }, 'SPELLBOOK'),
+        h('div', { class: 'tiny' }, learned.length ? learned.join(' · ') : 'Learn spells during a run to record them here.'),
+        h('div', { class: 'tiny muted' }, 'Spell fusions (Plasma Storm, Superconductor, Time Freeze...) are discovered in Phase 3.'),
+        h('div', { class: 'tiny gold', style: 'margin-top:10px' }, 'EQUIPMENT COLLECTION'),
+        h('div', { class: 'tiny muted' }, 'Staffs, hats, robes, rings and amulets drop from Phase 2 onward.'),
+      ),
+    );
+  }
+
+  private buildRotate() {
+    document.body.append(h('div', { id: 'rotate' }, h('div', { class: 'phone' }), h('div', { class: 'title', style: 'font-size:14px' }, 'ROTATE YOUR DEVICE'), h('div', { class: 'tiny muted' }, 'BATTLE MAGE plays in landscape.')));
+  }
+}

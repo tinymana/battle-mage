@@ -1,0 +1,85 @@
+/** Messages between the Phaser simulation and the HTML UI. */
+import { Emitter } from '../core/events';
+import type { SlotId, SpellId } from '../config/types';
+
+export interface SlotHud {
+  slot: SlotId;
+  spell: SpellId | null;
+  cd: number;
+  cdMax: number;
+  affordable: boolean;
+}
+
+export interface HudState {
+  hp: number;
+  maxHp: number;
+  mana: number;
+  maxMana: number;
+  xp: number;
+  xpNext: number;
+  level: number;
+  points: number;
+  wave: number;
+  waveTitle: string;
+  remaining: number;
+  score: number;
+  multiplier: number;
+  streak: number;
+  panic: number;
+  panicMax: number;
+  panicActive: boolean;
+  panicLeft: number;
+  time: number;
+  gold: number;
+  dashCd: number;
+  dashMax: number;
+  cursed: boolean;
+  slots: SlotHud[];
+  boss: { name: string; hp: number; max: number; phase: number } | null;
+  recovery: number | null;
+  /** Player position as fractions of the arena (for fading the HUD out of the way). */
+  px: number;
+  py: number;
+}
+
+export interface GameOverData {
+  score: number;
+  wave: number;
+  time: number;
+  kills: number;
+  bosses: number;
+  bestStreak: number;
+  level: number;
+  gold: number;
+  essence: number;
+  damageBySpell: { spell: string; name: string; dmg: number }[];
+  build: { name: string; rank: number; max: number; discipline: string }[];
+  discovered: string[];
+  newBests: string[];
+  mode: 'standard' | 'daily';
+  seed: string;
+}
+
+export interface UIEvents extends Record<string, unknown> {
+  hud: HudState;
+  callout: { text: string; kind: 'info' | 'warn' | 'big' | 'announcer' };
+  banner: { title: string; subtitle: string; boss?: boolean };
+  recovery: { active: boolean; wave: number; bonus: number };
+  gameover: GameOverData;
+  pause: boolean;
+  levelup: { level: number; points: number };
+  victory: { title: string; subtitle: string };
+  started: { mode: 'standard' | 'daily' };
+}
+
+export interface UICommands extends Record<string, unknown> {
+  pause: boolean;
+  nextWave: undefined;
+  holdRecovery: boolean;
+  quit: undefined;
+  restart: undefined;
+  buildChanged: undefined;
+}
+
+export const ui = new Emitter<UIEvents>();
+export const commands = new Emitter<UICommands>();

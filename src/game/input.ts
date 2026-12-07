@@ -1,0 +1,246 @@
+/**
+ * Unified input: keyboard + mouse, arrow-key Robotron firing, gamepad twin-stick,
+ * and the touch twin-stick overlay. Produces one InputFrame per simulation tick.
+ */
+
+export type ButtonName = 'dash' | 'secondary' | 'q' | 'e' | 'ult' | 'unleash' | 'pause';
+
+export interface InputFrame {
+  moveX: number;
+  moveY: number;
+  aimX: number;
+  aimY: number;
+  hasAim: boolean;
+  firing: boolean;
+  secondaryHeld: boolean;
+  pressed: Set<ButtonName>;
+  source: 'keyboard' | 'gamepad' | 'touch';
+}
+
+const DEADZONE = 0.18;
+const FIRE_THRESHOLD = 0.32;
+
+export class InputManager {
+  private keys = new Set<string>();
+  private pending = new Set<ButtonName>();
+  private mouse = { x: 0, y: 0, left: false, right: false, active: false };
+  private touchMove = { x: 0, y: 0 };
+  private touchAim = { x: 0, y: 0, active: false };
+  private touchSecondary = false;
+  private padPrev: boolean[] = [];
+  private lastAim = { x: 1, y: 0 };
+  source: InputFrame['source'] = 'keyboard';
+  enabled = true;
+  /** Converts client (CSS px) coordinates to arena world coordinates. */
+  screenToWorld: (cx: number, cy: number) => { x: number; y: number } = (x, y) => ({ x, y });
+  playerPos: () => { x: number; y: number } = () => ({ x: 0, y: 0 });
+
+  constructor(canvasHost: HTMLElement) {
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.mouse.left = this.mouse.right = false;
+    });
+    canvasHost.addEventListener('mousemove', this.onMouseMove);
+    canvasHost.addEventListener('mousedown', this.onMouseDown);
+    window.addEventListener('mouseup', this.onMouseUp);
+    canvasHost.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  private onKeyDown = (e: KeyboardEvent) => {
+    if (!this.enabled) return;
+    const k = e.code;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(k)) e.preventDefault();
+    if (!e.repeat) {
+      if (k === 'Space') this.pending.add('dash');
+      else if (k === 'KeyQ') this.pending.add('q');
+      else if (k === 'KeyE') this.pending.add('e');
+      else if (k === 'KeyR') this.pending.add('ult');
+      else if (k === 'KeyF' || k === 'ShiftLeft' || k === 'ShiftRight') this.pending.add('unleash');
+      else if (k === 'Escape' || k === 'KeyP') this.pending.add('pause');
+    }
+    this.keys.add(k);
+    this.source = 'keyboard';
+  };
+
+  private onKeyUp = (e: KeyboardEvent) => {
+    this.keys.delete(e.code);
+  };
+
+  private onMouseMove = (e: MouseEvent) => {
+    this.mouse.x = e.clientX;
+    this.mouse.y = e.clientY;
+    this.mouse.active = true;
+    if (this.source !== 'touch') this.source = 'keyboard';
+  };
+
+  private onMouseDown = (e: MouseEvent) => {
+    if (!this.enabled) return;
+    this.mouse.x = e.clientX;
+    this.mouse.y = e.clientY;
+    this.mouse.active = true;
+    if (e.button === 0) this.mouse.left = true;
+    if (e.button === 2) {
+      this.mouse.right = true;
+      this.pending.add('secondary');
+    }
+    this.source = 'keyboard';
+  };
+
+  private onMouseUp = (e: MouseEvent) => {
+    if (e.button === 0) this.mouse.left = false;
+    if (e.button === 2) this.mouse.right = false;
+  };
+
+  // ───── touch overlay hooks ─────
+  setTouchMove(x: number, y: number): void {
+    this.touchMove.x = x;
+    this.touchMove.y = y;
+    this.source = 'touch';
+  }
+
+  setTouchAim(x: number, y: number, active: boolean): void {
+    this.touchAim.x = x;
+    this.touchAim.y = y;
+    this.touchAim.active = active;
+    this.source = 'touch';
+  }
+
+  setTouchSecondary(held: boolean): void {
+    this.touchSecondary = held;
+  }
+
+  press(b: ButtonName): void {
+    if (this.enabled) this.pending.add(b);
+  }
+
+  reset(): void {
+    this.pending.clear();
+    this.touchMove.x = this.touchMove.y = 0;
+    this.touchAim.active = false;
+    this.touchSecondary = false;
+    this.mouse.left = this.mouse.right = false;
+  }
+
+  getLastAim(): { x: number; y: number } {
+    return this.lastAim;
+  }
+
+  poll(): InputFrame {
+    const frame: InputFrame = {
+      moveX: 0, moveY: 0, aimX: this.lastAim.x, aimY: this.lastAim.y, hasAim: false,
+      firing: false, secondaryHeld: false, pressed: new Set(this.pending), source: this.source,
+    };
+    this.pending.clear();
+    if (!this.enabled) {
+      frame.pressed.clear();
+      return frame;
+    }
+
+    // Keyboard movement.
+    let mx = 0;
+    let my = 0;
+    if (this.keys.has('KeyA')) mx -= 1;
+    if (this.keys.has('KeyD')) mx += 1;
+    if (this.keys.has('KeyW')) my -= 1;
+    if (this.keys.has('KeyS')) my += 1;
+
+    // Arrow keys = 8-direction Robotron fire.
+    let ax = 0;
+    let ay = 0;
+    if (this.keys.has('ArrowLeft')) ax -= 1;
+    if (this.keys.has('ArrowRight')) ax += 1;
+    if (this.keys.has('ArrowUp')) ay -= 1;
+    if (this.keys.has('ArrowDown')) ay += 1;
+    if (ax || ay) {
+      const l = Math.hypot(ax, ay);
+      frame.aimX = ax / l;
+      frame.aimY = ay / l;
+      frame.hasAim = true;
+      frame.firing = true;
+    } else if (this.mouse.active && this.source === 'keyboard') {
+      const w = this.screenToWorld(this.mouse.x, this.mouse.y);
+      const p = this.playerPos();
+      const dx = w.x - p.x;
+      const dy = w.y - p.y;
+      const l = Math.hypot(dx, dy);
+      if (l > 2) {
+        frame.aimX = dx / l;
+        frame.aimY = dy / l;
+        frame.hasAim = true;
+      }
+      frame.firing = this.mouse.left;
+    }
+    frame.secondaryHeld = this.mouse.right;
+
+    // Gamepad (standard mapping) — twin-stick.
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const pad of pads) {
+      if (!pad || !pad.connected) continue;
+      const lx = pad.axes[0] ?? 0;
+      const ly = pad.axes[1] ?? 0;
+      const rx = pad.axes[2] ?? 0;
+      const ry = pad.axes[3] ?? 0;
+      const lm = Math.hypot(lx, ly);
+      const rm = Math.hypot(rx, ry);
+      const btn = (i: number) => !!pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.4);
+      const edge = (i: number) => btn(i) && !this.padPrev[i];
+      const used = lm > DEADZONE || rm > DEADZONE || pad.buttons.some((b) => b.pressed);
+      if (used) this.source = 'gamepad';
+      if (lm > DEADZONE) {
+        const s = Math.min(1, (lm - DEADZONE) / (1 - DEADZONE)) / lm;
+        mx = lx * s;
+        my = ly * s;
+      }
+      if (rm > DEADZONE) {
+        frame.aimX = rx / rm;
+        frame.aimY = ry / rm;
+        frame.hasAim = true;
+        if (rm > FIRE_THRESHOLD) frame.firing = true;
+      }
+      if (btn(7)) frame.firing = true;
+      if (btn(6)) frame.secondaryHeld = true;
+      if (edge(6)) frame.pressed.add('secondary');
+      if (edge(0)) frame.pressed.add('dash');
+      if (edge(2)) frame.pressed.add('q');
+      if (edge(3)) frame.pressed.add('e');
+      if (edge(1)) frame.pressed.add('ult');
+      if (edge(4) || edge(5) || edge(10) || edge(11)) frame.pressed.add('unleash');
+      if (edge(9)) frame.pressed.add('pause');
+      this.padPrev = pad.buttons.map((_, i) => btn(i));
+      break;
+    }
+
+    // Touch twin-stick.
+    if (this.source === 'touch') {
+      mx = this.touchMove.x;
+      my = this.touchMove.y;
+      if (this.touchAim.active) {
+        const m = Math.hypot(this.touchAim.x, this.touchAim.y);
+        if (m > 0.05) {
+          frame.aimX = this.touchAim.x / m;
+          frame.aimY = this.touchAim.y / m;
+          frame.hasAim = true;
+          frame.firing = m > FIRE_THRESHOLD;
+        }
+      }
+      frame.secondaryHeld = this.touchSecondary;
+    }
+
+    const ml = Math.hypot(mx, my);
+    if (ml > 1) {
+      mx /= ml;
+      my /= ml;
+    }
+    frame.moveX = mx;
+    frame.moveY = my;
+    if (frame.hasAim) this.lastAim = { x: frame.aimX, y: frame.aimY };
+    else if (ml > 0.2 && !this.mouse.active) {
+      // No aim input: face where we walk so secondary spells still go somewhere sensible.
+      frame.aimX = this.lastAim.x;
+      frame.aimY = this.lastAim.y;
+    }
+    return frame;
+  }
+}

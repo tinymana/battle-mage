@@ -1,0 +1,928 @@
+/**
+ * The arena. Orchestrates player control, combat, enemies, waves, pickups,
+ * the Panic Meter and scoring, and feeds the HTML HUD.
+ */
+import Phaser from 'phaser';
+import { audio, type AnnouncerKey, type SfxName } from '../audio/audio';
+import { torchPositions } from '../art/arena';
+import { ARENA, CURSE, DROPS, ESSENCE, PANIC, PLAYER, SCORING, xpToNext } from '../config/balance';
+import { ENEMIES } from '../config/enemies';
+import { DISCIPLINES, SKILL_NODES } from '../config/skills';
+import { SPELLS } from '../config/spells';
+import type { Element, SlotId, Stats } from '../config/types';
+import { CAMPAIGN_FINAL_WAVE, type WaveDef } from '../config/waves';
+import { Rng, dailyKey, hashSeed } from '../core/rng';
+import { applyRun, loadSave, writeSave, type RunSummary } from '../core/save';
+import { Build, SLOT_ORDER } from '../game/build';
+import { Combat } from '../game/combat';
+import { EnemySystem } from '../game/enemies';
+import { Fx } from '../game/fx';
+import type { InputFrame, InputManager } from '../game/input';
+import type { Enemy, Pickup, PickupKind } from '../game/types';
+import { WaveDirector } from '../game/waves';
+import type { PlayerState, World } from '../game/world';
+import { commands, ui, type HudState } from '../ui/bus';
+
+const W = ARENA.width;
+const H = ARENA.height;
+const WALL = ARENA.wall;
+const MAX_PICKUPS = 320;
+
+export interface GameStartData {
+  mode: 'standard' | 'daily';
+  seed?: string;
+  classId?: string;
+  debug?: boolean;
+}
+
+export class GameScene extends Phaser.Scene implements World {
+  player!: PlayerState;
+  build!: Build;
+  fx!: Fx;
+  enemies!: EnemySystem;
+  combat!: Combat;
+  waves!: WaveDirector;
+  rng!: { spawn: Rng; loot: Rng; ai: Rng };
+  private input2!: InputManager;
+  private tele!: Phaser.GameObjects.Graphics;
+  private playerSprite!: Phaser.GameObjects.Sprite;
+  private playerShadow!: Phaser.GameObjects.Image;
+  private reticle!: Phaser.GameObjects.Image;
+  private aura!: Phaser.GameObjects.Image;
+  private torches: Phaser.GameObjects.Image[] = [];
+  private pickups: Pickup[] = [];
+  private unsub: (() => void)[] = [];
+
+  runTime = 0;
+  private mode: 'standard' | 'daily' = 'standard';
+  private seed = '';
+  private debug = false;
+  private cheated = false;
+  paused = false;
+  private over = false;
+  private timeScale = 1;
+  private slowT = 0;
+  private hudT = 0;
+  private deathT = 0;
+
+  panic = 0;
+  panicActive = false;
+  private panicT = 0;
+  private panicIdle = 0;
+  private panicFullAnnounced = false;
+
+  score = 0;
+  kills = 0;
+  bossesKilled = 0;
+  gold = 0;
+  xp = 0;
+  private streak = 0;
+  private streakT = 0;
+  bestStreak = 0;
+  private multiplier = 1;
+  private multiCount = 0;
+  private multiT = 0;
+  private lastAnnounceT = -10;
+  private pickupCombo = 0;
+  private pickupComboT = 0;
+  private killsByType: Record<string, number> = {};
+  private lastFrame: InputFrame | null = null;
+
+  constructor() {
+    super('game');
+  }
+
+  get phaser(): Phaser.Scene {
+    return this;
+  }
+
+  get wave(): number {
+    return this.waves?.wave ?? 0;
+  }
+
+  init(data: GameStartData): void {
+    this.mode = data.mode ?? 'standard';
+    this.debug = !!data.debug;
+    this.seed = data.seed ?? (this.mode === 'daily' ? `daily-${dailyKey()}` : `run-${Date.now()}-${Math.floor(Math.random() * 1e9)}`);
+    const base = hashSeed(this.seed);
+    this.rng = { spawn: new Rng(base ^ 0x1234), loot: new Rng(base ^ 0x5678), ai: new Rng(base ^ 0x9abc) };
+    this.build = new Build(data.classId ?? 'battle_mage');
+    Object.assign(this, {
+      runTime: 0, paused: false, over: false, timeScale: 1, slowT: 0, hudT: 0, deathT: 0, panic: 0, panicActive: false,
+      panicT: 0, panicIdle: 0, panicFullAnnounced: false, score: 0, kills: 0, bossesKilled: 0, gold: 0, xp: 0, streak: 0,
+      streakT: 0, bestStreak: 0, multiplier: 1, multiCount: 0, multiT: 0, lastAnnounceT: -10, pickupCombo: 0, pickupComboT: 0,
+      killsByType: {}, cheated: false, pickups: [], torches: [], unsub: [], timers: [],
+    });
+  }
+
+  create(): void {
+    this.input2 = this.registry.get('input') as InputManager;
+    const settings = loadSave().settings;
+    this.add.image(0, 0, 'arena_goblin_forest').setOrigin(0).setDepth(-100);
+    for (const [x, y] of torchPositions()) {
+      this.torches.push(this.add.image(x + 1, y - 2, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a1c).setAlpha(0.5).setDepth(-50).setScale(1.2));
+    }
+    this.tele = this.add.graphics().setDepth(0);
+    this.fx = new Fx(this);
+    this.fx.shakeEnabled = settings.screenShake;
+    this.fx.numbersEnabled = settings.damageNumbers;
+
+    const st = this.build.stats();
+    this.player = {
+      x: W / 2, y: H / 2 + 10, vx: 0, vy: 0, radius: PLAYER.radius, hp: st.maxHealth, mana: st.maxMana,
+      invulnT: 1, dashT: 0, dashCd: 0, dashVx: 0, dashVy: 0, aimX: 1, aimY: 0, facing: 1, cursedT: 0, castAnimT: 0,
+      alive: true, cooldowns: {}, boltTimers: { primary: 0, secondary: 0 }, damageTakenThisWave: 0,
+    };
+    this.aura = this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0x9b5cff).setAlpha(0.25).setScale(2.2).setDepth(1);
+    this.playerShadow = this.add.image(0, 0, 'shadow').setAlpha(0.5).setDepth(1);
+    this.playerSprite = this.add.sprite(0, 0, 'wizard', 0).setOrigin(0.5, 0.92);
+    this.reticle = this.add.image(0, 0, 'reticle').setDepth(8000).setAlpha(0.85);
+
+    for (let i = 0; i < MAX_PICKUPS; i++) {
+      const sprite = this.add.image(0, 0, 'crystal_blue').setVisible(false).setDepth(2);
+      this.pickups.push({ active: false, kind: 'xp', x: 0, y: 0, vx: 0, vy: 0, value: 0, life: 0, magnet: false, sprite, bob: 0 });
+    }
+
+    this.enemies = new EnemySystem(this);
+    this.combat = new Combat(this, this.enemies);
+    this.enemies.combat = this.combat;
+    this.waves = new WaveDirector(this, this.enemies, this.combat);
+    this.waves.onStarted = (def) => this.onWaveStarted(def);
+    this.waves.onCleared = (wave) => this.onWaveCleared(wave);
+
+    this.input2.screenToWorld = (cx, cy) => {
+      const rect = this.game.canvas.getBoundingClientRect();
+      return { x: ((cx - rect.left) / rect.width) * W, y: ((cy - rect.top) / rect.height) * H };
+    };
+    this.input2.playerPos = () => ({ x: this.player.x, y: this.player.y - 9 });
+    this.input2.reset();
+    this.input2.enabled = true;
+
+    this.unsub.push(
+      commands.on('pause', (p) => this.setPaused(p)),
+      commands.on('nextWave', () => {
+        if (this.waves.phase === 'recovery') this.waves.recoveryT = 0;
+      }),
+      commands.on('holdRecovery', (h) => {
+        this.waves.recoveryHold = h;
+      }),
+      commands.on('buildChanged', () => this.onBuildChanged()),
+    );
+    this.events.once('shutdown', () => this.cleanup());
+    this.events.once('destroy', () => this.cleanup());
+
+    this.waves.start(1);
+    ui.emit('started', { mode: this.mode });
+    audio.playMusic('battle');
+    this.exposeDebug();
+  }
+
+  private cleanup() {
+    for (const u of this.unsub) u();
+    this.unsub = [];
+  }
+
+  // ───────────────────────── World interface ─────────────────────────
+  stats(): Stats {
+    return this.build.stats();
+  }
+
+  telegraph(): Phaser.GameObjects.Graphics {
+    return this.tele;
+  }
+
+  sfx(name: SfxName, pitch = 1): void {
+    audio.sfx(name, pitch);
+  }
+
+  announce(key: AnnouncerKey): void {
+    audio.announce(key);
+    ui.emit('callout', { text: key, kind: 'announcer' });
+  }
+
+  callout(text: string, kind: 'info' | 'warn' | 'big' = 'info'): void {
+    ui.emit('callout', { text, kind });
+  }
+
+  addPanic(amount: number): void {
+    if (this.panicActive || !this.player.alive || amount <= 0) return;
+    this.panic = Math.min(PANIC.max, this.panic + amount);
+    this.panicIdle = 0;
+  }
+
+  damagePlayer(amount: number, fromX: number, fromY: number, opts: { curse?: boolean; unblockable?: boolean } = {}): boolean {
+    const p = this.player;
+    if (!p.alive || this.over) return false;
+    if (!opts.unblockable && (p.invulnT > 0 || p.dashT > 0)) return false;
+    if (this.debug && (window as unknown as { __BM_GOD?: boolean }).__BM_GOD) return false;
+    const st = this.stats();
+    let dmg = (amount * 100) / (100 + st.armor);
+    if (p.cursedT > 0) dmg *= CURSE.damageTakenMult;
+    p.hp -= dmg;
+    p.damageTakenThisWave += dmg;
+    p.invulnT = PLAYER.hurtInvulnerability;
+    const dx = p.x - fromX;
+    const dy = p.y - fromY;
+    const d = Math.hypot(dx, dy) || 1;
+    p.vx += (dx / d) * 80;
+    p.vy += (dy / d) * 80;
+    if (opts.curse) {
+      if (p.cursedT <= 0) this.callout('CURSED!', 'warn');
+      p.cursedT = CURSE.duration;
+    }
+    this.fx.text(p.x, p.y - 24, `-${Math.round(dmg)}`, '#ff5a5a');
+    this.fx.burst(p.x, p.y - 8, 0xff3040, 8, 60);
+    this.fx.shake(3);
+    this.cameras.main.flash(90, 120, 0, 20, true);
+    this.sfx('player_hurt');
+    if (p.hp <= 0) this.die();
+    return true;
+  }
+
+  onEnemyKilled(e: Enemy, element: Element | null): void {
+    void element;
+    const def = e.def;
+    if (def.id !== 'illusion') {
+      this.kills++;
+      this.killsByType[def.id] = (this.killsByType[def.id] ?? 0) + 1;
+    }
+    // Score with kill-streak multiplier.
+    this.streak++;
+    this.bestStreak = Math.max(this.bestStreak, this.streak);
+    this.streakT = SCORING.streakWindow;
+    this.multiplier = Math.min(SCORING.maxMultiplier, 1 + Math.floor(this.streak / SCORING.killsPerStep) * SCORING.multiplierStep);
+    this.score += Math.round(def.score * (e.elite ? 2 : 1) * this.multiplier);
+    // Multi-kill tracking.
+    this.multiCount = this.multiT > 0 ? this.multiCount + 1 : 1;
+    this.multiT = SCORING.multiKillWindow;
+
+    const p = this.player;
+    const d = Math.hypot(e.x - p.x, e.y - p.y);
+    if (d < PANIC.fill.closeKillRadius) this.addPanic(PANIC.fill.closeKill);
+
+    // Drops.
+    const st = this.stats();
+    const loot = this.rng.loot;
+    let xp = def.xp * (e.elite ? 2.5 : 1);
+    if (def.boss) {
+      for (let i = 0; i < 14; i++) this.dropPickup('xp', e.x, e.y, Math.ceil(xp / 14), 120);
+      for (let i = 0; i < 12; i++) this.dropPickup('gold', e.x, e.y, 1, 140);
+      this.dropPickup('heart', e.x, e.y, 1, 60);
+      this.onBossKilled(e);
+      return;
+    }
+    while (xp > 0) {
+      const v = xp >= 10 ? 10 : xp >= 5 ? 5 : xp;
+      this.dropPickup('xp', e.x, e.y - 4, v, 40);
+      xp -= v;
+    }
+    if (loot.chance(DROPS.goldChance + st.luck * DROPS.goldPerLuck)) this.dropPickup('gold', e.x, e.y - 4, 1, 50);
+    const low = p.hp < this.stats().maxHealth * 0.35 ? 2 : 1;
+    if (loot.chance(DROPS.healthOrbChance * low * (1 + st.luck * 0.02))) this.dropPickup('heart', e.x, e.y - 4, 1, 40);
+  }
+
+  // ───────────────────────── waves ─────────────────────────
+  private onWaveStarted(def: WaveDef) {
+    this.player.damageTakenThisWave = 0;
+    const overtime = def.wave > CAMPAIGN_FINAL_WAVE;
+    ui.emit('banner', {
+      title: `WAVE ${def.wave}`,
+      subtitle: overtime && !def.boss ? `Overtime · elites on the field` : def.title,
+      boss: !!def.boss,
+    });
+    ui.emit('recovery', { active: false, wave: def.wave, bonus: 0 });
+    if (def.boss) {
+      this.time_(1.1, () => {
+        if (this.over) return;
+        this.announce('BOSS INCOMING!');
+        this.sfx('boss_roar');
+        audio.playMusic('boss');
+      });
+    } else audio.playMusic('battle');
+  }
+
+  private onWaveCleared(wave: number) {
+    const bonus = wave * SCORING.waveClearBonusPerWave + (this.player.damageTakenThisWave <= 0 ? SCORING.noDamageWaveBonus : 0);
+    this.score += bonus;
+    for (const pk of this.pickups) if (pk.active) pk.magnet = true;
+    this.sfx('wave_clear');
+    ui.emit('callout', { text: 'WAVE CLEARED!', kind: 'announcer' });
+    if (this.player.damageTakenThisWave <= 0) this.callout('FLAWLESS +' + SCORING.noDamageWaveBonus, 'big');
+    ui.emit('recovery', { active: true, wave, bonus });
+    audio.playMusic('battle');
+  }
+
+  private onBossKilled(e: Enemy) {
+    this.bossesKilled++;
+    this.score += SCORING.bossBonus;
+    this.enemies.clearSummons();
+    this.combat.clearEnemyProjectiles();
+    this.slowT = 1.1;
+    this.fx.flash(0xffffff, 0.6, 300);
+    this.fx.shake(8);
+    for (let i = 0; i < 5; i++) this.time_(i * 0.12, () => this.fx.burst(e.x + (Math.random() - 0.5) * 30, e.y - 10 + (Math.random() - 0.5) * 20, i % 2 ? 0xffc83d : 0xff6a1c, 30, 160, 0.7, 2));
+    this.sfx('explosion');
+    this.callout(`${e.def.name.toUpperCase()} DEFEATED!`, 'big');
+    if (this.wave === CAMPAIGN_FINAL_WAVE) {
+      this.time_(1.6, () => ui.emit('victory', { title: 'THE GRAND WITCH IS VANQUISHED', subtitle: 'Phase 1 campaign cleared. Overtime begins — how long can you survive?' }));
+    }
+  }
+
+  // ───────────────────────── player ─────────────────────────
+  private updatePlayer(dt: number, f: InputFrame) {
+    const p = this.player;
+    if (!p.alive) return;
+    const st = this.stats();
+    const unleashed = this.panicActive;
+    p.hp = Math.min(st.maxHealth, p.hp + st.healthRegen * dt);
+    p.mana = Math.min(st.maxMana, p.mana + st.manaRegen * dt);
+    p.invulnT -= dt;
+    p.cursedT -= dt;
+    p.castAnimT -= dt;
+    const cdRate = unleashed ? PANIC.cooldownRecoveryMult : 1;
+    p.dashCd -= dt * cdRate;
+    for (const k of Object.keys(p.cooldowns) as (keyof typeof p.cooldowns)[]) p.cooldowns[k] = Math.max(0, (p.cooldowns[k] ?? 0) - dt * cdRate);
+
+    if (f.hasAim) {
+      p.aimX = f.aimX;
+      p.aimY = f.aimY;
+    } else if (f.source === 'touch' && Math.hypot(f.moveX, f.moveY) > 0.3 && !f.firing) {
+      // Touch with no aim stick: secondary/abilities follow the walking direction.
+      const m = Math.hypot(f.moveX, f.moveY);
+      p.aimX = f.moveX / m;
+      p.aimY = f.moveY / m;
+    }
+
+    // Dash.
+    if (f.pressed.has('dash') && p.dashCd <= 0) {
+      const ml = Math.hypot(f.moveX, f.moveY);
+      const dx = ml > 0.2 ? f.moveX / ml : p.aimX;
+      const dy = ml > 0.2 ? f.moveY / ml : p.aimY;
+      p.dashT = PLAYER.dash.duration;
+      p.dashVx = (dx * PLAYER.dash.distance) / PLAYER.dash.duration;
+      p.dashVy = (dy * PLAYER.dash.distance) / PLAYER.dash.duration;
+      p.invulnT = Math.max(p.invulnT, PLAYER.dash.invulnerability);
+      p.dashCd = PLAYER.dash.cooldown * (1 - st.cooldownReduction);
+      this.sfx('dash');
+      const ss = this.build.mod('stormStep');
+      if (ss) this.combat.shockAt(p.x, p.y, 18 * ss);
+    }
+    if (p.dashT > 0) {
+      p.dashT -= dt;
+      p.vx = p.dashVx;
+      p.vy = p.dashVy;
+      this.fx.spawn(p.x + (Math.random() - 0.5) * 6, p.y - 8 + (Math.random() - 0.5) * 12, 0, 0, 0x9b5cff, 0.25, 2, 0);
+      if (p.dashT <= 0) {
+        p.vx *= 0.3;
+        p.vy *= 0.3;
+        const ss = this.build.mod('stormStep');
+        if (ss) this.combat.shockAt(p.x, p.y, 18 * ss);
+      }
+    } else {
+      const speed = st.moveSpeed * (p.cursedT > 0 ? CURSE.moveSpeedMult : 1) * (unleashed ? PANIC.moveSpeedMult : 1);
+      const tx = f.moveX * speed;
+      const ty = f.moveY * speed;
+      const k = Math.min(1, PLAYER.acceleration * dt);
+      p.vx += (tx - p.vx) * k;
+      p.vy += (ty - p.vy) * k;
+    }
+    p.x = Phaser.Math.Clamp(p.x + p.vx * dt, WALL + p.radius, W - WALL - p.radius);
+    p.y = Phaser.Math.Clamp(p.y + p.vy * dt, WALL + 14, H - WALL - 2);
+
+    // Spells.
+    this.combat.updateBoltSlot('primary', f.firing, dt, PLAYER.fallbackSpell);
+    const sec = this.build.slots.secondary;
+    if (sec && SPELLS[sec].kind === 'bolt') this.combat.updateBoltSlot('secondary', f.secondaryHeld || f.pressed.has('secondary'), dt, PLAYER.fallbackSpell);
+    else if (sec && f.pressed.has('secondary')) this.castSlot('secondary');
+    if (f.pressed.has('q')) this.castSlot('q');
+    if (f.pressed.has('e')) this.castSlot('e');
+    if (f.pressed.has('ult')) this.castSlot('ult');
+    if (f.pressed.has('unleash')) this.tryUnleash();
+  }
+
+  private castSlot(slot: SlotId) {
+    const spell = this.build.slots[slot];
+    if (!spell) {
+      if (slot !== 'secondary') this.fx.text(this.player.x, this.player.y - 26, 'EMPTY SLOT', '#c8c8d8');
+      return;
+    }
+    const def = SPELLS[spell];
+    if (def.kind === 'bolt') {
+      this.combat.fireBolt(spell);
+      return;
+    }
+    this.combat.castAbility(spell);
+  }
+
+  private tryUnleash() {
+    if (this.panicActive || this.panic < PANIC.max || !this.player.alive) return;
+    this.panicActive = true;
+    this.panicT = PANIC.duration;
+    this.fx.intensity = 1.6;
+    this.announce('ARCHMAGE UNLEASHED!');
+    this.sfx('panic');
+    this.fx.flash(0xffc83d, 0.5, 250);
+    this.fx.shake(5);
+    this.fx.burst(this.player.x, this.player.y - 10, 0xffc83d, 60, 180, 0.8, 2);
+    this.player.mana = this.stats().maxMana;
+    audio.intensity = 1;
+    document.body.classList.add('unleashed');
+  }
+
+  private updatePanic(dt: number) {
+    const p = this.player;
+    if (this.panicActive) {
+      this.panicT -= dt;
+      if (Math.random() < dt * 40) this.fx.spawn(p.x + (Math.random() - 0.5) * 16, p.y - Math.random() * 18, 0, -40, Math.random() < 0.5 ? 0xffc83d : 0x9b5cff, 0.5, 1.5);
+      if (this.panicT <= 0) {
+        this.panicActive = false;
+        this.panic = 0;
+        this.panicFullAnnounced = false;
+        this.fx.intensity = 1;
+        audio.intensity = 0;
+        document.body.classList.remove('unleashed');
+        this.callout('The surge fades...', 'info');
+      }
+      return;
+    }
+    if (!p.alive) return;
+    const st = this.stats();
+    if (p.hp / st.maxHealth < PANIC.fill.lowHealthThreshold) this.addPanic(PANIC.fill.lowHealthPerSec * dt);
+    this.panicIdle += dt;
+    if (this.panicIdle > PANIC.idleDecayDelay && this.panic < PANIC.max) this.panic = Math.max(0, this.panic - PANIC.idleDecayPerSec * dt);
+    if (this.panic >= PANIC.max && !this.panicFullAnnounced) {
+      this.panicFullAnnounced = true;
+      this.callout('PANIC MAX — UNLEASH!', 'big');
+      this.sfx('level_up', 1.5);
+    }
+  }
+
+  private die() {
+    const p = this.player;
+    p.alive = false;
+    p.hp = 0;
+    this.slowT = 1.6;
+    this.deathT = 2.2;
+    this.fx.burst(p.x, p.y - 10, 0x9b5cff, 60, 160, 0.9, 2);
+    this.fx.burst(p.x, p.y - 10, 0xffc83d, 30, 120, 0.8, 1);
+    this.fx.flash(0xff3040, 0.5, 400);
+    this.fx.shake(8);
+    this.sfx('death');
+    audio.playMusic('none');
+    this.playerSprite.setVisible(false);
+    this.reticle.setVisible(false);
+    this.aura.setVisible(false);
+    document.body.classList.remove('unleashed');
+    this.input2.enabled = false;
+  }
+
+  private gameOver() {
+    if (this.over) return;
+    this.over = true;
+    const save = loadSave();
+    const st = this.stats();
+    const essence = Math.floor(this.score * ESSENCE.perScore + this.wave * ESSENCE.perWave + this.bossesKilled * ESSENCE.perBoss);
+    const run: RunSummary = {
+      score: this.score, wave: this.wave, time: this.runTime, kills: this.kills, bosses: this.bossesKilled,
+      bestStreak: this.bestStreak, classId: this.build.cls.id, difficulty: 'normal', date: new Date().toISOString(),
+      seed: this.mode === 'daily' ? dailyKey() : undefined,
+    };
+    let newBests: string[] = [];
+    const discovered: string[] = [];
+    if (!this.cheated) {
+      const table = this.mode === 'daily' ? save.records.daily : save.records.standard;
+      newBests = applyRun(table, run);
+      if (this.mode === 'daily') {
+        const day = dailyKey();
+        save.records.daily.byDay[day] = Math.max(save.records.daily.byDay[day] ?? 0, this.score);
+      }
+      save.career.runs++;
+      save.career.kills += this.kills;
+      save.career.bosses += this.bossesKilled;
+      save.career.timePlayed += this.runTime;
+      save.career.essence += essence;
+      save.career.totalEssence += essence;
+      for (const id of this.enemies.seen) {
+        const entry = (save.bestiary[id] ??= { seen: 0, killed: 0 });
+        if (entry.seen === 0) discovered.push(ENEMIES[id].name);
+        entry.seen++;
+        entry.killed += this.killsByType[id] ?? 0;
+      }
+      for (const s of this.build.knownSpells()) {
+        if (!save.spellbook.spellsLearned.includes(s)) {
+          save.spellbook.spellsLearned.push(s);
+          discovered.push(SPELLS[s].name);
+        }
+      }
+      writeSave(save);
+    }
+    const dmg = Object.entries(this.combat.damageBySpell)
+      .map(([spell, d]) => ({ spell, name: spell === 'other' ? 'Other (auras, splash)' : SPELLS[spell as keyof typeof SPELLS]?.name ?? spell, dmg: Math.round(d) }))
+      .sort((a, b) => b.dmg - a.dmg);
+    const buildList = SKILL_NODES.filter((n) => this.build.rank(n.id) > 0).map((n) => ({
+      name: n.name, rank: this.build.rank(n.id), max: n.maxRank, discipline: DISCIPLINES.find((d) => d.id === n.discipline)!.name,
+    }));
+    void st;
+    ui.emit('gameover', {
+      score: this.score, wave: this.wave, time: this.runTime, kills: this.kills, bosses: this.bossesKilled,
+      bestStreak: this.bestStreak, level: this.build.level, gold: this.gold, essence: this.cheated ? 0 : essence,
+      damageBySpell: dmg, build: buildList, discovered, newBests, mode: this.mode, seed: this.seed,
+    });
+  }
+
+  // ───────────────────────── pickups & xp ─────────────────────────
+  private dropPickup(kind: PickupKind, x: number, y: number, value: number, pop: number) {
+    let pk = this.pickups.find((p) => !p.active);
+    if (!pk) {
+      // Pool full: merge XP into an existing crystal rather than losing it.
+      const any = this.pickups.find((p) => p.active && p.kind === kind);
+      if (any) any.value += value;
+      return;
+    }
+    const a = Math.random() * Math.PI * 2;
+    const s = pop * (0.3 + Math.random() * 0.7);
+    Object.assign(pk, { active: true, kind, x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, value, life: DROPS.crystalLifetime, magnet: this.waves.phase === 'recovery', bob: Math.random() * 6 });
+    const tex = kind === 'gold' ? 'coin' : kind === 'heart' ? 'heart' : value >= 10 ? 'crystal_gold' : value >= 5 ? 'crystal_purple' : 'crystal_blue';
+    pk.sprite.setTexture(tex).setVisible(true).setAlpha(1).setPosition(x, y);
+  }
+
+  private updatePickups(dt: number) {
+    const p = this.player;
+    const st = this.stats();
+    const rr = st.pickupRadius;
+    this.pickupComboT -= dt;
+    if (this.pickupComboT <= 0) this.pickupCombo = 0;
+    for (const pk of this.pickups) {
+      if (!pk.active) continue;
+      pk.bob += dt;
+      const dx = p.x - pk.x;
+      const dy = p.y - 8 - pk.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (p.alive && (pk.magnet || d < rr)) {
+        pk.magnet = true;
+        const sp = DROPS.magnetSpeed * (pk.kind === 'xp' ? 1 : 0.9);
+        pk.vx += ((dx / d) * sp - pk.vx) * Math.min(1, 8 * dt);
+        pk.vy += ((dy / d) * sp - pk.vy) * Math.min(1, 8 * dt);
+      } else {
+        pk.vx *= Math.max(0, 1 - 5 * dt);
+        pk.vy *= Math.max(0, 1 - 5 * dt);
+        if (this.waves.phase === 'active') pk.life -= dt * 0.2;
+      }
+      pk.x = Phaser.Math.Clamp(pk.x + pk.vx * dt, WALL, W - WALL);
+      pk.y = Phaser.Math.Clamp(pk.y + pk.vy * dt, WALL + 4, H - WALL);
+      if (p.alive && d < 9) {
+        this.collect(pk);
+        continue;
+      }
+      if (pk.life <= 0) {
+        pk.active = false;
+        pk.sprite.setVisible(false);
+        continue;
+      }
+      pk.sprite.setPosition(Math.round(pk.x), Math.round(pk.y + Math.sin(pk.bob * 5) * 1.5)).setDepth(pk.y - 1);
+    }
+  }
+
+  private collect(pk: Pickup) {
+    pk.active = false;
+    pk.sprite.setVisible(false);
+    const p = this.player;
+    if (pk.kind === 'xp') {
+      this.pickupCombo = Math.min(24, this.pickupCombo + 1);
+      this.pickupComboT = 0.5;
+      this.sfx('pickup', 1 + this.pickupCombo * 0.03);
+      this.gainXp(pk.value * this.stats().xpGain);
+    } else if (pk.kind === 'gold') {
+      this.gold += pk.value;
+      this.score += SCORING.goldScore * pk.value;
+      this.sfx('coin');
+    } else {
+      const heal = this.stats().maxHealth * 0.2;
+      p.hp = Math.min(this.stats().maxHealth, p.hp + heal);
+      this.fx.text(p.x, p.y - 24, `+${Math.round(heal)}`, '#7aff8a');
+      this.sfx('heal');
+    }
+  }
+
+  gainXp(v: number): void {
+    this.xp += v;
+    let need = xpToNext(this.build.level);
+    while (this.xp >= need) {
+      this.xp -= need;
+      this.build.addLevel();
+      need = xpToNext(this.build.level);
+      const st = this.stats();
+      this.player.hp = Math.min(st.maxHealth, this.player.hp + st.maxHealth * 0.1);
+      this.sfx('level_up');
+      this.fx.burst(this.player.x, this.player.y - 10, 0xffc83d, 30, 100, 0.6);
+      this.fx.ring(this.player.x, this.player.y - 4, 24, 0xffc83d, 0.4);
+      ui.emit('callout', { text: `LEVEL ${this.build.level}!`, kind: 'big' });
+      ui.emit('levelup', { level: this.build.level, points: this.build.points });
+    }
+  }
+
+  private onBuildChanged() {
+    const st = this.stats();
+    this.player.hp = Math.min(this.player.hp, st.maxHealth);
+    this.player.mana = Math.min(this.player.mana, st.maxMana);
+    this.emitHud(true);
+  }
+
+  // ───────────────────────── frame ─────────────────────────
+  setPaused(p: boolean): void {
+    if (this.over || (!this.player.alive && p)) return;
+    this.paused = p;
+    this.input2.reset();
+    ui.emit('pause', p);
+  }
+
+  private timers: { t: number; fn: () => void }[] = [];
+  /** Simple game-time timers (respect pause). */
+  private time_(delay: number, fn: () => void) {
+    this.timers.push({ t: delay, fn });
+  }
+
+  update(_time: number, delta: number): void {
+    const real = Math.min(delta, 50) / 1000;
+    if (this.paused) {
+      const f = this.input2.poll();
+      if (f.pressed.has('pause')) commands.emit('pause', false);
+      return;
+    }
+    const polled = this.input2.poll();
+    if (polled.pressed.has('pause') && this.player.alive) {
+      commands.emit('pause', true);
+      return;
+    }
+    // simSpeed > 1 only via the debug/test hooks (fast-forward balance runs).
+    for (let s = 0; s < this.simSpeed; s++) {
+      if (this.slowT > 0) {
+        this.slowT -= real;
+        this.timeScale = 0.3;
+      } else this.timeScale += (1 - this.timeScale) * Math.min(1, real * 6);
+      const f = this.autopilot ? this.autoFrame() : s === 0 ? polled : { ...polled, pressed: new Set<never>() };
+      this.lastFrame = f;
+      this.step(real * this.timeScale, f);
+      if (this.over) return;
+    }
+    this.renderPlayer(this.lastFrame ?? polled, real);
+    for (let i = 0; i < this.torches.length; i++) this.torches[i].setAlpha(0.35 + Math.sin(this.runTime * 9 + i * 1.7) * 0.1 + Math.random() * 0.08);
+    if (!this.player.alive) {
+      this.deathT -= real * this.simSpeed;
+      if (this.deathT <= 0) this.gameOver();
+    }
+    this.hudT -= real;
+    if (this.hudT <= 0) this.emitHud();
+  }
+
+  /** One simulation tick. */
+  private step(dt: number, f: InputFrame): void {
+    this.tele.clear();
+    if (this.player.alive) this.runTime += dt;
+    for (let i = this.timers.length - 1; i >= 0; i--) {
+      this.timers[i].t -= dt;
+      if (this.timers[i].t <= 0) {
+        const fn = this.timers[i].fn;
+        this.timers.splice(i, 1);
+        fn();
+      }
+    }
+    this.updatePlayer(dt, f);
+    this.combat.update(dt);
+    this.enemies.update(dt);
+    this.updatePickups(dt);
+    if (this.player.alive) this.waves.update(dt);
+    this.updatePanic(dt);
+
+    // Streak & multi-kill.
+    if (this.streakT > 0) {
+      this.streakT -= dt;
+      if (this.streakT <= 0) {
+        this.streak = 0;
+        this.multiplier = 1;
+      }
+    }
+    if (this.multiT > 0) {
+      this.multiT -= dt;
+      if (this.multiT <= 0) {
+        const n = this.multiCount;
+        const since = this.runTime - this.lastAnnounceT;
+        if (n >= SCORING.massacreKills && since > 2.5) {
+          this.announce('MASSACRE!');
+          this.lastAnnounceT = this.runTime;
+        } else if (n >= 3 && since > 5) {
+          this.announce('TRIPLE KILL!');
+          this.lastAnnounceT = this.runTime;
+        } else if (n === 2 && since > 7) {
+          this.announce('DOUBLE KILL!');
+          this.lastAnnounceT = this.runTime;
+        }
+        this.multiCount = 0;
+      }
+    }
+    this.fx.update(dt);
+  }
+
+  // ───────────────────────── autopilot (debug / balance testing) ─────────────────────────
+  simSpeed = 1;
+  autopilot = false;
+  private autoT = 0;
+
+  /** A simple kiting bot used by automated balance runs. Never active in normal play. */
+  private autoFrame(): InputFrame {
+    const p = this.player;
+    const f: InputFrame = { moveX: 0, moveY: 0, aimX: p.aimX, aimY: p.aimY, hasAim: false, firing: false, secondaryHeld: false, pressed: new Set(), source: 'touch' };
+    const target = this.enemies.boss && this.enemies.boss.active && this.enemies.boss.airborne <= 0 && this.enemies.boss.state !== 'intro'
+      ? this.enemies.boss
+      : this.enemies.nearest(p.x, p.y, 400);
+    if (target) {
+      const dx = target.x - p.x;
+      const dy = target.y - 6 - (p.y - 9);
+      const d = Math.hypot(dx, dy) || 1;
+      f.aimX = dx / d;
+      f.aimY = dy / d;
+      f.hasAim = true;
+      f.firing = true;
+    }
+    let mx = (W / 2 - p.x) * 0.003;
+    let my = (H / 2 - p.y) * 0.004;
+    for (const e of this.enemies.inCircle(p.x, p.y, 90, [])) {
+      if (e.pile) continue;
+      const dx = p.x - e.x;
+      const dy = p.y - e.y;
+      const d = Math.max(4, Math.hypot(dx, dy));
+      const w = (e.def.boss ? 3 : 1) * (1 - d / 90) * 0.9;
+      mx += (dx / d) * w;
+      my += (dy / d) * w;
+    }
+    // Circle-strafe so the bot doesn't get pinned against walls.
+    mx += -my * 0.25;
+    my += mx * 0.25;
+    for (const pr of this.combat.projs) {
+      if (!pr.active || pr.owner !== 'enemy') continue;
+      const dx = p.x - pr.x;
+      const dy = p.y - 7 - pr.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < 45 * 45) {
+        // Sidestep perpendicular to the projectile's path.
+        const vl = Math.hypot(pr.vx, pr.vy) || 1;
+        const side = Math.sign(-pr.vy * dx + pr.vx * dy) || 1;
+        mx += (-pr.vy / vl) * side * 1.2;
+        my += (pr.vx / vl) * side * 1.2;
+      }
+    }
+    for (const z of this.combat.zones) {
+      if (z.kind !== 'smash' && z.kind !== 'leap' && z.kind !== 'curse_zone') continue;
+      const dx = p.x - z.x;
+      const dy = p.y - z.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < z.r + 14) {
+        mx += (dx / d) * 2.5;
+        my += (dy / d) * 2.5;
+        if (z.dur - z.t < 0.25 && d < z.r) f.pressed.add('dash');
+      }
+    }
+    const ml = Math.hypot(mx, my);
+    if (ml > 0.05) {
+      f.moveX = mx / Math.max(1, ml);
+      f.moveY = my / Math.max(1, ml);
+    }
+    if (p.hp < this.stats().maxHealth * 0.35 && this.enemies.inCircle(p.x, p.y, 26, []).length > 2) f.pressed.add('dash');
+    this.autoT -= 1 / 60;
+    if (this.autoT <= 0) {
+      this.autoT = 0.5;
+      for (const b of ['secondary', 'q', 'e', 'ult', 'unleash'] as const) f.pressed.add(b);
+      // Spend skill points: prefer actives, then anything learnable.
+      while (this.build.points > 0) {
+        const opts = SKILL_NODES.filter((n) => this.build.canLearn(n.id).ok);
+        if (!opts.length) break;
+        const act = opts.filter((n) => n.kind === 'active' || n.kind === 'ultimate');
+        const pool = act.length && Math.random() < 0.6 ? act : opts;
+        this.build.learn(pool[Math.floor(Math.random() * pool.length)].id);
+        this.onBuildChanged();
+      }
+      if (this.waves.phase === 'recovery') this.waves.recoveryT = Math.min(this.waves.recoveryT, 1);
+    }
+    return f;
+  }
+
+  private renderPlayer(f: InputFrame, real: number) {
+    const p = this.player;
+    if (!p.alive) return;
+    if (f.hasAim || f.firing) p.facing = p.aimX >= 0 ? 1 : -1;
+    else if (Math.abs(p.vx) > 10) p.facing = p.vx > 0 ? 1 : -1;
+    const moving = Math.hypot(p.vx, p.vy) > 12;
+    const frame = p.castAnimT > 0 ? 2 : moving ? (Math.floor(this.runTime * 8) % 2) : 0;
+    const s = this.playerSprite;
+    s.setFrame(frame).setFlipX(p.facing < 0).setPosition(Math.round(p.x), Math.round(p.y)).setDepth(p.y);
+    const blink = p.invulnT > 0 && p.dashT <= 0 && Math.floor(p.invulnT * 20) % 2 === 0;
+    s.setAlpha(blink ? 0.35 : p.dashT > 0 ? 0.6 : 1);
+    if (this.panicActive) s.setTint(Math.floor(this.runTime * 10) % 2 ? 0xffe08a : 0xffffff);
+    else if (p.cursedT > 0) s.setTint(0xd890ff);
+    else s.clearTint();
+    this.playerShadow.setPosition(Math.round(p.x), Math.round(p.y));
+    this.aura.setPosition(p.x, p.y - 8).setAlpha(this.panicActive ? 0.5 + Math.sin(this.runTime * 12) * 0.15 : 0.18).setTint(this.panicActive ? 0xffc83d : 0x9b5cff);
+    const showReticle = f.hasAim || f.source !== 'keyboard' || f.firing;
+    this.reticle
+      .setVisible(showReticle)
+      .setPosition(p.x + p.aimX * 22, p.y - 9 + p.aimY * 22)
+      .setRotation(Math.atan2(p.aimY, p.aimX))
+      .setAlpha(f.firing ? 1 : 0.55);
+    if (p.cursedT > 0 && Math.random() < real * 12) this.fx.spawn(p.x + (Math.random() - 0.5) * 10, p.y - 18, 0, -12, 0xff5ad8, 0.4);
+  }
+
+  private emitHud(force = false) {
+    this.hudT = force ? 0.066 : 0.066;
+    const p = this.player;
+    const st = this.stats();
+    const slots = SLOT_ORDER.map((slot) => {
+      const spell = this.build.slots[slot];
+      const def = spell ? SPELLS[spell] : null;
+      const isBolt = def?.kind === 'bolt';
+      const cd = spell && !isBolt ? p.cooldowns[spell] ?? 0 : 0;
+      const cdMax = def && !isBolt ? (def.cooldown ?? 1) * (1 - st.cooldownReduction) : 1;
+      const cost = this.panicActive ? 0 : def?.manaCost ?? 0;
+      return { slot, spell, cd, cdMax, affordable: p.mana >= cost };
+    });
+    const boss = this.enemies.boss;
+    const hud: HudState = {
+      hp: Math.max(0, p.hp), maxHp: st.maxHealth, mana: p.mana, maxMana: st.maxMana, xp: this.xp,
+      xpNext: xpToNext(this.build.level), level: this.build.level, points: this.build.points, wave: this.wave,
+      waveTitle: this.waves.def?.title ?? '', remaining: this.waves.remaining(), score: this.score,
+      multiplier: this.multiplier, streak: this.streak, panic: this.panicActive ? (this.panicT / PANIC.duration) * PANIC.max : this.panic,
+      panicMax: PANIC.max, panicActive: this.panicActive, panicLeft: this.panicT, time: this.runTime, gold: this.gold,
+      dashCd: Math.max(0, p.dashCd), dashMax: PLAYER.dash.cooldown * (1 - st.cooldownReduction), cursed: p.cursedT > 0, slots,
+      boss: boss && boss.active ? { name: boss.def.name, hp: Math.max(0, boss.hp), max: boss.maxHp, phase: boss.phase } : null,
+      recovery: this.waves.phase === 'recovery' ? Math.max(0, this.waves.recoveryT) : null,
+      px: p.x / W,
+      py: p.y / H,
+    };
+    ui.emit('hud', hud);
+  }
+
+  // ───────────────────────── debug / test hooks ─────────────────────────
+  private exposeDebug() {
+    const self = this;
+    const api = {
+      state: () => ({
+        wave: self.wave, phase: self.waves.phase, hp: self.player.hp, alive: self.player.alive, x: self.player.x, y: self.player.y,
+        aimX: self.player.aimX, aimY: self.player.aimY, enemies: self.enemies.activeCount, required: self.waves.remaining(),
+        score: self.score, level: self.build.level, points: self.build.points, kills: self.kills, panic: self.panic,
+        panicActive: self.panicActive, projectiles: self.combat.projs.filter((p) => p.active && p.owner === 'player').length,
+        enemyProjectiles: self.combat.projs.filter((p) => p.active && p.owner === 'enemy').length, slots: { ...self.build.slots },
+        mana: self.player.mana, over: self.over, paused: self.paused, fps: self.game.loop.actualFps, boss: self.enemies.boss?.def.id ?? null,
+      }),
+    };
+    const cheats = {
+      killAll: () => {
+        self.cheated = true;
+        for (const e of self.enemies.list) if (e.active) self.enemies.damage(e, 1e9, 'arcane');
+        for (const e of self.enemies.list) if (e.active && e.pile) self.enemies.damage(e, 1, 'arcane');
+      },
+      skipTo: (wave: number) => {
+        self.cheated = true;
+        self.enemies.clearAll();
+        self.combat.clear();
+        self.waves.start(wave);
+      },
+      god: (on: boolean) => {
+        self.cheated = true;
+        (window as unknown as { __BM_GOD?: boolean }).__BM_GOD = on;
+      },
+      xp: (n: number) => {
+        self.cheated = true;
+        self.gainXp(n);
+      },
+      panic: () => {
+        self.cheated = true;
+        self.panic = PANIC.max;
+      },
+      hurt: (n: number) => self.damagePlayer(n, self.player.x + 10, self.player.y, { unblockable: true }),
+      spawn: (id: keyof typeof ENEMIES, n = 1) => {
+        self.cheated = true;
+        for (let i = 0; i < n; i++) self.enemies.spawn(id, 40 + Math.random() * (W - 80), 40 + Math.random() * (H - 80), { required: false });
+      },
+      speed: (n: number) => {
+        self.cheated = true;
+        self.simSpeed = Math.max(1, Math.min(8, Math.floor(n)));
+      },
+      autopilot: (on: boolean) => {
+        self.cheated = true;
+        self.autopilot = on;
+      },
+      learn: (id: string) => {
+        self.cheated = true;
+        self.build.points++;
+        const ok = self.build.learn(id);
+        commands.emit('buildChanged', undefined);
+        return ok;
+      },
+    };
+    (window as unknown as { __BM: unknown }).__BM = this.debug ? { ...api, ...cheats } : api;
+  }
+
+  /** Expose the last input frame (for tests). */
+  get lastInput(): InputFrame | null {
+    return this.lastFrame;
+  }
+}
