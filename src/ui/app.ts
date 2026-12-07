@@ -166,6 +166,7 @@ export class App {
     this.hidePause();
     this.screens.menu.classList.remove('hidden');
     audio.playMusic('menu');
+    audio.line('title');
     document.body.classList.remove('unleashed');
   }
 
@@ -199,7 +200,7 @@ export class App {
       h('div', { class: 'mode-cards' },
         h('button', { class: 'mode-card', id: 'mode-standard', onclick: () => { scr.remove(); this.startGame({ mode: 'standard' }); } },
           h('h3', {}, 'CAMPAIGN'),
-          'Waves 1-10: the Goblin Uprising, the Goblin King, the Orc Invasion and the Grand Witch. Then Overtime: endless elite waves.',
+          'Waves 1-10: the Goblin Uprising, the Goblin King, the Orc Invasion and the Grand Witch. Then the long march: the Mad King waits at wave 256.',
           h('div', { class: 'gold', style: 'margin-top:6px' }, `BEST: ${fmtNum(save.records.standard.bestScore)} · WAVE ${save.records.standard.bestWave}`)),
         h('button', { class: 'mode-card', id: 'mode-daily', onclick: () => { scr.remove(); this.startGame({ mode: 'daily' }); } },
           h('h3', {}, 'DAILY CHALLENGE'),
@@ -447,7 +448,7 @@ export class App {
         h('div', { class: 'modal panel', style: 'width:min(560px,92vw);text-align:center' },
           h('h2', { class: 'title' }, title),
           h('div', { class: 'small' }, subtitle),
-          h('div', { class: 'tiny muted' }, 'The King\'s Royal Army, the Dragon Age and the Mad King himself arrive in Phase 2.'),
+          h('div', { class: 'tiny muted' }, 'The King\'s Royal Army, the Dragon Age and the Mad King himself (wave 256) arrive in Phase 2.'),
           h('button', { class: 'px-btn primary', onclick: () => { scr.remove(); commands.emit('pause', false); } }, 'FIGHT ON'),
         ),
       );

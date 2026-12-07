@@ -1,0 +1,63 @@
+{
+  "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
+  "notes": [
+    {
+      "version": "0.1.1",
+      "date": "2026-12-07",
+      "title": "The road is 256 waves long",
+      "items": [
+        {
+          "tag": "new",
+          "text": "The Mad King now waits at wave 256. Every wave after the Grand Witch tells you how far you still have to go."
+        },
+        {
+          "tag": "new",
+          "text": "The Battle Mage has a website, with dev notes, a bestiary and a play-in-page option on desktop."
+        },
+        {
+          "tag": "improved",
+          "text": "The announcer is ready for real recorded voice lines, and the bosses can talk back."
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-07",
+      "title": "The first spell is cast",
+      "items": [
+        {
+          "tag": "new",
+          "text": "BATTLE MAGE is playable! Twin-stick arcade survival in the Goblin Forest: one stick moves, the other aims and fires."
+        },
+        {
+          "tag": "new",
+          "text": "Built for phones first: floating thumb sticks that appear wherever you touch, a spell button arc and adjustable control size and opacity. Also plays with keyboard and mouse, Robotron-style arrow keys, or a controller."
+        },
+        {
+          "tag": "new",
+          "text": "Ten waves: the Goblin Uprising, the Goblin King, the Orc Invasion and the Grand Witch. Then Overtime, with endless elite waves and returning bosses."
+        },
+        {
+          "tag": "new",
+          "text": "Goblins, goblin archers, orcs, skeletons that reassemble, witches and imps, each with an attack you can see coming."
+        },
+        {
+          "tag": "new",
+          "text": "Fire, Frost and Lightning skill trees: 36 skills, including Meteor Shower, Absolute Zero and Thunderstorm."
+        },
+        {
+          "tag": "new",
+          "text": "The Panic Meter: live dangerously, then unleash the Archmage for eight seconds of devastation."
+        },
+        {
+          "tag": "new",
+          "text": "Kill streaks and multipliers, a Daily Challenge where everyone faces the same waves, personal records and a bestiary."
+        },
+        {
+          "tag": "fixed",
+          "text": "Tapping on an iPad no longer switches the game into desktop mode and hides the thumb sticks."
+        }
+      ]
+    }
+  ]
+}

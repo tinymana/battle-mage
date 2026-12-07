@@ -27,8 +27,8 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 ## Phase 2 — Full campaign
 - [ ] Dark Arts, Nature, Arcane disciplines (12 nodes each; tabs already exist, marked "Phase 2")
 - [ ] Knights (directional shields, charges), royal archers, trolls (regen), assassins (invisibility), necromancers (resurrect), dragons (flying, fire), royal guards (formations)
-- [ ] Waves 11–25 as authored content: Royal Army, Black Knight (15), Dragon Age, Ancient Dragon (20), King's Last Stand, **The Mad King** (25, three phases) + victory sequence
-- [ ] Eternal Chaos (26+) replacing Overtime
+- [ ] **The road to wave 256** (creative director's call, Dec 7 2026 — the King moved from wave 25 to 256, the arcade kill-screen number): Royal Army, Black Knight, Dragon Age, Ancient Dragon and King's Last Stand eras spread across waves 11–255, then **The Mad King at wave 256** (three phases) + victory sequence
+- [ ] Eternal Chaos (257+) replacing the generated waves
 - [ ] Equipment & loot: staff / hat / robe / ring / amulet, six rarities, behaviour-changing legendaries; bosses guarantee drops
 - [ ] Remaining arenas: Haunted Graveyard, Orc Stronghold, Witch's Swamp, Royal Courtyard, Dragon's Lair, King's Throne Room, Eternal Void — with telegraphed hazards (lava, poison pools, falling rocks, traps, destructibles)
 

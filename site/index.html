@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>BATTLE MAGE — Tiny Mana Studios</title>
+  <meta name="description" content="One wizard against an entire kingdom. A twin-stick arcade survival RPG: survive the hordes, level your magic, defeat the King. Free in your browser on phone, tablet and desktop." />
+  <meta name="theme-color" content="#07040d" />
+  <meta property="og:title" content="BATTLE MAGE" />
+  <meta property="og:description" content="Survive the hordes. Level your magic. Defeat the King. A twin-stick arcade survival RPG from Tiny Mana Studios." />
+  <meta property="og:image" content="assets/og.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+  <link rel="preload" href="assets/fonts/press-start-2p-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="nav" id="top">
+    <a class="nav-brand" href="#top" aria-label="Battle Mage home"><img src="assets/logo.webp" alt="" width="104" height="54" /></a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#controls">Controls</a>
+      <a href="#features">Features</a>
+      <a href="#magic">Magic</a>
+      <a href="#bestiary">Bestiary</a>
+      <a href="#roadmap">Roadmap</a>
+      <a href="#devnotes">Dev notes</a>
+    </nav>
+    <a class="btn btn-gold btn-sm" href="play/">Play now</a>
+  </header>
+
+  <section class="hero">
+    <div class="hero-bg" aria-hidden="true"><img src="assets/key-lightning.webp" alt="" /></div>
+    <div class="hero-inner">
+      <h1 class="sr-only">Battle Mage</h1>
+      <img class="hero-logo" src="assets/logo.webp" alt="Battle Mage" width="619" height="320" />
+      <p class="tagline">Survive the hordes. Level your magic. <em>Defeat the King.</em></p>
+      <p class="lede">The King has outlawed magic. You are the last free Battle Mage. His armies, witches, monsters and ancient dragons are coming for you, one arena at a time. A twin-stick arcade survival RPG that feels like a lost 1990s cabinet, rebuilt with modern RPG depth.</p>
+      <div class="hero-cta">
+        <a class="btn btn-gold" href="play/">&#9654; Play now</a>
+        <button class="btn btn-glass" id="play-here" type="button">Play here</button>
+      </div>
+      <p class="hero-meta"><span class="pill">Phase 1 · playable arcade build</span><span id="latest-version" class="latest">Free in your browser · phone, tablet and desktop</span></p>
+    </div>
+  </section>
+
+  <section class="play-panel" id="play" hidden>
+    <div class="play-head">
+      <h2>The Goblin Forest</h2>
+      <div class="play-actions">
+        <button class="btn btn-glass btn-sm" id="fullscreen" type="button">Full screen</button>
+        <button class="btn btn-glass btn-sm" id="close-game" type="button">Close</button>
+      </div>
+    </div>
+    <div class="game-frame"></div>
+    <p class="fineprint"><kbd>WASD</kbd> move · mouse aim · <kbd>LMB</kbd> fire · arrow keys fire in 8 directions · <kbd>Space</kbd> dash · <kbd>Q</kbd> <kbd>E</kbd> <kbd>R</kbd> spells · <kbd>F</kbd> unleash. On a phone, open the game full screen with <b>Play now</b>.</p>
+  </section>
+
+  <section class="controls-sec" id="controls">
+    <div class="section-head">
+      <span class="eyebrow">Built for your thumbs</span>
+      <h2>Two sticks. One wizard.</h2>
+    </div>
+    <div class="split">
+      <div class="split-media phone-frame"><img src="assets/shot-phone.webp" alt="Battle Mage on a phone in landscape, with a move stick on the left, an aim-and-fire stick on the right and the Unleash button glowing" loading="lazy" /></div>
+      <div class="split-copy">
+        <p class="big">Robotron rules: <b>one stick moves, one stick shoots.</b> Run one way and blast another. Movement, aim and positioning decide every fight. This is not an auto-shooter.</p>
+        <div class="ctl-grid">
+          <div class="ctl purple"><b>Left thumb</b><span>Touch anywhere on the left half and a stick appears under your thumb. Move.</span></div>
+          <div class="ctl amber"><b>Right thumb</b><span>Touch anywhere on the right half. Aim, and your primary spell fires as long as you hold it.</span></div>
+          <div class="ctl blue"><b>Spell buttons</b><span>Dash, a second spell, two abilities and your ultimate sit in an arc under your right thumb.</span></div>
+          <div class="ctl red"><b>Unleash</b><span>When the Panic Meter fills, a gold button appears. Tap it and the Archmage awakens.</span></div>
+        </div>
+        <p class="fineprint">Also plays on desktop (WASD + mouse, or arrow keys for classic 8-way fire) and with any controller. iPhone and iPad: <i>Share → Add to Home Screen</i> for full-screen play.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="features" id="features">
+    <div class="section-head">
+      <span class="eyebrow">What's in the build</span>
+      <h2>Weak wizard. Endless hordes. Enormous power.</h2>
+    </div>
+    <article class="feature">
+      <div class="feature-media"><img src="assets/shot-horde.webp" alt="The Battle Mage surrounded by goblins, skeletons, orcs and witches, fireballs exploding through the crowd" loading="lazy" /></div>
+      <div class="feature-copy">
+        <h3>Hundreds on screen. Every one of them wants you dead.</h3>
+        <p>Goblins flank you in packs. Archers draw a red aim line before they loose. Orcs raise their axes over a circle you'd better step out of. Skeletons collapse and pull themselves back together unless you smash the bones or burn them. Witches curse you, summon imps and blink away when you get close.</p>
+        <ul class="stats">
+          <li><b>390+</b><span>enemies at 60 fps in testing</span></li>
+          <li><b>256</b><span>waves between you and the King</span></li>
+          <li><b>4</b><span>ways in: edges, gates, portals and burrows</span></li>
+        </ul>
+      </div>
+    </article>
+    <article class="feature reverse">
+      <div class="feature-media"><img src="assets/shot-lightning.webp" alt="Chain lightning and a frost nova tearing through a skeleton horde while Archmage Unleashed is ready" loading="lazy" /></div>
+      <div class="feature-copy">
+        <h3>The Panic Meter</h3>
+        <p>The closer you live to death, the stronger you get. The meter fills when you're surrounded, when you kill up close, when you dodge an attack by a hair and when you hang on at critical health.</p>
+        <p>Fill it and unleash <b class="gold">ARCHMAGE UNLEASHED</b>: eight seconds of double damage, triple cooldown recovery, free spells and faster feet.</p>
+      </div>
+    </article>
+    <article class="feature">
+      <div class="feature-media"><img src="assets/shot-king.webp" alt="The Goblin King lands from a leap and blasts a ring of shockwave bolts across the arena" loading="lazy" /></div>
+      <div class="feature-copy">
+        <h3>Bosses that fight back</h3>
+        <p><b>The Goblin King</b> leaps across the arena (watch the shadow), shatters the ground into a ring of shockwaves, calls his horde out of the earth and, enraged, spins at you like a crowned cannonball.</p>
+        <p>Every boss changes tactics at half health, and every attack is telegraphed. If it hits you, you could have dodged it.</p>
+      </div>
+    </article>
+    <article class="feature reverse">
+      <div class="feature-media"><img src="assets/shot-witch.webp" alt="The Grand Witch fires a fan of cursed bolts at the Battle Mage" loading="lazy" /></div>
+      <div class="feature-copy">
+        <h3>The Grand Witch</h3>
+        <p>The King's court sorceress splits into illusions (only one is real), curses the ground beneath your feet, summons creatures and, when she's had enough, fills the screen with a spiralling ring of bolts.</p>
+      </div>
+    </article>
+    <article class="feature">
+      <div class="feature-media"><img src="assets/shot-skills.webp" alt="The Fire skill tree with Explosive Impact selected, showing ranks, effects and requirements" loading="lazy" /></div>
+      <div class="feature-copy">
+        <h3>Build your archmage</h3>
+        <p>Level up mid-run and spend skill points between waves. Active spells, passive bonuses and spell modifiers that change how magic behaves: fireballs that explode and split, ice that stacks into a freeze and shatters, lightning that chains from foe to foe.</p>
+        <p>Go all in on one element or mix them. The Battle Mage's passive, <b>Arcane Versatility</b>, rewards hybrid builds.</p>
+      </div>
+    </article>
+  </section>
+
+  <section class="magic" id="magic">
+    <div class="section-head">
+      <span class="eyebrow">Six disciplines</span>
+      <h2>Choose your magic</h2>
+    </div>
+    <div class="disc-grid">
+      <div class="disc fire">
+        <div class="disc-icons"><img src="assets/portraits/icon_fireball.png" alt="" /><img src="assets/portraits/icon_flame_wall.png" alt="" /><img src="assets/portraits/icon_meteor_shower.png" alt="" /></div>
+        <h3>Fire</h3>
+        <p>Fireball, burning projectiles, Flame Wall, explosive impact, Flamethrower. Ultimate: <b>Meteor Shower</b>.</p>
+      </div>
+      <div class="disc frost">
+        <div class="disc-icons"><img src="assets/portraits/icon_ice_shards.png" alt="" /><img src="assets/portraits/icon_frost_nova.png" alt="" /><img src="assets/portraits/icon_absolute_zero.png" alt="" /></div>
+        <h3>Frost</h3>
+        <p>Ice Shards, freezing projectiles, Frost Nova, shatter, Ice Armor, Blizzard. Ultimate: <b>Absolute Zero</b>.</p>
+      </div>
+      <div class="disc lightning">
+        <div class="disc-icons"><img src="assets/portraits/icon_lightning_bolt.png" alt="" /><img src="assets/portraits/icon_ball_lightning.png" alt="" /><img src="assets/portraits/icon_thunderstorm.png" alt="" /></div>
+        <h3>Lightning</h3>
+        <p>Lightning Bolt, chain lightning, static field, overload, Ball Lightning. Ultimate: <b>Thunderstorm</b>.</p>
+      </div>
+      <div class="disc soon"><h3>Dark Arts</h3><p>Life steal, curses, poison clouds, raise skeletons. Ultimate: Army of the Dead.</p><span class="pill">Coming in Phase 2</span></div>
+      <div class="disc soon"><h3>Nature</h3><p>Entangling roots, thorns, healing aura, forest creatures. Ultimate: Wrath of Nature.</p><span class="pill">Coming in Phase 2</span></div>
+      <div class="disc soon"><h3>Arcane</h3><p>Magic missiles, arcane orb, teleportation, gravity vortex. Ultimate: Arcane Singularity.</p><span class="pill">Coming in Phase 2</span></div>
+    </div>
+    <p class="club-note">Coming later: spell fusions for players who invest in two disciplines, such as Plasma Storm, Wildfire, Superconductor, Frozen Souls, Black Plague, Solar Flare, Time Freeze and Magnetic Singularity.</p>
+  </section>
+
+  <section class="bestiary" id="bestiary">
+    <div class="section-head">
+      <span class="eyebrow">Know your enemy</span>
+      <h2>The King's horde</h2>
+    </div>
+    <div class="beast-grid">
+      <div class="beast"><img src="assets/portraits/goblin.png" alt="" /><b>Goblin</b><span>Fast, cowardly, everywhere. Packs try to cut off your escape.</span></div>
+      <div class="beast"><img src="assets/portraits/goblin_archer.png" alt="" /><b>Goblin Archer</b><span>Keeps its distance. The arrow follows the red line.</span></div>
+      <div class="beast"><img src="assets/portraits/skeleton.png" alt="" /><b>Skeleton</b><span>Reassembles once. Smash the bone pile or burn it.</span></div>
+      <div class="beast"><img src="assets/portraits/orc.png" alt="" /><b>Orc</b><span>Slow and brutal. Get out of the circle before the axe falls.</span></div>
+      <div class="beast"><img src="assets/portraits/witch.png" alt="" /><b>Witch</b><span>Curses, summons imps and blinks away if you get close.</span></div>
+      <div class="beast"><img src="assets/portraits/imp.png" alt="" /><b>Imp</b><span>A shrieking little familiar. Fragile but quick.</span></div>
+      <div class="beast boss"><img src="assets/portraits/goblin_king.png" alt="" /><b>Goblin King</b><span>Boss of wave 5. Leaps, summons, spins.</span></div>
+      <div class="beast boss"><img src="assets/portraits/grand_witch.png" alt="" /><b>Grand Witch</b><span>Boss of wave 10. Illusions, curses, bullet storms.</span></div>
+    </div>
+    <p class="club-note">Still marching: knights with directional shields, regenerating trolls, invisible assassins, necromancers, royal guard formations, dragons, the Black Knight, the Ancient Dragon and the Mad King himself.</p>
+  </section>
+
+  <section class="story" aria-label="Story">
+    <div class="story-bg" aria-hidden="true"><img src="assets/key-throne.webp" alt="" loading="lazy" /></div>
+    <div class="story-inner">
+      <span class="eyebrow">The story so far</span>
+      <h2>Magic is outlawed. You are not.</h2>
+      <p>The King has dispatched his armies, recruited witches, unleashed monsters and awakened ancient dragons to destroy the last free Battle Mage. Every wave brings you closer to his throne, and there are <b class="gold">256</b> of them. Defeat him, and the world falls into <b class="gold">Eternal Chaos</b>.</p>
+    </div>
+  </section>
+
+  <section class="roadmap" id="roadmap">
+    <div class="section-head">
+      <span class="eyebrow">Roadmap</span>
+      <h2>The road to the throne</h2>
+    </div>
+    <div class="road-grid">
+      <div class="road done"><span class="phase">Phase 1 · Live</span><h3>Playable arcade build</h3><p>Twin-stick combat on phone, desktop and controller. Goblin Forest, 10 hand-built waves then the long march toward the King, Goblin King and Grand Witch, three magic disciplines, Panic Meter, scoring, daily challenge.</p></div>
+      <div class="road"><span class="phase">Phase 2</span><h3>The full campaign</h3><p>All six disciplines, the complete roster, equipment and legendary loot, the road to wave 256 across eight arenas, the Black Knight, the Ancient Dragon, the Mad King at wave 256 and Eternal Chaos beyond.</p></div>
+      <div class="road"><span class="phase">Phase 3</span><h3>The Wizard Tower</h3><p>Unlockable classes (Pyromancer, Cryomancer, Stormcaller, Necromancer, Druid, Warlock, Archmage), spell fusions, achievements and the equipment collection.</p></div>
+      <div class="road"><span class="phase">Phase 4</span><h3>Polish &amp; competition</h3><p>Global leaderboards, final artwork, the synth-metal soundtrack, a full announcer and balance from real players.</p></div>
+    </div>
+  </section>
+
+  <section class="devnotes" id="devnotes">
+    <div class="section-head">
+      <span class="eyebrow">Dev notes</span>
+      <h2>What's new</h2>
+    </div>
+    <div class="note-filters" role="group" aria-label="Filter dev notes">
+      <button class="chip on" data-tag="all" type="button">All</button>
+      <button class="chip" data-tag="new" type="button">New</button>
+      <button class="chip" data-tag="improved" type="button">Improved</button>
+      <button class="chip" data-tag="fixed" type="button">Fixed</button>
+    </div>
+    <div id="notes" class="notes"><p class="fineprint">Loading dev notes…</p></div>
+  </section>
+
+  <section class="cta">
+    <div class="cta-bg" aria-hidden="true"><img src="assets/key-dragon.webp" alt="" loading="lazy" /></div>
+    <div class="cta-inner">
+      <h2>One wizard against an entire kingdom.</h2>
+      <a class="btn btn-gold" href="play/">&#9654; Play Battle Mage</a>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <img src="assets/tinymana.webp" alt="Tiny Mana Studios" width="300" height="70" />
+    <p>© 2026 Tiny Mana Studios. Battle Mage is free to play in your browser.</p>
+    <p class="fineprint">Original art and branding. In-game sprites are early placeholders while final pixel art is made. Press Start 2P font under the SIL Open Font License.</p>
+  </footer>
+  <script src="main.js" type="module"></script>
+</body>
+</html>

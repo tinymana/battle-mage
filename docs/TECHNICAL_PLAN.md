@@ -26,7 +26,7 @@
 `damage = base × (1 + perRank × (rank−1)) × spellPower × elementBonus × versatility × panic`, crit roll (`critChance` + Kindling vs burning) × `critDamage`, then shatter bonus vs frozen, armor on the player side `× 100/(100+armor)`. On-hit effects: burn (DoT), chill stacks → freeze, explode, chain, overload nova. Zones handle walls, cones, storms, orbs, meteors and **all enemy telegraphs** (smash, leap, curse zones, spawn portals/burrows) so every hazard is drawn before it resolves.
 
 ## Waves
-`WaveDirector` schedules spawn bursts per group (`count`, `burst`, `interval`, `delay`, `entry`), defers spawns above `maxAlive`, and completes a wave when required enemies (not summons) are gone, including enemies still emerging from portals. Waves 1–10 are authored; Overtime waves are generated deterministically from the run seed with elite modifiers; bosses recur every fifth wave.
+`WaveDirector` schedules spawn bursts per group (`count`, `burst`, `interval`, `delay`, `entry`), defers spawns above `maxAlive`, and completes a wave when required enemies (not summons) are gone, including enemies still emerging from portals. Waves 1–10 are authored; the Mad King sits at `KING_WAVE = 256`; waves in between are currently generated deterministically from the run seed with elite modifiers; bosses recur every fifth wave.
 
 ## Randomness
 Three seeded streams per run (`spawn`, `loot`, `ai`) from the run seed; the Daily Challenge seed is the UTC date, so waves and drops match for everyone. Cosmetic randomness uses `Math.random`.

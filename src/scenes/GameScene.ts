@@ -3,14 +3,14 @@
  * the Panic Meter and scoring, and feeds the HTML HUD.
  */
 import Phaser from 'phaser';
-import { audio, type AnnouncerKey, type SfxName } from '../audio/audio';
+import { audio, type AnnouncerKey, type SfxName, type VoiceSlug } from '../audio/audio';
 import { torchPositions } from '../art/arena';
 import { ARENA, CURSE, DROPS, ESSENCE, PANIC, PLAYER, SCORING, xpToNext } from '../config/balance';
 import { ENEMIES } from '../config/enemies';
 import { DISCIPLINES, SKILL_NODES } from '../config/skills';
 import { SPELLS } from '../config/spells';
 import type { Element, SlotId, Stats } from '../config/types';
-import { CAMPAIGN_FINAL_WAVE, type WaveDef } from '../config/waves';
+import { CAMPAIGN_FINAL_WAVE, KING_WAVE, type WaveDef } from '../config/waves';
 import { Rng, dailyKey, hashSeed } from '../core/rng';
 import { applyRun, loadSave, writeSave, type RunSummary } from '../core/save';
 import { Build, SLOT_ORDER } from '../game/build';
@@ -173,6 +173,7 @@ export class GameScene extends Phaser.Scene implements World {
 
     this.waves.start(1);
     ui.emit('started', { mode: this.mode });
+    this.time_(0.4, () => this.voice('begin'));
     audio.playMusic('battle');
     this.exposeDebug();
   }
@@ -198,6 +199,10 @@ export class GameScene extends Phaser.Scene implements World {
   announce(key: AnnouncerKey): void {
     audio.announce(key);
     ui.emit('callout', { text: key, kind: 'announcer' });
+  }
+
+  voice(slug: VoiceSlug): void {
+    audio.line(slug);
   }
 
   callout(text: string, kind: 'info' | 'warn' | 'big' = 'info'): void {
@@ -227,7 +232,10 @@ export class GameScene extends Phaser.Scene implements World {
     p.vx += (dx / d) * 80;
     p.vy += (dy / d) * 80;
     if (opts.curse) {
-      if (p.cursedT <= 0) this.callout('CURSED!', 'warn');
+      if (p.cursedT <= 0) {
+        this.callout('CURSED!', 'warn');
+        this.voice('cursed');
+      }
       p.cursedT = CURSE.duration;
     }
     this.fx.text(p.x, p.y - 24, `-${Math.round(dmg)}`, '#ff5a5a');
@@ -287,7 +295,7 @@ export class GameScene extends Phaser.Scene implements World {
     const overtime = def.wave > CAMPAIGN_FINAL_WAVE;
     ui.emit('banner', {
       title: `WAVE ${def.wave}`,
-      subtitle: overtime && !def.boss ? `Overtime · elites on the field` : def.title,
+      subtitle: overtime && !def.boss ? `${Math.max(0, KING_WAVE - def.wave)} waves to the King` : def.title,
       boss: !!def.boss,
     });
     ui.emit('recovery', { active: false, wave: def.wave, bonus: 0 });
@@ -297,8 +305,10 @@ export class GameScene extends Phaser.Scene implements World {
         this.announce('BOSS INCOMING!');
         this.sfx('boss_roar');
         audio.playMusic('boss');
+        this.time_(1.5, () => this.voice(def.boss === 'goblin_king' ? 'goblin_king' : 'grand_witch'));
       });
     } else audio.playMusic('battle');
+    if (def.wave === CAMPAIGN_FINAL_WAVE + 1) this.time_(0.6, () => this.voice('overtime'));
   }
 
   private onWaveCleared(wave: number) {
@@ -307,7 +317,11 @@ export class GameScene extends Phaser.Scene implements World {
     for (const pk of this.pickups) if (pk.active) pk.magnet = true;
     this.sfx('wave_clear');
     ui.emit('callout', { text: 'WAVE CLEARED!', kind: 'announcer' });
-    if (this.player.damageTakenThisWave <= 0) this.callout('FLAWLESS +' + SCORING.noDamageWaveBonus, 'big');
+    this.voice('wave_cleared');
+    if (this.player.damageTakenThisWave <= 0) {
+      this.callout('FLAWLESS +' + SCORING.noDamageWaveBonus, 'big');
+      this.time_(1.2, () => this.voice('flawless'));
+    }
     ui.emit('recovery', { active: true, wave, bonus });
     audio.playMusic('battle');
   }
@@ -323,8 +337,10 @@ export class GameScene extends Phaser.Scene implements World {
     for (let i = 0; i < 5; i++) this.time_(i * 0.12, () => this.fx.burst(e.x + (Math.random() - 0.5) * 30, e.y - 10 + (Math.random() - 0.5) * 20, i % 2 ? 0xffc83d : 0xff6a1c, 30, 160, 0.7, 2));
     this.sfx('explosion');
     this.callout(`${e.def.name.toUpperCase()} DEFEATED!`, 'big');
+    this.voice(e.def.id === 'goblin_king' ? 'gk_death' : 'gw_death');
+    this.time_(1.4, () => this.voice('boss_defeated'));
     if (this.wave === CAMPAIGN_FINAL_WAVE) {
-      this.time_(1.6, () => ui.emit('victory', { title: 'THE GRAND WITCH IS VANQUISHED', subtitle: 'Phase 1 campaign cleared. Overtime begins — how long can you survive?' }));
+      this.time_(1.6, () => ui.emit('victory', { title: 'THE GRAND WITCH IS VANQUISHED', subtitle: `Phase 1 campaign cleared. The Mad King waits at wave ${KING_WAVE}. How far can you get?` }));
     }
   }
 
@@ -453,6 +469,7 @@ export class GameScene extends Phaser.Scene implements World {
     if (this.panic >= PANIC.max && !this.panicFullAnnounced) {
       this.panicFullAnnounced = true;
       this.callout('PANIC MAX — UNLEASH!', 'big');
+      this.voice('panic_max');
       this.sfx('level_up', 1.5);
     }
   }
@@ -469,6 +486,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.fx.shake(8);
     this.sfx('death');
     audio.playMusic('none');
+    this.time_(0.5, () => this.voice('game_over'));
     this.playerSprite.setVisible(false);
     this.reticle.setVisible(false);
     this.aura.setVisible(false);
@@ -523,6 +541,7 @@ export class GameScene extends Phaser.Scene implements World {
       name: n.name, rank: this.build.rank(n.id), max: n.maxRank, discipline: DISCIPLINES.find((d) => d.id === n.discipline)!.name,
     }));
     void st;
+    if (newBests.includes('Score')) setTimeout(() => audio.line('new_record'), 1600);
     ui.emit('gameover', {
       score: this.score, wave: this.wave, time: this.runTime, kills: this.kills, bosses: this.bossesKilled,
       bestStreak: this.bestStreak, level: this.build.level, gold: this.gold, essence: this.cheated ? 0 : essence,
@@ -617,6 +636,7 @@ export class GameScene extends Phaser.Scene implements World {
       this.fx.burst(this.player.x, this.player.y - 10, 0xffc83d, 30, 100, 0.6);
       this.fx.ring(this.player.x, this.player.y - 4, 24, 0xffc83d, 0.4);
       ui.emit('callout', { text: `LEVEL ${this.build.level}!`, kind: 'big' });
+      this.voice('level_up');
       ui.emit('levelup', { level: this.build.level, points: this.build.points });
     }
   }

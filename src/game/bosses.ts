@@ -22,6 +22,7 @@ function enterPhase2(sys: EnemySystem, w: World, e: Enemy, line: string) {
   setState(e, 'enrage');
   e.invuln = true;
   w.callout(line, 'warn');
+  w.voice(e.def.id === 'goblin_king' ? 'gk_enraged' : 'gw_enraged');
   w.sfx('boss_roar');
   w.fx.shake(6);
   w.fx.burst(e.x, e.y - 14, 0xff3040, 40, 140, 0.7, 2);
@@ -134,6 +135,7 @@ function goblinKing(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number
           for (let i = 0; i < 2; i++) sys.combat.spawnZone('goblin_archer', w.rng.ai.range(60, W - 60), i ? WALL + 30 : H - WALL - 30, 'burrow', null, false, 1, 0.9);
         }
         w.callout('TO ME, MY HORDE!', 'warn');
+        w.voice('gk_summon');
         setState(e, 'chase');
         e.timer = 1.6;
       }
@@ -268,6 +270,7 @@ function grandWitch(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number
         }
         w.sfx('summon');
         w.callout('RISE, MY CREATURES!', 'warn');
+        w.voice('gw_summon');
         e.count = 1;
       }
       if (e.stateT > 1.2) toDrift(e, w);
@@ -301,6 +304,7 @@ function grandWitch(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number
         }
         w.sfx('summon', 1.2);
         w.callout('WHICH ONE IS REAL?', 'warn');
+        w.voice('gw_illusions');
         e.count = 1;
       }
       if (e.stateT > 1) toDrift(e, w);

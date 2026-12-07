@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import type { AnnouncerKey, SfxName } from '../audio/audio';
+import type { AnnouncerKey, SfxName, VoiceSlug } from '../audio/audio';
 import type { Rng } from '../core/rng';
 import type { Element, SpellId, Stats } from '../config/types';
 import type { Build } from './build';
@@ -46,6 +46,8 @@ export interface World {
   addPanic(amount: number): void;
   sfx(name: SfxName, pitch?: number): void;
   announce(key: AnnouncerKey): void;
+  /** Recorded voice line (no-op until the recording exists). */
+  voice(slug: VoiceSlug): void;
   callout(text: string, kind?: 'info' | 'warn' | 'big'): void;
   telegraph(): Phaser.GameObjects.Graphics;
 }

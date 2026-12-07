@@ -18,6 +18,34 @@ export type AnnouncerKey =
 
 export type MusicTrack = 'none' | 'menu' | 'battle' | 'boss';
 
+/**
+ * Recorded voice lines (ElevenLabs). Put `<slug>.mp3` in public/assets/audio/announcer/
+ * and add the slug to VOICE_FILES_READY — the game then plays it instead of the
+ * device-speech stand-in. Full script: docs/ELEVENLABS_LINES.md.
+ */
+export const VOICE_LINES = {
+  double_kill: 'DOUBLE KILL!', triple_kill: 'TRIPLE KILL!', massacre: 'MASSACRE!', spell_fusion: 'SPELL FUSION!',
+  archmage_unleashed: 'ARCHMAGE... UNLEASHED!', panic_max: 'THE MAGIC SURGES... UNLEASH IT!', flawless: 'FLAWLESS!',
+  cursed: 'CURSED!', level_up: 'LEVEL UP!', wave_cleared: 'WAVE CLEARED!', boss_incoming: 'BOSS INCOMING!',
+  goblin_king: 'THE GOBLIN KING!', grand_witch: 'THE GRAND WITCH!', boss_defeated: 'BOSS DEFEATED!',
+  the_king_has_fallen: 'THE KING HAS FALLEN!', eternal_chaos: 'ETERNAL... CHAOS!', overtime: 'OVERTIME!',
+  meteor_shower: 'METEOR SHOWER!', absolute_zero: 'ABSOLUTE ZERO!', thunderstorm: 'THUNDERSTORM!',
+  title: 'BATTLE... MAGE!', begin: 'SURVIVE THE HORDES!', game_over: 'THE BATTLE MAGE... HAS FALLEN.', new_record: 'NEW RECORD!',
+  gk_summon: 'TO ME, MY HORDE!', gk_enraged: 'YOU DARE?! I AM KING!', gk_death: 'My... crown...',
+  gw_illusions: 'Which one... is REAL?', gw_summon: 'Rise, my creatures!', gw_enraged: 'Now you will BURN in my fury!',
+  gw_death: 'The King... will... avenge me...',
+} as const;
+export type VoiceSlug = keyof typeof VOICE_LINES;
+
+/** Recordings present on disk are listed in public/assets/audio/announcer/manifest.json (written by scripts/generate-voice.ts). */
+const VOICE_MANIFEST = 'assets/audio/announcer/manifest.json';
+
+const ANNOUNCER_SLUG: Record<AnnouncerKey, VoiceSlug> = {
+  'DOUBLE KILL!': 'double_kill', 'TRIPLE KILL!': 'triple_kill', 'SPELL FUSION!': 'spell_fusion', 'MASSACRE!': 'massacre',
+  'BOSS INCOMING!': 'boss_incoming', 'ARCHMAGE UNLEASHED!': 'archmage_unleashed', 'THE KING HAS FALLEN!': 'the_king_has_fallen',
+  'ETERNAL CHAOS!': 'eternal_chaos', 'WAVE CLEARED!': 'wave_cleared', 'LEVEL UP!': 'level_up',
+};
+
 /** Drop real files in public/assets/audio/... and list them here to override synths. */
 export const AUDIO_FILES: Partial<Record<SfxName | MusicTrack | AnnouncerKey, string>> = {};
 
@@ -91,7 +119,18 @@ export class AudioSystem {
 
   private async loadFiles() {
     if (!this.ctx) return;
-    for (const [key, path] of Object.entries(AUDIO_FILES)) {
+    let voiced: string[] = [];
+    try {
+      const res = await fetch(VOICE_MANIFEST, { cache: 'no-cache' });
+      if (res.ok) voiced = ((await res.json()) as { lines?: string[] }).lines ?? [];
+    } catch {
+      /* no recordings yet */
+    }
+    const entries: [string, string][] = [
+      ...(Object.entries(AUDIO_FILES) as [string, string][]),
+      ...voiced.filter((slug) => slug in VOICE_LINES).map((slug) => [`voice:${slug}`, `assets/audio/announcer/${slug}.mp3`] as [string, string]),
+    ];
+    for (const [key, path] of entries) {
       try {
         const res = await fetch(path!);
         const buf = await this.ctx.decodeAudioData(await res.arrayBuffer());
@@ -205,10 +244,21 @@ export class AudioSystem {
     }
   }
 
-  /** Announcer: real voice file if provided, else device speech + synth stinger. */
+  /** Play a recorded voice line if it exists; returns false when there's no recording yet. */
+  line(slug: VoiceSlug): boolean {
+    if (!this.ctx) return false;
+    return this.playBuffer(`voice:${slug}`, this.annBus);
+  }
+
+  /** True once a recorded version of this line has loaded. */
+  hasLine(slug: VoiceSlug): boolean {
+    return this.files.has(`voice:${slug}`);
+  }
+
+  /** Announcer: recorded line if provided, else device speech + synth stinger. */
   announce(key: AnnouncerKey): void {
     if (!this.ctx) return;
-    if (this.playBuffer(key, this.annBus)) return;
+    if (this.playBuffer(key, this.annBus) || this.line(ANNOUNCER_SLUG[key])) return;
     const b = this.annBus;
     const big = key === 'MASSACRE!' || key === 'ARCHMAGE UNLEASHED!' || key === 'BOSS INCOMING!' || key === 'THE KING HAS FALLEN!';
     const base = big ? 110 : 220;

@@ -286,6 +286,7 @@ export class Combat {
       case 'meteor_shower':
         this.addZone({ kind: 'thunderstorm', x: 0, y: 0, r: (def.radius ?? 30) * st.area, dur: def.duration ?? 3, dmg: base, a: 1, b: (def.duration ?? 3) / (def.count ?? 16) });
         this.w.callout('METEOR SHOWER!', 'big');
+        this.w.voice('meteor_shower');
         this.w.sfx('meteor');
         break;
       case 'frost_nova': {
@@ -313,6 +314,7 @@ export class Combat {
       case 'absolute_zero': {
         this.w.fx.flash(0xc8f6ff, 0.5, 260);
         this.w.callout('ABSOLUTE ZERO!', 'big');
+        this.w.voice('absolute_zero');
         for (const e of this.enemies.list) {
           if (!e.active || e.state === 'intro') continue;
           this.hit(e, base, 'frost', spell, 0, 0, false);
@@ -330,6 +332,7 @@ export class Combat {
       case 'thunderstorm':
         this.addZone({ kind: 'thunderstorm', x: 0, y: 0, r: 18 * st.area, dur: def.duration ?? 6, dmg: base, a: 0, b: 0.15 });
         this.w.callout('THUNDERSTORM!', 'big');
+        this.w.voice('thunderstorm');
         this.w.sfx('thunder');
         break;
       default:

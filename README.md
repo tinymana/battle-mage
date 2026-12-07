@@ -37,7 +37,7 @@ Left stick move · **right stick aim + fire** · RT primary · LT secondary · A
 - **One wizard** (Battle Mage, passive *Arcane Versatility*: +6% damage per discipline invested) in **one arena** (Goblin Forest).
 - **Enemies:** goblins (flanking swarms), goblin archers (telegraphed aim lines), orcs (telegraphed ground smash), skeletons (reassemble once unless you smash the bone pile or burn them), witches (curses, imp summons, blink away), imps.
 - **Bosses:** the **Goblin King** (wave 5: telegraphed leaps with shockwave rings, horde summons, enraged spin-charge) and the **Grand Witch** (wave 10: illusions, cursed ground, bolt fans, summons, spiral bullet ring). Both have a second phase at 50% health.
-- **10 authored waves** across *Goblin Uprising* and *Orc Invasion*, then **Overtime**: endless generated waves with elite modifiers (Swift, Hulking, Splitting) and recurring bosses.
+- **10 authored waves** across *Goblin Uprising* and *Orc Invasion*, then **the long march**: generated waves with elite modifiers (Swift, Hulking, Splitting) and recurring bosses. **The Mad King waits at wave 256** (Phase 2).
 - **Enemy entrances:** arena edges, forest gates, magical portals and underground burrows (portals/burrows are telegraphed before anything emerges).
 - **Three disciplines × 12 nodes** (Fire, Frost, Lightning): 12 spells including 3 ultimates, passives, and modifiers (burn, explode, split, chill → freeze, shatter, pierce, chain, overload, static field, storm step…). Prerequisites, tiers, ranks and numerical effects shown in the tree.
 - **All 16 attributes** implemented and shown on the STATS tab.

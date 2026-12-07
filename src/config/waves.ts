@@ -1,6 +1,7 @@
 /**
  * Wave progression. Waves 1-10 are hand-authored (Phase 1 campaign).
- * Waves 11+ are generated "Overtime" remixes from the same roster with
+ * The Mad King waits at wave 256 (KING_WAVE). Until later phases author the
+ * eras in between, waves 11+ are generated "Overtime" remixes from the same roster with
  * elite modifiers and recurring bosses, until later phases add the
  * Royal Army, Dragon Age and the King.
  */
@@ -85,6 +86,9 @@ export const CAMPAIGN_WAVES: WaveDef[] = [
 ];
 
 export const CAMPAIGN_FINAL_WAVE = CAMPAIGN_WAVES.length;
+
+/** The Mad King waits at wave 256 — the arcade kill-screen number. Eternal Chaos follows. */
+export const KING_WAVE = 256;
 
 const OVERTIME_POOL: { enemy: EnemyId; cost: number; entry: EntryKind; burst: number }[] = [
   { enemy: 'goblin', cost: 1, entry: 'edge', burst: 10 },
