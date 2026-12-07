@@ -39,6 +39,17 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 
 **Tested:** unit tests (wave table + loop mapping, parameter table, King/chaos, items, gear swap) and `tests/e2e/phase2.mjs` in headless Chrome (each act's arena and roster, every new enemy AI, all 12 new spells cast with allies summoned, gear drop → pickup → gear screen, Black Knight, Ancient Dragon, the Mad King through his transformation to the victory screen, Eternal Chaos and its boss cadence, the leaderboard screen). Not yet balanced by real players past wave ~40.
 
+## v0.3.0 — Arcade layer (creative director's requests, Dec 7 2026)
+- [x] **Livestock rescue** (Robotron's family → cows & chickens): herd per wave from `LIVESTOCK` / `livestockFor()` in `src/config/waves.ts`; rescue bonus 1000→5000 cap, resets each wave and on losing a life; FARM SAVED bonus; tramplers (orc, troll, knight, royal guard, bosses) drift toward and crush them, dragons roast them, witches hex them into imps, necromancers raise them; cows heal 6%, chickens +8 panic; leftovers wander off at wave end (`src/game/livestock.ts`)
+- [x] **Extra lives**: 1 spare at start, +1 every 50,000 points (max 5), revive shockwave + 3 s invulnerability (`SCORING.startLives / extraLifeEvery / maxLives`)
+- [x] **Killer Instinct combo counter**: kills + rescues build a HIT COMBO with KI tier names (SUPER 10 … ULTRA 150, then every +50), drain bar, announcer stingers, end-of-combo summary, C-C-C-COMBO BREAKER when a hit lands (taking damage now breaks the streak/multiplier)
+- [x] **Animated score**: rolling digits, pop on gains, floating +N; HI score line (max of personal best and the global #1); Wiz Board #1 (farthest wave) under the wave counter; NEW HIGH SCORE / NEW #1 WIZ celebrations
+- [x] **Wave transitions**: Robotron zooming rainbow rectangles, pixel confetti, dancing WAVE CLEAR banner with rescue tally; level-up pixel fountain
+- [x] **Controller fix**: right stick axes auto-detected on non-standard pads (2/5 DirectInput, 3/4 XInput-in-Firefox) → full 360° aim; D-pad 8-way fire
+- [ ] Record the 14 new announcer lines (in `scripts/battle_mage_voices.command`)
+
+**Tested:** `tests/e2e/arcade.mjs` (herd spawn, 1000/2000/3000 rescue chain, orc trample, witch hex, wave-clear party banner, combo tiers + KI pop + combo breaker, extra life at a score milestone, 360° aim on a fake non-standard pad, D-pad 8-way, animated score DOM).
+
 ## Phase 3 — RPG progression
 - [~] Wizard Tower — career stats, Arcane Essence balance, spellbook list and class roster exist; spending/unlocks do not
 - [ ] Unlockable classes: Pyromancer, Cryomancer, Stormcaller, Necromancer, Druid, Warlock, Archmage (roster shown as locked)

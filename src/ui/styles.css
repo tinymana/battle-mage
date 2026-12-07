@@ -338,3 +338,61 @@ img:not([src]) { visibility: hidden; }
 .name-input { font-family: inherit; font-size: 12px; text-transform: uppercase; background: #0a0614; color: #ffc83d; border: 2px solid #ffc83d; padding: 8px; width: min(240px, 60vw); }
 .rec.board tr.mine td { color: #ffc83d; }
 .tabs { flex-wrap: wrap; margin-bottom: 6px; }
+
+/* ───────── party banner (between waves) ───────── */
+#banner.party .b-title span { display: inline-block; animation: hop 0.42s steps(3) infinite alternate, rainbow 0.6s steps(1) infinite; animation-delay: calc(var(--i) * -0.07s), calc(var(--i) * -0.09s); }
+@keyframes hop { from { transform: translateY(0); } to { transform: translateY(calc(var(--u) * -4)); } }
+@keyframes rainbow { 0% { color: #ff3040; } 16% { color: #ff8a1c; } 33% { color: #ffc83d; } 50% { color: #7aff6a; } 66% { color: #6ad8ff; } 83% { color: #ff5ad8; } }
+/* ───────── combo counter ───────── */
+#combo { position: fixed; right: calc(var(--gx) + var(--gw) * 0.012); top: calc(var(--gy) + var(--gh) * 0.2); z-index: 20; pointer-events: none; text-align: right; transition: opacity 0.2s; }
+#combo.fade { opacity: 0.25; }
+#combo .combo-num { font-size: max(22px, calc(var(--u) * 20)); color: #fff; text-shadow: 3px 3px 0 #000, 0 0 12px rgba(255,255,255,0.4); line-height: 1; }
+#combo .combo-num.bump { animation: cbump 0.18s steps(2); }
+@keyframes cbump { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
+#combo .combo-lbl { font-size: max(7px, calc(var(--u) * 4.5)); color: #e8dcff; margin-top: 4px; text-shadow: 2px 2px 0 #000; }
+#combo .combo-name { font-size: max(9px, calc(var(--u) * 6.5)); margin-top: 3px; color: var(--gold); text-shadow: 2px 2px 0 #7a1c00; min-height: 1em; }
+#combo .combo-bar { margin: 5px 0 0 auto; width: max(60px, calc(var(--u) * 50)); height: 4px; background: rgba(0,0,0,0.6); border: 1px solid #000; }
+#combo .combo-bar i { display: block; height: 100%; background: var(--gold); margin-left: auto; }
+#combo[data-tier='1'] .combo-num { color: #6ad8ff; }
+#combo[data-tier='2'] .combo-num { color: #7aff6a; }
+#combo[data-tier='3'] .combo-num { color: #ffc83d; }
+#combo[data-tier='4'] .combo-num { color: #ff5ad8; }
+#combo[data-tier='5'] .combo-num, #combo[data-tier='5'] .combo-name { animation: rainbow 0.4s steps(1) infinite; }
+#combo-pop { position: fixed; left: var(--gx); width: var(--gw); top: calc(var(--gy) + var(--gh) * 0.6); z-index: 32; pointer-events: none; text-align: center; animation: cpop 1.7s ease-out forwards; }
+#combo-pop .cp-title { font-size: max(14px, calc(var(--u) * 12)); color: #ffc83d; text-shadow: 3px 3px 0 #7a1c00, -1px -1px 0 #000; }
+#combo-pop .cp-title span { display: inline-block; animation: hop 0.3s steps(2) infinite alternate; animation-delay: calc(var(--i) * -0.05s); }
+#combo-pop .cp-sub { font-size: max(8px, calc(var(--u) * 5)); color: #fff; margin-top: 6px; text-shadow: 2px 2px 0 #000; }
+#combo-pop.broken .cp-title { color: #ff3040; text-shadow: 3px 3px 0 #3a0010; }
+#combo-pop.broken .cp-title span { animation: shakeL 0.08s steps(2) infinite; }
+@keyframes shakeL { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
+@keyframes cpop { 0% { opacity: 0; transform: scale(2.4) skewX(-12deg); } 10% { opacity: 1; transform: scale(1) skewX(-8deg); } 80% { opacity: 1; transform: skewX(-8deg); } 100% { opacity: 0; transform: translateY(-10px) skewX(-8deg); } }
+/* ───────── herd ───────── */
+.herd { position: fixed; left: calc(var(--gx) + var(--gw) * 0.012); bottom: calc(100vh - var(--gy) - var(--gh) + var(--gh) * 0.03); z-index: 20; pointer-events: none; display: flex; align-items: center; gap: 4px; font-size: max(8px, calc(var(--u) * 5)); color: #fff; text-shadow: 2px 2px 0 #000; transition: opacity 0.2s; }
+.herd img { height: max(12px, calc(var(--u) * 9)); image-rendering: pixelated; }
+.herd span { margin-right: 6px; }
+.herd.fade, .herd.hidden { opacity: 0.2; }
+.herd.hidden { display: none; }
+body.lvl-flash #hud .bars .xp { animation: lvlflash 0.6s steps(3); }
+@keyframes lvlflash { 0%, 66% { background: #fff; box-shadow: 0 0 10px #ffc83d; } }
+.lives { display: inline-flex; gap: 2px; margin-left: 6px; vertical-align: middle; }
+.lives img { height: max(10px, calc(var(--u) * 7)); image-rendering: pixelated; }
+
+/* ───────── animated score / high score ───────── */
+.score-wrap { position: relative; }
+.score { display: inline-flex; transform-origin: right center; }
+.score .dg { display: inline-block; min-width: 0.9em; text-align: center; }
+.score .dg.tick { animation: dtick 0.12s steps(2); }
+@keyframes dtick { 0% { transform: translateY(-40%); color: #ffe08a; } 100% { transform: none; } }
+.score.pop { animation: spop 0.2s steps(2); }
+.score.mega { animation: smega 0.6s steps(6); }
+@keyframes spop { 0% { transform: scale(1.25); color: #ffe08a; } 100% { transform: none; } }
+@keyframes smega { 0% { transform: scale(1.6); color: #ff5ad8; } 33% { color: #6ad8ff; } 66% { transform: scale(1.2); color: #7aff6a; } 100% { transform: none; color: #fff; } }
+.score-float { position: absolute; right: calc(100% + 8px); top: 0; pointer-events: none; }
+.score-float .sf { position: absolute; right: 0; white-space: nowrap; font-size: max(7px, calc(var(--u) * 5)); color: #ffe08a; text-shadow: 1px 1px 0 #000; animation: sfloat 0.9s ease-out forwards; }
+.score-float .sf.mid { color: #6ad8ff; font-size: max(8px, calc(var(--u) * 6)); }
+.score-float .sf.big { color: #ff5ad8; font-size: max(10px, calc(var(--u) * 8)); animation: sfloat 0.9s ease-out forwards, rainbow 0.3s steps(1) infinite; }
+@keyframes sfloat { 0% { transform: translate(10px, 6px) scale(1.4); opacity: 0; } 15% { transform: translate(0, 0) scale(1); opacity: 1; } 100% { transform: translate(0, -18px); opacity: 0; } }
+.hi-score { font-size: max(7px, calc(var(--u) * 4.5)); color: #ff8a9a; margin-top: calc(var(--u) * 2); text-shadow: 1px 1px 0 #000; }
+.hi-score.beating { animation: rainbow 0.5s steps(1) infinite; }
+.wiz-line { font-size: max(6px, calc(var(--u) * 3.6)); color: #c8a0ff; margin-top: 2px; text-shadow: 1px 1px 0 #000; min-height: 1em; }
+.wiz-line.beating { animation: rainbow 0.5s steps(1) infinite; }

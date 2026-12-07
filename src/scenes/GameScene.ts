@@ -10,10 +10,11 @@ import { ENEMIES } from '../config/enemies';
 import { DISCIPLINES, SKILL_NODES } from '../config/skills';
 import { SPELLS } from '../config/spells';
 import type { Element, SlotId, Stats } from '../config/types';
-import { CAMPAIGN_FINAL_WAVE, KING_WAVE, waveParams as baseParams, type ArenaKey, type WaveDef, type WaveParams } from '../config/waves';
+import { CAMPAIGN_FINAL_WAVE, KING_WAVE, waveParams as baseParams, livestockFor, LIVESTOCK, type ArenaKey, type WaveDef, type WaveParams } from '../config/waves';
 import { ARENA_NAMES } from '../art/arena2';
 import { AllySystem } from '../game/allies';
 import { HazardSystem } from '../game/hazards';
+import { LivestockSystem, type AnimalKind } from '../game/livestock';
 import { makeItem, rollRarity, RARITY, SLOT_NAME, type Item, type Rarity } from '../game/items';
 import { Rng, dailyKey, hashSeed } from '../core/rng';
 import { applyRun, loadSave, writeSave, type RunSummary } from '../core/save';
@@ -49,6 +50,15 @@ export class GameScene extends Phaser.Scene implements World {
   rng!: { spawn: Rng; loot: Rng; ai: Rng };
   allies!: AllySystem;
   hazards!: HazardSystem;
+  livestock!: LivestockSystem;
+  private rescueChain = 0;
+  lives = SCORING.startLives;
+  private nextLifeAt = SCORING.extraLifeEvery;
+  private lostCalloutT = 0;
+  private comboTier = 0;
+  private lastComboAnnounceT = -10;
+  private zoom!: Phaser.GameObjects.Graphics;
+  private zoomRings: { t: number; x: number; y: number; hue: number }[] = [];
   private bg!: Phaser.GameObjects.Image;
   private border!: Phaser.GameObjects.Graphics;
   private arenaKey: ArenaKey = 'goblin_forest';
@@ -125,7 +135,8 @@ export class GameScene extends Phaser.Scene implements World {
       panicT: 0, panicIdle: 0, panicFullAnnounced: false, score: 0, kills: 0, bossesKilled: 0, gold: 0, xp: 0, streak: 0,
       streakT: 0, bestStreak: 0, multiplier: 1, multiCount: 0, multiT: 0, lastAnnounceT: -10, pickupCombo: 0, pickupComboT: 0,
       killsByType: {}, cheated: false, pickups: [], torches: [], unsub: [], timers: [], arenaKey: 'goblin_forest',
-      gearT: { frost: 6, breath: 4 }, kingTime: null, discoveredItems: [],
+      gearT: { frost: 6, breath: 4 }, kingTime: null, discoveredItems: [], rescueChain: 0, lostCalloutT: 0, comboTier: 0, lives: SCORING.startLives, nextLifeAt: SCORING.extraLifeEvery,
+      lastComboAnnounceT: -10, zoomRings: [],
     });
   }
 
@@ -164,6 +175,10 @@ export class GameScene extends Phaser.Scene implements World {
     this.allies = new AllySystem(this, this.enemies, this.combat);
     this.hazards = new HazardSystem(this, this.enemies, this.combat);
     this.hazards.setArena('goblin_forest');
+    this.livestock = new LivestockSystem(this, this.enemies, this.hazards);
+    this.livestock.onRescue = (r) => this.onRescue(r.kind, r.x, r.y);
+    this.livestock.onLost = (kind, how) => this.onLivestockLost(kind, how);
+    this.zoom = this.add.graphics().setDepth(5000);
     this.waves = new WaveDirector(this, this.enemies, this.combat);
     this.waves.onStarted = (def) => this.onWaveStarted(def);
     this.waves.onCleared = (wave) => this.onWaveCleared(wave);
@@ -267,6 +282,7 @@ export class GameScene extends Phaser.Scene implements World {
     if (th) this.combat.thornBurst(th);
     p.hp -= dmg;
     p.damageTakenThisWave += dmg;
+    if (this.streak > 0) this.comboEnd(true);
     p.invulnT = PLAYER.hurtInvulnerability;
     const dx = p.x - fromX;
     const dy = p.y - fromY;
@@ -296,11 +312,8 @@ export class GameScene extends Phaser.Scene implements World {
       this.kills++;
       this.killsByType[def.id] = (this.killsByType[def.id] ?? 0) + 1;
     }
-    // Score with kill-streak multiplier.
-    this.streak++;
-    this.bestStreak = Math.max(this.bestStreak, this.streak);
-    this.streakT = SCORING.streakWindow;
-    this.multiplier = Math.min(SCORING.maxMultiplier, 1 + Math.floor(this.streak / SCORING.killsPerStep) * SCORING.multiplierStep);
+    // Score with the combo (kill-streak) multiplier.
+    this.comboHit();
     this.score += Math.round(def.score * (e.elite ? 2 : 1) * this.multiplier);
     // Multi-kill tracking.
     this.multiCount = this.multiT > 0 ? this.multiCount + 1 : 1;
@@ -367,7 +380,11 @@ export class GameScene extends Phaser.Scene implements World {
     this.border.strokeRect(ARENA.wall - 3, ARENA.wall - 3, W - (ARENA.wall - 3) * 2, H - (ARENA.wall - 3) * 2);
     const toKing = KING_WAVE - def.wave;
     const sub = def.wave === KING_WAVE ? 'THE MAD KING AWAITS' : def.wave > KING_WAVE ? 'ETERNAL CHAOS' : newArena ? `${ARENA_NAMES[def.arena]} · ${def.title}` : def.boss ? def.title : def.wave > CAMPAIGN_FINAL_WAVE ? `${def.title} · ${toKing} to the King` : def.title;
-    ui.emit('banner', { title: `WAVE ${def.wave}`, subtitle: sub, boss: !!def.boss });
+    ui.emit('banner', { title: `WAVE ${def.wave}`, subtitle: sub, boss: !!def.boss, party: !def.boss });
+    this.rescueChain = 0;
+    const herd = livestockFor(def.wave, def.cadence);
+    this.livestock.spawnWave(herd.cows, herd.chickens);
+    this.zoomBurst(this.player.x, this.player.y - 8);
     ui.emit('recovery', { active: false, wave: def.wave, bonus: 0 });
     if (def.boss) {
       this.time_(1.1, () => {
@@ -381,6 +398,131 @@ export class GameScene extends Phaser.Scene implements World {
     if (def.wave === CAMPAIGN_FINAL_WAVE + 1) this.time_(0.6, () => this.voice('overtime'));
   }
 
+  // ───────── combo counter (Killer Instinct style) ─────────
+  private static readonly COMBO_TIERS: [number, string][] = [
+    [10, 'SUPER'], [20, 'HYPER'], [30, 'BRUTAL'], [40, 'MASTER'], [50, 'AWESOME'],
+    [65, 'BLASTER'], [80, 'MONSTER'], [100, 'KING'], [125, 'KILLER'], [150, 'ULTRA'],
+  ];
+
+  static comboName(n: number): string {
+    let name = '';
+    for (const [at, nm] of GameScene.COMBO_TIERS) if (n >= at) name = nm;
+    return name;
+  }
+
+  /** Every kill (and every rescue) is a hit in the combo. */
+  private comboHit() {
+    this.streak++;
+    this.bestStreak = Math.max(this.bestStreak, this.streak);
+    this.streakT = SCORING.streakWindow;
+    this.multiplier = Math.min(SCORING.maxMultiplier, 1 + Math.floor(this.streak / SCORING.killsPerStep) * SCORING.multiplierStep);
+    const tiers = GameScene.COMBO_TIERS;
+    // Past ULTRA, every 50 more is another ULTRA.
+    const next = this.comboTier < tiers.length ? tiers[this.comboTier][0] : 150 + (this.comboTier - tiers.length + 1) * 50;
+    if (this.streak >= next) {
+      const name = this.comboTier < tiers.length ? tiers[this.comboTier][1] : 'ULTRA';
+      this.comboTier++;
+      const p = this.player;
+      const cols = [0xffc83d, 0xff5ad8, 0x6ad8ff, 0x7aff6a, 0xffffff];
+      for (let i = 0; i < 5; i++) this.fx.burst(p.x + (Math.random() - 0.5) * 50, p.y - 14 + (Math.random() - 0.5) * 30, cols[i], 14, 110, 0.5, 1.5);
+      this.fx.ring(p.x, p.y - 6, 30 + this.comboTier * 3, cols[this.comboTier % cols.length], 0.35);
+      this.sfx('combo');
+      ui.emit('comboTier', { name, hits: this.streak, level: this.comboTier });
+      if (this.runTime - this.lastComboAnnounceT > 1.4) {
+        this.lastComboAnnounceT = this.runTime;
+        audio.announce(`${name} COMBO!` as AnnouncerKey);
+      }
+    }
+  }
+
+  private comboEnd(broken: boolean) {
+    const n = this.streak;
+    if (n >= 10) {
+      ui.emit('comboEnd', { hits: n, name: GameScene.comboName(n), broken });
+      if (broken) {
+        this.sfx('combo_break');
+        this.fx.burst(this.player.x, this.player.y - 10, 0xff3040, 30, 140, 0.5, 2);
+        if (n >= 20) this.announce('C-C-C-COMBO BREAKER!');
+      }
+    }
+    this.streak = 0;
+    this.streakT = 0;
+    this.multiplier = 1;
+    this.comboTier = 0;
+  }
+
+  // ───────── livestock rescue (Robotron's family) ─────────
+  private onRescue(kind: AnimalKind, x: number, y: number) {
+    this.rescueChain++;
+    const bonus = Math.min(LIVESTOCK.bonusMax, LIVESTOCK.bonusStep * this.rescueChain);
+    this.score += bonus;
+    this.comboHit();
+    this.fx.text(x, y - 18, String(bonus), '#ffffff', true);
+    this.sfx(kind === 'cow' ? 'moo' : 'cluck');
+    this.sfx('rescue');
+    const st = this.stats();
+    if (kind === 'cow') {
+      this.player.hp = Math.min(st.maxHealth, this.player.hp + st.maxHealth * 0.06);
+      this.fx.text(x, y - 28, 'MOO!', '#ffd0f0');
+    } else {
+      this.addPanic(8);
+      this.fx.text(x, y - 28, 'BAWK!', '#ffe08a');
+    }
+    const lv = this.livestock;
+    const farmSaved = lv.rescued === lv.total && lv.lost === 0 && lv.total > 0;
+    if (!farmSaved && (this.rescueChain === 1 || Math.random() < 0.2)) this.voice(kind === 'cow' ? 'cow_rescued' : 'chicken_rescued');
+    if (farmSaved) {
+      this.score += LIVESTOCK.farmSavedBonus;
+      this.announce('FARM SAVED!');
+      this.callout(`EVERY ANIMAL SAVED +${LIVESTOCK.farmSavedBonus}`, 'big');
+      this.zoomBurst(x, y);
+    }
+  }
+
+  private onLivestockLost(kind: AnimalKind, how: 'trampled' | 'roasted' | 'cursed' | 'raised') {
+    if (this.runTime - this.lostCalloutT < 2) return;
+    this.lostCalloutT = this.runTime;
+    const name = kind === 'cow' ? 'COW' : 'CHICKEN';
+    const text = how === 'trampled' ? `${name} TRAMPLED!` : how === 'roasted' ? `${name} ROASTED!` : how === 'cursed' ? `${name} HEXED INTO AN IMP!` : `UNDEAD ${name}!`;
+    this.callout(text, 'warn');
+  }
+
+  // ───────── Robotron wave transition: zooming rainbow rectangles ─────────
+  private zoomBurst(x: number, y: number) {
+    for (let i = 0; i < 12; i++) this.zoomRings.push({ t: -i * 0.045, x, y, hue: i });
+  }
+
+  private updateZoom(dt: number) {
+    const g = this.zoom;
+    g.clear();
+    if (!this.zoomRings.length) return;
+    const cols = [0xff3040, 0xff8a1c, 0xffc83d, 0x7aff6a, 0x6ad8ff, 0x9b5cff, 0xff5ad8];
+    for (const r of this.zoomRings) {
+      r.t += dt;
+      if (r.t < 0) continue;
+      const sz = r.t * 520;
+      g.lineStyle(3, cols[(r.hue + Math.floor(this.runTime * 20)) % cols.length], Math.max(0, 1 - r.t / 0.8));
+      g.strokeRect(r.x - sz, r.y - sz * 0.6, sz * 2, sz * 1.2);
+    }
+    this.zoomRings = this.zoomRings.filter((r) => r.t < 0.8);
+  }
+
+  private confetti() {
+    const cols = [0xff3040, 0xff8a1c, 0xffc83d, 0x7aff6a, 0x6ad8ff, 0x9b5cff, 0xff5ad8, 0xffffff];
+    for (let i = 0; i < 6; i++) {
+      this.time_(i * 0.12, () => {
+        const x = 60 + Math.random() * (W - 120);
+        const y = 40 + Math.random() * (H - 100);
+        for (let k = 0; k < 26; k++) {
+          const a = (k / 26) * Math.PI * 2;
+          const sp = 60 + Math.random() * 70;
+          this.fx.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp - 30, cols[(k + i) % cols.length], 0.9, 2, 2, 90);
+        }
+        this.sfx('pickup', 1 + i * 0.15);
+      });
+    }
+  }
+
   private onWaveCleared(wave: number) {
     const bonus = wave * SCORING.waveClearBonusPerWave + (this.player.damageTakenThisWave <= 0 ? SCORING.noDamageWaveBonus : 0);
     this.score += bonus;
@@ -392,7 +534,16 @@ export class GameScene extends Phaser.Scene implements World {
       this.callout('FLAWLESS +' + SCORING.noDamageWaveBonus, 'big');
       this.time_(1.2, () => this.voice('flawless'));
     }
-    ui.emit('recovery', { active: true, wave, bonus });
+    // Animals still on the field wander off (like Robotron's leftover family).
+    const lv = this.livestock;
+    const ranOff = lv.alive;
+    ui.emit('recovery', { active: true, wave, bonus, rescued: lv.rescued, total: lv.total });
+    for (const a of lv.list) if (a.active && a.leaving <= 0) a.leaving = 0.6;
+    void ranOff;
+    this.zoomBurst(this.player.x, this.player.y - 8);
+    this.confetti();
+    this.sfx('fanfare');
+    ui.emit('banner', { title: `WAVE ${wave} CLEAR!`, subtitle: lv.total ? `RESCUED ${lv.rescued}/${lv.total}${lv.rescued === lv.total ? ' · FARM SAVED!' : ''}` : '', boss: false, party: true });
     audio.playMusic('battle');
   }
 
@@ -571,8 +722,51 @@ export class GameScene extends Phaser.Scene implements World {
     }
   }
 
+  /** Robotron: a new life every SCORING.extraLifeEvery points. */
+  private checkExtraLife() {
+    while (this.score >= this.nextLifeAt) {
+      this.nextLifeAt += SCORING.extraLifeEvery;
+      if (this.lives >= SCORING.maxLives) continue;
+      this.lives++;
+      const p = this.player;
+      this.fx.text(p.x, p.y - 34, '1UP!', '#7aff6a', true);
+      this.fx.burst(p.x, p.y - 10, 0x7aff6a, 30, 110, 0.6, 1.5);
+      this.callout('EXTRA LIFE!', 'big');
+      this.sfx('fanfare');
+    }
+  }
+
+  /** Spend a spare life: back on your feet with a shockwave, the rescue bonus resets. */
+  private useLife() {
+    const p = this.player;
+    this.lives--;
+    const st = this.stats();
+    p.hp = st.maxHealth;
+    p.mana = st.maxMana;
+    p.invulnT = SCORING.reviveInvuln;
+    p.cursedT = 0;
+    this.rescueChain = 0;
+    this.comboEnd(true);
+    this.combat.clearEnemyProjectiles();
+    this.slowT = 0.8;
+    this.fx.flash(0xffffff, 0.7, 300);
+    this.fx.shake(8);
+    this.zoomBurst(p.x, p.y - 8);
+    this.fx.burst(p.x, p.y - 10, 0xffffff, 60, 200, 0.7, 2);
+    for (const e of this.enemies.inCircle(p.x, p.y, 90, []).slice()) {
+      const d = Math.max(6, Math.hypot(e.x - p.x, e.y - p.y));
+      this.enemies.damage(e, e.def.boss ? 0 : 60, 'arcane', ((e.x - p.x) / d) * 900, ((e.y - p.y) / d) * 900);
+    }
+    this.sfx('nova');
+    this.callout(this.lives > 0 ? `LIFE LOST · ${this.lives} LEFT` : 'LAST LIFE!', 'warn');
+  }
+
   private die() {
     const p = this.player;
+    if (this.lives > 0) {
+      this.useLife();
+      return;
+    }
     p.alive = false;
     p.hp = 0;
     this.slowT = 1.6;
@@ -770,7 +964,9 @@ export class GameScene extends Phaser.Scene implements World {
       this.sfx('level_up');
       this.fx.burst(this.player.x, this.player.y - 10, 0xffc83d, 30, 100, 0.6);
       this.fx.ring(this.player.x, this.player.y - 4, 24, 0xffc83d, 0.4);
+      for (let k = 0; k < 24; k++) this.fx.spawn(this.player.x + (Math.random() - 0.5) * 10, this.player.y - 8, (Math.random() - 0.5) * 90, -90 - Math.random() * 80, [0xffc83d, 0xffffff, 0x9b5cff, 0x6ad8ff][k % 4], 1, 2, 1, 160);
       ui.emit('callout', { text: `LEVEL ${this.build.level}!`, kind: 'big' });
+      ui.emit('levelBurst', { level: this.build.level });
       this.voice('level_up');
       ui.emit('levelup', { level: this.build.level, points: this.build.points });
     }
@@ -847,6 +1043,9 @@ export class GameScene extends Phaser.Scene implements World {
     this.enemies.update(dt);
     this.allies.update(dt);
     this.hazards.update(dt);
+    this.livestock.update(dt);
+    this.checkExtraLife();
+    this.updateZoom(dt);
     if (this.player.alive && this.enemies.activeCount > 0) {
       if (this.build.hasFlag('frostPulse') && (this.gearT.frost -= dt) <= 0) {
         this.gearT.frost = 6;
@@ -864,10 +1063,7 @@ export class GameScene extends Phaser.Scene implements World {
     // Streak & multi-kill.
     if (this.streakT > 0) {
       this.streakT -= dt;
-      if (this.streakT <= 0) {
-        this.streak = 0;
-        this.multiplier = 1;
-      }
+      if (this.streakT <= 0) this.comboEnd(false);
     }
     if (this.multiT > 0) {
       this.multiT -= dt;
@@ -1035,6 +1231,13 @@ export class GameScene extends Phaser.Scene implements World {
       py: p.y / H,
       souls: this.combat.souls,
       bag: this.build.bag.length,
+      comboT: this.streak > 0 ? Math.max(0, this.streakT / SCORING.streakWindow) : 0,
+      comboName: GameScene.comboName(this.streak),
+      cows: this.livestock.aliveOf('cow'),
+      chickens: this.livestock.aliveOf('chicken'),
+      rescued: this.livestock.rescued,
+      herd: this.livestock.total,
+      lives: this.lives,
     };
     ui.emit('hud', hud);
   }
@@ -1053,6 +1256,8 @@ export class GameScene extends Phaser.Scene implements World {
         bossState: self.enemies.boss?.state ?? null, bossPhase: self.enemies.boss?.phase ?? null, arena: self.arenaKey, allies: self.allies.count,
         gear: self.build.equipped().map((g) => g.key), bag: self.build.bag.length, souls: self.combat.souls, kingTime: self.kingTime,
         pickups: self.pickups.filter((pk) => pk.active).map((pk) => pk.kind), title: self.waves.def?.title ?? '',
+        streak: self.streak, comboTier: self.comboTier, lives: self.lives, nextLifeAt: self.nextLifeAt, rescued: self.livestock.rescued, lost: self.livestock.lost, herd: self.livestock.total,
+        animals: self.livestock.list.filter((a) => a.active && a.leaving <= 0).map((a) => ({ kind: a.kind, x: a.x, y: a.y })),
       }),
     };
     const cheats = {
@@ -1091,6 +1296,21 @@ export class GameScene extends Phaser.Scene implements World {
       autopilot: (on: boolean) => {
         self.cheated = true;
         self.autopilot = on;
+      },
+      spawnAt: (id: keyof typeof ENEMIES, x: number, y: number) => {
+        self.cheated = true;
+        const e = self.enemies.spawn(id, x, y, { required: false });
+        e.inside = true;
+        return e.id;
+      },
+      addScore: (n: number) => {
+        self.cheated = true;
+        self.score += n;
+      },
+      tp: (x: number, y: number) => {
+        self.cheated = true;
+        self.player.x = x;
+        self.player.y = y;
       },
       grant: (id: string, rank = 1) => {
         self.cheated = true;

@@ -10,11 +10,14 @@ export type SfxName =
   | 'hit' | 'crit' | 'enemy_die' | 'bone' | 'explosion' | 'freeze' | 'zap' | 'burn'
   | 'player_hurt' | 'pickup' | 'coin' | 'heal' | 'level_up' | 'dash' | 'telegraph'
   | 'boss_roar' | 'panic' | 'wave_clear' | 'ui_click' | 'ui_back' | 'curse' | 'arrow'
-  | 'smash' | 'summon' | 'nova' | 'meteor' | 'thunder' | 'death' | 'skill_learn';
+  | 'smash' | 'summon' | 'nova' | 'meteor' | 'thunder' | 'death' | 'skill_learn'
+  | 'moo' | 'cluck' | 'rescue' | 'combo' | 'combo_break' | 'fanfare';
 
 export type AnnouncerKey =
   | 'DOUBLE KILL!' | 'TRIPLE KILL!' | 'SPELL FUSION!' | 'MASSACRE!' | 'BOSS INCOMING!'
-  | 'ARCHMAGE UNLEASHED!' | 'THE KING HAS FALLEN!' | 'ETERNAL CHAOS!' | 'WAVE CLEARED!' | 'LEVEL UP!';
+  | 'ARCHMAGE UNLEASHED!' | 'THE KING HAS FALLEN!' | 'ETERNAL CHAOS!' | 'WAVE CLEARED!' | 'LEVEL UP!'
+  | 'SUPER COMBO!' | 'HYPER COMBO!' | 'BRUTAL COMBO!' | 'MASTER COMBO!' | 'AWESOME COMBO!' | 'BLASTER COMBO!'
+  | 'MONSTER COMBO!' | 'KING COMBO!' | 'KILLER COMBO!' | 'ULTRA COMBO!' | 'C-C-C-COMBO BREAKER!' | 'FARM SAVED!';
 
 export type MusicTrack = 'none' | 'menu' | 'battle' | 'boss';
 
@@ -34,6 +37,10 @@ export const VOICE_LINES = {
   gk_summon: 'TO ME, MY HORDE!', gk_enraged: 'YOU DARE?! I AM KING!', gk_death: 'My... crown...',
   gw_illusions: 'Which one... is REAL?', gw_summon: 'Rise, my creatures!', gw_enraged: 'Now you will BURN in my fury!',
   gw_death: 'The King... will... avenge me...',
+  super_combo: 'SUPER COMBO!', hyper_combo: 'HYPER COMBO!', brutal_combo: 'BRUTAL COMBO!', master_combo: 'MASTER COMBO!',
+  awesome_combo: 'AWESOME COMBO!', blaster_combo: 'BLASTER COMBO!', monster_combo: 'MONSTER COMBO!', king_combo: 'KING COMBO!',
+  killer_combo: 'KILLER COMBO!', ultra_combo: 'ULTRA... COMBO!', combo_breaker: 'C-C-C-COMBO BREAKER!',
+  farm_saved: 'FARM SAVED!', cow_rescued: 'MOOOO-VELOUS!', chicken_rescued: 'WINNER WINNER!',
 } as const;
 export type VoiceSlug = keyof typeof VOICE_LINES;
 
@@ -44,6 +51,9 @@ const ANNOUNCER_SLUG: Record<AnnouncerKey, VoiceSlug> = {
   'DOUBLE KILL!': 'double_kill', 'TRIPLE KILL!': 'triple_kill', 'SPELL FUSION!': 'spell_fusion', 'MASSACRE!': 'massacre',
   'BOSS INCOMING!': 'boss_incoming', 'ARCHMAGE UNLEASHED!': 'archmage_unleashed', 'THE KING HAS FALLEN!': 'the_king_has_fallen',
   'ETERNAL CHAOS!': 'eternal_chaos', 'WAVE CLEARED!': 'wave_cleared', 'LEVEL UP!': 'level_up',
+  'SUPER COMBO!': 'super_combo', 'HYPER COMBO!': 'hyper_combo', 'BRUTAL COMBO!': 'brutal_combo', 'MASTER COMBO!': 'master_combo',
+  'AWESOME COMBO!': 'awesome_combo', 'BLASTER COMBO!': 'blaster_combo', 'MONSTER COMBO!': 'monster_combo', 'KING COMBO!': 'king_combo',
+  'KILLER COMBO!': 'killer_combo', 'ULTRA COMBO!': 'ultra_combo', 'C-C-C-COMBO BREAKER!': 'combo_breaker', 'FARM SAVED!': 'farm_saved',
 };
 
 /** Drop real files in public/assets/audio/... and list them here to override synths. */
@@ -231,6 +241,12 @@ export class AudioSystem {
       case 'boss_roar': this.tone('sawtooth', 110, 50, 1.1, 0.25, b, 0, 0.05); this.noise(1, 0.2, 'lowpass', 600, 120, b); break;
       case 'panic': [220, 330, 440, 660, 880].forEach((f, i) => this.tone('sawtooth', f, f * 1.5, 0.4, 0.07, b, i * 0.04)); this.noise(0.6, 0.18, 'highpass', 800, 6000, b); break;
       case 'wave_clear': [392, 523, 659, 784].forEach((f, i) => this.tone('square', f, f, 0.18, 0.06, b, i * 0.09)); break;
+      case 'moo': this.tone('sawtooth', 150, 110, 0.55, 0.12, b, 0, 0.08); this.tone('sawtooth', 152, 108, 0.55, 0.08, b, 0, 0.08); break;
+      case 'cluck': [0, 0.09, 0.2].forEach((t, i) => this.tone('square', 900 + i * 140, 600, 0.05, 0.06, b, t)); break;
+      case 'rescue': [784, 988, 1175, 1568].forEach((f, i) => this.tone('square', f, f, 0.08, 0.06, b, i * 0.045)); break;
+      case 'combo': this.tone('square', 1046, 1568, 0.09, 0.06, b); this.tone('triangle', 523, 784, 0.12, 0.08, b); break;
+      case 'combo_break': [880, 660, 440, 220].forEach((f, i) => this.tone('sawtooth', f, f * 0.8, 0.09, 0.08, b, i * 0.06)); this.noise(0.3, 0.12, 'bandpass', 2000, 300, b); break;
+      case 'fanfare': [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => { this.tone('square', f, f, 0.12, 0.06, b, i * 0.08); this.tone('sawtooth', f / 2, f / 2, 0.12, 0.04, b, i * 0.08); }); break;
       case 'ui_click': this.tone('square', 660, 660, 0.03, 0.05, b); break;
       case 'ui_back': this.tone('square', 440, 330, 0.05, 0.05, b); break;
       case 'curse': this.tone('sawtooth', 300, 120, 0.3, 0.08, b); this.tone('sawtooth', 310, 118, 0.3, 0.06, b); break;
@@ -260,7 +276,7 @@ export class AudioSystem {
     if (!this.ctx) return;
     if (this.playBuffer(key, this.annBus) || this.line(ANNOUNCER_SLUG[key])) return;
     const b = this.annBus;
-    const big = key === 'MASSACRE!' || key === 'ARCHMAGE UNLEASHED!' || key === 'BOSS INCOMING!' || key === 'THE KING HAS FALLEN!';
+    const big = key === 'MASSACRE!' || key === 'ARCHMAGE UNLEASHED!' || key === 'BOSS INCOMING!' || key === 'THE KING HAS FALLEN!' || key.includes('COMBO');
     const base = big ? 110 : 220;
     [0, 7, 12].forEach((s, i) => this.tone('sawtooth', midi(45 + s) * (base / 110), midi(45 + s) * (base / 110), big ? 0.45 : 0.22, 0.06, b, i * 0.03));
     if (this.voiceAnnouncer && 'speechSynthesis' in window && this.volumes.announcer > 0.01) {

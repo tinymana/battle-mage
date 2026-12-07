@@ -131,6 +131,8 @@ kbd { font-size: 9px; padding: 3px 5px; border: 2px solid var(--line); backgroun
 .beast span { font-size: 14px; color: var(--muted); }
 .beast.boss { border-color: #8a1c2c; background: linear-gradient(#2a0a1a, var(--panel)); }
 .beast.boss b { color: #ff8a9a; }
+.beast.ally { border-color: #3a7a2a; background: linear-gradient(#0e2a10, var(--panel)); }
+.beast.ally b { color: #8aff6a; }
 
 /* Story & CTA bands */
 .story, .cta { position: relative; overflow: hidden; text-align: center; }

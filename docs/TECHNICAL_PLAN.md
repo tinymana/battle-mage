@@ -44,6 +44,13 @@ Modelled on how Robotron: 2084 handled 255 waves, rebuilt as data:
 ## Global leaderboard (`src/net/leaderboard.ts`)
 Supabase RPC only: `battlemage_submit` (server-side sanitising + plausibility: `seconds >= (wave-1)*6`, `score <= wave*400000`, daily date ±1 day) and `battlemage_top(board, order, limit, day)` (best per name). RLS on, no table policies. Run ids are `crypto.randomUUID()` so a run can only be counted once.
 
+## Arcade layer
+- `LivestockSystem` (src/game/livestock.ts) owns cows/chickens: wander + flee + avoid pools; rescue on overlap; threats checked against the enemy spatial hash; tramplers get a small knockback-channel pull (`e.kx/ky`) toward animals closer to them than to the player; converters (witch/grand witch → imp, necromancer → skeleton) need 0.9 s of uninterrupted casting, drawn as a pink ring.
+- Combo = the existing kill streak (`streak`, `streakT`, `SCORING.streakWindow`). `comboHit()` handles kills and rescues; `comboEnd(broken)` fires on timeout or when damage lands. Tier table `GameScene.COMBO_TIERS`.
+- Extra lives: `checkExtraLife()` each frame against `nextLifeAt`; `die()` spends a life via `useLife()` before game over.
+- Input: `InputManager.rightStickAxes(pad)` picks the right-stick axes on non-standard pads from each axis's resting value (triggers rest at −1, hats outside ±0.5).
+- UI: `ScoreTicker` (src/ui/app.ts) animates the score on requestAnimationFrame independent of the 15 Hz HUD feed; HI/Wiz Board targets are fetched from the global board at run start.
+
 ## Randomness
 Three seeded streams per run (`spawn`, `loot`, `ai`) from the run seed; the Daily Challenge seed is the UTC date, so waves and drops match for everyone. Cosmetic randomness uses `Math.random`.
 

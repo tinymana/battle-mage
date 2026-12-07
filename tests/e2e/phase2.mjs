@@ -184,7 +184,7 @@ try {
   check('Eternal Chaos sends a boss every 10th wave', !!(await state(page)).boss, String((await state(page)).boss));
 
   // ── Leaderboard screen ──
-  await page.evaluate(() => { window.__BM.god(false); window.__BM.hurt(1e9); });
+  await page.evaluate(() => { window.__BM.god(false); for (let i = 0; i < 8; i++) window.__BM.hurt(1e9); });
   await page.waitForSelector('#gameover', { timeout: 20000 });
   check('debug runs are not sent to the global board', (await page.textContent('#gameover .global-box'))?.includes('Debug run'));
   await page.click('#gameover .px-btn:has-text("MENU")');

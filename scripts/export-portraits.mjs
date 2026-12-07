@@ -23,6 +23,7 @@ try {
     const out = {};
     for (const [id, def] of Object.entries(ENEMIES)) if (id !== 'illusion' && id !== 'king_captain') out[`${id}.png`] = m.portraitUrl(def.sprite, 8);
     for (const id of Object.keys(SPELLS)) out[`icon_${id}.png`] = m.iconUrl(id, 6);
+    for (const id of ['cow', 'chicken']) out[`${id}.png`] = m.portraitUrl(id, 8);
     return out;
   });
   let n = 0;

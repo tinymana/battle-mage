@@ -129,6 +129,12 @@ export const SCORING = {
   bossBonus: 5000,
   noDamageWaveBonus: 1500,
   goldScore: 25,
+  /** Robotron extra lives: spare lives at the start, a new one every N points, max in stock. */
+  startLives: 1,
+  extraLifeEvery: 50000,
+  maxLives: 5,
+  /** Seconds of invulnerability after using a life. */
+  reviveInvuln: 3,
 };
 
 export const WAVES = {

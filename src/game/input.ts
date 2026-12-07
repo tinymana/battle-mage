@@ -28,6 +28,29 @@ export class InputManager {
   private touchAim = { x: 0, y: 0, active: false };
   private touchSecondary = false;
   private padPrev: boolean[] = [];
+  /** Resting value of each axis per pad (to spot triggers / hat axes on non-standard pads). */
+  private padRest = new Map<string, number[]>();
+
+  /**
+   * Which axes are the right stick? The W3C "standard" mapping says 2/3, but
+   * plenty of pads report a non-standard layout: PlayStation / DirectInput
+   * pads use 2/5 (3 and 4 are the triggers), XInput pads in Firefox use 3/4
+   * (2 and 5 are triggers). Triggers rest at -1 and hats rest outside the
+   * stick range, so we pick the first two axes past the left stick that rest
+   * near zero.
+   */
+  rightStickAxes(pad: Gamepad): [number, number] {
+    if (pad.mapping === 'standard' || pad.axes.length <= 4) return [2, 3];
+    let rest = this.padRest.get(pad.id);
+    if (!rest || rest.length !== pad.axes.length) {
+      rest = pad.axes.map((v) => v);
+      this.padRest.set(pad.id, rest);
+    }
+    const sticks: number[] = [];
+    for (let i = 2; i < pad.axes.length && sticks.length < 2; i++) if (Math.abs(rest[i]) < 0.5) sticks.push(i);
+    if (sticks.length < 2) return [2, 3];
+    return [sticks[0], sticks[1]];
+  }
   private lastAim = { x: 1, y: 0 };
   source: InputFrame['source'] = 'keyboard';
   enabled = true;
@@ -180,8 +203,9 @@ export class InputManager {
       if (!pad || !pad.connected) continue;
       const lx = pad.axes[0] ?? 0;
       const ly = pad.axes[1] ?? 0;
-      const rx = pad.axes[2] ?? 0;
-      const ry = pad.axes[3] ?? 0;
+      const [ax2, ay2] = this.rightStickAxes(pad);
+      const rx = pad.axes[ax2] ?? 0;
+      const ry = pad.axes[ay2] ?? 0;
       const lm = Math.hypot(lx, ly);
       const rm = Math.hypot(rx, ry);
       const btn = (i: number) => !!pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.4);
@@ -198,6 +222,16 @@ export class InputManager {
         frame.aimY = ry / rm;
         frame.hasAim = true;
         if (rm > FIRE_THRESHOLD) frame.firing = true;
+      }
+      // D-pad = 8-way Robotron fire (like the arrow keys).
+      const dx = (btn(15) ? 1 : 0) - (btn(14) ? 1 : 0);
+      const dy = (btn(13) ? 1 : 0) - (btn(12) ? 1 : 0);
+      if (pad.mapping === 'standard' && (dx || dy) && rm <= DEADZONE) {
+        const l = Math.hypot(dx, dy);
+        frame.aimX = dx / l;
+        frame.aimY = dy / l;
+        frame.hasAim = true;
+        frame.firing = true;
       }
       if (btn(7)) frame.firing = true;
       if (btn(6)) frame.secondaryHeld = true;

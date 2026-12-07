@@ -59,3 +59,23 @@ Your API key is in ElevenLabs → profile → API Keys. It is only read from the
 | gw_death | Grand Witch | The King... will... avenge me... |
 
 The list lives in code in `src/audio/audio.ts` (`VOICE_LINES`). Until a line is recorded the game uses the device's speech voice for the core announcer calls.
+
+## Combos & rescues (v0.3.0)
+Recorded by the same script; the game falls back to a synth stinger until they exist. If your `~/Downloads/battle-mage-voices` folder from last time is still there, the recorder only records these new ones.
+
+| File | Line |
+|---|---|
+| super_combo | SUPER COMBO! |
+| hyper_combo | HYPER COMBO! |
+| brutal_combo | BRUTAL COMBO! |
+| master_combo | MASTER COMBO! |
+| awesome_combo | AWESOME COMBO! |
+| blaster_combo | BLASTER COMBO! |
+| monster_combo | MONSTER COMBO! |
+| king_combo | KING COMBO! |
+| killer_combo | KILLER COMBO! |
+| ultra_combo | ULTRA... COMBO! |
+| combo_breaker | C-C-C-COMBO BREAKER! |
+| farm_saved | FARM SAVED! |
+| cow_rescued | MOOOO-VELOUS! |
+| chicken_rescued | WINNER WINNER! |

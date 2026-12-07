@@ -341,7 +341,38 @@ export const ICON_SPECS_2: Record<string, PixelMap> = {
   teleport: map(['.....qq.....', '....qwwq....', '.q..qwwq..q.', '..q.qwwq.q..', '....qwwq....', '.....qq.....']),
 };
 
+// ───────── livestock to rescue (Robotron's last human family, but farm animals) ─────────
+const cow = map([
+  '..........x..x..',
+  '..........kkkk..',
+  '.........kwwwwk.',
+  '.kkkkkkkkkwkwwkk',
+  'kwwnnwwwwkwwwwqk',
+  'kwnnnwwnwwkwwqqk',
+  'kwwnwwnnwwwkkkk.',
+  'kwwwwwwnwwwwwk..',
+  '.kwwwwwwwqqwk...',
+  '.kWk.kWk.kWkkWk.',
+  '.kWk.kWk.kWkkWk.',
+  '.kk..kk..kk.kk..',
+]);
+const cowWalk = variant(cow, { 9: '..kWkkWk.kWkkWk.', 10: '..kWkkWk.kWkkWk.', 11: '..kk.kk..kk.kk..' });
+const chicken = map([
+  '.....rr..',
+  '....kwwk.',
+  '....kwkwo',
+  '.k..kwwwr',
+  'kwk.kwwk.',
+  'kwwkwwwk.',
+  '.kwwWwwk.',
+  '..kwwwk..',
+  '...o.o...',
+]);
+const chickenWalk = variant(chicken, { 4: '.k..kwwk.', 5: 'kwkkwwwk.', 6: 'kwwwWwwk.', 8: '..o...o..' });
+
 export const SPRITE_SPECS_2: SpriteSpec[] = [
+  { key: 'cow', frames: [cow, cowWalk] },
+  { key: 'chicken', frames: [chicken, chickenWalk] },
   { key: 'knight', frames: [knight, knightWalk, knightCharge] },
   { key: 'royal_archer', frames: [royalArcher, royalArcherWalk, royalArcherDraw] },
   { key: 'royal_guard', frames: [royalGuard, royalGuardWalk, royalGuardThrust] },

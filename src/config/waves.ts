@@ -144,6 +144,29 @@ export function waveParams(wave: number, cadence: Cadence = 'standard'): WavePar
 
 /** Robotron rotated its border colour every wave; we do too. */
 const BORDER_COLORS = [0x9b5cff, 0xffc83d, 0x6ad8ff, 0xff8a1c, 0x6cd040, 0xff5ad8, 0xff4a5a, 0xe8fbff];
+/**
+ * Livestock to rescue each wave (Robotron's family table, but cows and chickens).
+ * Swarm waves bring the most, boss waves a few; each pass of the loop adds more.
+ */
+export const LIVESTOCK = {
+  base: { standard: 5, heavy: 5, swarm: 7, ranged: 5, champion: 6, boss: 3, king: 8, chaos: 6 } as Record<Cadence, number>,
+  perLoop: 1,
+  max: 10,
+  /** Robotron's escalating rescue bonus: 1000, 2000 ... capped, reset each wave. */
+  bonusStep: 1000,
+  bonusMax: 5000,
+  farmSavedBonus: 5000,
+};
+
+export function livestockFor(wave: number, cadence: Cadence): { cows: number; chickens: number } {
+  if (wave === KING_WAVE) return { cows: 3, chickens: 5 };
+  let n = wave === 1 ? 3 : wave === 2 ? 4 : LIVESTOCK.base[cadence];
+  if (wave > TABLE_END) n += Math.min(3, Math.floor((wave - TABLE_END - 1) / (TABLE_END - LOOP_START + 1)) + 1) * LIVESTOCK.perLoop;
+  n = Math.min(LIVESTOCK.max, n);
+  const cows = Math.max(1, Math.round(n * 0.4));
+  return { cows, chickens: n - cows };
+}
+
 export function waveTint(wave: number): number {
   return BORDER_COLORS[(wave - 1) % BORDER_COLORS.length];
 }

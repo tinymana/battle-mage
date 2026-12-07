@@ -2,6 +2,41 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.3.0",
+      "date": "2026-12-07",
+      "title": "Save the farm",
+      "items": [
+        {
+          "tag": "new",
+          "text": "Save the cows and chickens! Like the last human family in Robotron, livestock wanders every arena. Touch one to rescue it: 1,000 points, then 2,000, 3,000, 4,000 and 5,000 for every rescue after that. The bonus resets each wave and whenever you lose a life. Save the whole herd for a FARM SAVED bonus."
+        },
+        {
+          "tag": "new",
+          "text": "Watch out: orcs, trolls, knights and royal guards trample livestock, dragons roast it, witches hex chickens into imps and necromancers raise undead cows. Cows heal you a little, chickens charge your Panic Meter."
+        },
+        {
+          "tag": "new",
+          "text": "Extra lives, arcade style: you start with a spare wizard and earn another every 50,000 points (up to 5). Losing one sends out a shockwave and puts you straight back in the fight."
+        },
+        {
+          "tag": "new",
+          "text": "Killer Instinct-style combo counter: every kill and rescue builds your HIT COMBO, from SUPER and HYPER up through BRUTAL, MONSTER, KING and KILLER to ULTRA. Get hit and it's a C-C-C-COMBO BREAKER!"
+        },
+        {
+          "tag": "new",
+          "text": "Your score now rolls up digit by digit, gains pop and float, and the high score sits right under it. Beat it and the game tells you. The top of the Wiz Board (the farthest wave anyone has reached) shows under the wave counter."
+        },
+        {
+          "tag": "new",
+          "text": "Between waves: Robotron-style rainbow rectangles, pixel confetti and a dancing WAVE CLEAR banner with your rescue tally."
+        },
+        {
+          "tag": "fixed",
+          "text": "Controllers: the right stick now aims a full 360° on every pad, including PlayStation, 8BitDo and Xbox pads that some browsers don't map to the standard layout. The D-pad also fires 8 ways, like the original Robotron."
+        }
+      ]
+    },
+    {
       "version": "0.2.0",
       "date": "2026-12-07",
       "title": "The King's War",

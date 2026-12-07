@@ -66,6 +66,20 @@ VOICE_LINES=(
   "gw_summon|GW|Rise, my creatures!"
   "gw_enraged|GW|[furious] Now you will BURN in my fury!"
   "gw_death|GW|[gasping] The King... will... avenge me..."
+  "super_combo|A|[shouting] SUPER COMBO!"
+  "hyper_combo|A|[shouting] HYPER COMBO!"
+  "brutal_combo|A|[shouting] BRUTAL COMBO!"
+  "master_combo|A|[shouting] MASTER COMBO!"
+  "awesome_combo|A|[shouting] AWESOME COMBO!"
+  "blaster_combo|A|[shouting] BLASTER COMBO!"
+  "monster_combo|A|[shouting] MONSTER COMBO!"
+  "king_combo|A|[shouting] KING COMBO!"
+  "killer_combo|A|[shouting] KILLER COMBO!"
+  "ultra_combo|A|[shouting] ULTRA... COMBO!"
+  "combo_breaker|A|[shouting] C-C-C-COMBO BREAKER!"
+  "farm_saved|A|[shouting] FARM SAVED!"
+  "cow_rescued|A|[excited] MOOOO-VELOUS!"
+  "chicken_rescued|A|[excited] WINNER WINNER!"
 )
 
 made=0; skipped=0; failed=0

@@ -47,6 +47,8 @@ const META: Record<string, { category: AssetCategory; frameNames: string[]; pivo
   necromancer: { category: 'enemies', frameNames: ['idle', 'idle2', 'cast'] },
   dragon: { category: 'enemies', frameNames: ['wings_up', 'wings_down'] },
   wolf: { category: 'wizards', frameNames: ['stand', 'run'] },
+  cow: { category: 'wizards', frameNames: ['stand', 'walk'] },
+  chicken: { category: 'wizards', frameNames: ['stand', 'walk'] },
   black_knight: { category: 'bosses', frameNames: ['idle', 'walk', 'sweep'] },
   ancient_dragon: { category: 'bosses', frameNames: ['wings_up', 'wings_down'] },
   mad_king: { category: 'bosses', frameNames: ['idle', 'walk'] },

@@ -42,6 +42,13 @@ export interface HudState {
   py: number;
   souls: number;
   bag: number;
+  comboT: number;
+  comboName: string;
+  cows: number;
+  chickens: number;
+  rescued: number;
+  herd: number;
+  lives: number;
 }
 
 export interface GameOverData {
@@ -69,8 +76,11 @@ export interface GameOverData {
 export interface UIEvents extends Record<string, unknown> {
   hud: HudState;
   callout: { text: string; kind: 'info' | 'warn' | 'big' | 'announcer' };
-  banner: { title: string; subtitle: string; boss?: boolean };
-  recovery: { active: boolean; wave: number; bonus: number };
+  banner: { title: string; subtitle: string; boss?: boolean; party?: boolean };
+  recovery: { active: boolean; wave: number; bonus: number; rescued?: number; total?: number };
+  comboTier: { name: string; hits: number; level: number };
+  comboEnd: { hits: number; name: string; broken: boolean };
+  levelBurst: { level: number };
   gameover: GameOverData;
   pause: boolean;
   levelup: { level: number; points: number };

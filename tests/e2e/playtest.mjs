@@ -165,7 +165,12 @@ try {
     await wait(2500);
     await page.screenshot({ path: `${OUT}desktop-boss.png` });
     // Death → game over → restart.
+    const livesBefore = (await state(page)).lives;
     await page.evaluate(() => { window.__BM.god(false); window.__BM.hurt(99999); });
+    await wait(300);
+    const revived = await state(page);
+    check('desktop: a spare life revives you (Robotron extra lives)', livesBefore === 1 && revived.alive && revived.lives === 0 && revived.hp > 0, `lives ${livesBefore} -> ${revived.lives}`);
+    await page.evaluate(() => window.__BM.hurt(99999));
     await page.waitForSelector('#gameover', { timeout: 10000 });
     await page.screenshot({ path: `${OUT}desktop-gameover.png` });
     check('desktop: death shows the game over screen', await page.isVisible('#gameover'));

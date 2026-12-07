@@ -218,6 +218,7 @@ export class App {
 
   startGame(data: Omit<GameStartData, 'debug'>): void {
     audio.unlock();
+    this.loadTargets(data.mode);
     this.screens.menu.classList.add('hidden');
     document.getElementById('gameover')?.remove();
     document.getElementById('victory')?.remove();
@@ -269,15 +270,29 @@ export class App {
     r.level = h('span', {}, 'LV 1');
     r.skillBadge = h('button', { class: 'skill-badge hidden', onclick: () => this.openRunSkills() }, '+1 SKILL');
     r.curse = h('span', { class: 'cursed-tag hidden' }, 'CURSED');
-    r.tl = h('div', { class: 'hud-tl' }, r.pause, h('div', { class: 'bars' }, bar('hp'), bar('mp'), bar('xp'), h('div', { class: 'lvl-row' }, r.level, r.skillBadge, r.curse)));
+    r.lives = h('span', { class: 'lives', title: 'Spare lives' }, '');
+    r.tl = h('div', { class: 'hud-tl' }, r.pause, h('div', { class: 'bars' }, bar('hp'), bar('mp'), bar('xp'), h('div', { class: 'lvl-row' }, r.level, r.lives, r.skillBadge, r.curse)));
     r.wave = h('div', { class: 'wave-line' }, 'WAVE 1');
     r.sub = h('div', { class: 'sub-line' }, '');
     r.panic = h('div', { class: 'panic', role: 'button', 'aria-label': 'Panic meter — tap to unleash when full', onpointerdown: () => this.input.press('unleash') }, h('i'), h('span', {}, 'PANIC'));
-    r.tc = h('div', { class: 'hud-tc' }, r.wave, r.sub, r.panic);
-    r.score = h('div', { class: 'score' }, '0');
+    r.tc = h('div', { class: 'hud-tc' }, r.wave, r.wiz, r.sub, r.panic);
+    r.score = h('div', { class: 'score' });
+    r.scoreFloat = h('div', { class: 'score-float' });
+    r.hi = h('div', { class: 'hi-score' }, 'HI 0000000');
+    r.wiz = h('div', { class: 'wiz-line' }, '');
     r.mult = h('div', { class: 'mult' }, 'x1');
     r.gold = h('div', { class: 'gold-count' }, '');
-    r.tr = h('div', { class: 'hud-tr' }, r.score, r.mult, r.gold);
+    r.tr = h('div', { class: 'hud-tr' }, h('div', { class: 'score-wrap' }, r.score, r.scoreFloat), r.hi, r.mult, r.gold);
+    // Killer Instinct-style combo counter.
+    r.comboNum = h('div', { class: 'combo-num' }, '0');
+    r.comboLbl = h('div', { class: 'combo-lbl' }, 'HIT COMBO');
+    r.comboName = h('div', { class: 'combo-name' }, '');
+    r.comboBar = h('div', { class: 'combo-bar' }, h('i'));
+    r.combo = h('div', { id: 'combo', class: 'hidden' }, r.comboNum, r.comboLbl, r.comboName, r.comboBar);
+    // The herd still out there.
+    r.herdCow = h('span', {}, '');
+    r.herdChick = h('span', {}, '');
+    r.herd = h('div', { class: 'herd' }, h('img', { src: portraitUrl('cow', 1), alt: 'cows' }), r.herdCow, h('img', { src: portraitUrl('chicken', 1), alt: 'chickens' }), r.herdChick);
     r.bossName = h('div', { class: 'name' }, '');
     r.bossBar = h('div', { class: 'bar' }, h('i'));
     r.boss = h('div', { class: 'boss-bar hidden' }, r.bossName, r.bossBar);
@@ -293,7 +308,7 @@ export class App {
     r.recText = h('div', {});
     r.recSkills = h('button', { class: 'px-btn small', onclick: () => this.openRunSkills() }, 'SKILL TREE');
     r.recovery = h('div', { class: 'recovery panel hidden' }, r.recText, h('div', { class: 'row' }, r.recSkills, h('button', { class: 'px-btn small', id: 'btn-rec-gear', onclick: () => this.openGear() }, 'GEAR'), h('button', { class: 'px-btn small primary', id: 'btn-ready', onclick: () => commands.emit('nextWave', undefined) }, 'READY >')));
-    this.hudEl = h('div', { id: 'hud', class: 'hidden' }, r.tl, r.tc, r.tr, r.boss, r.spellbar, r.recovery);
+    this.hudEl = h('div', { id: 'hud', class: 'hidden' }, r.tl, r.tc, r.tr, r.combo, r.herd, r.boss, r.spellbar, r.recovery);
     document.body.append(this.hudEl);
   }
 
@@ -321,15 +336,38 @@ export class App {
     r.skillBadge.classList.toggle('hidden', s.points <= 0);
     this.text(r.skillBadge, `+${s.points} SKILL`);
     r.curse.classList.toggle('hidden', !s.cursed);
+    if (r.lives.dataset.n !== String(s.lives)) {
+      r.lives.dataset.n = String(s.lives);
+      r.lives.replaceChildren(...Array.from({ length: s.lives }, () => h('img', { src: portraitUrl('wizard', 1), alt: '' })));
+    }
     this.text(r.wave, `WAVE ${s.wave}`);
     this.text(r.sub, s.recovery !== null ? `NEXT WAVE IN ${Math.ceil(s.recovery)}` : `FOES ${s.remaining} · ${fmtTime(s.time)}`);
     this.setBar(r.panic, s.panic, s.panicMax, s.panicActive ? `UNLEASHED ${s.panicLeft.toFixed(1)}` : s.panic >= s.panicMax ? (this.touchMode ? 'TAP: UNLEASH!' : 'F: UNLEASH!') : 'PANIC');
     r.panic.classList.toggle('full', s.panic >= s.panicMax && !s.panicActive);
     r.panic.classList.toggle('active', s.panicActive);
-    this.text(r.score, String(Math.round(s.score)).padStart(7, '0'));
+    this.ticker.set(s.score);
+    this.updateTargets(s);
     this.text(r.mult, s.multiplier > 1 ? `x${s.multiplier.toFixed(1)} · ${s.streak}` : s.streak > 1 ? `STREAK ${s.streak}` : 'x1');
     r.mult.classList.toggle('hot', s.multiplier >= 3);
     this.text(r.gold, `GOLD ${s.gold}`);
+    // Combo counter.
+    const showCombo = s.streak >= 3;
+    r.combo.classList.toggle('hidden', !showCombo);
+    if (showCombo) {
+      if (r.comboNum.textContent !== String(s.streak)) {
+        r.comboNum.textContent = String(s.streak);
+        r.comboNum.classList.remove('bump');
+        void r.comboNum.offsetWidth;
+        r.comboNum.classList.add('bump');
+      }
+      this.text(r.comboName, s.comboName ? `${s.comboName}` : '');
+      r.combo.dataset.tier = s.streak >= 150 ? '5' : s.streak >= 80 ? '4' : s.streak >= 40 ? '3' : s.streak >= 20 ? '2' : s.streak >= 10 ? '1' : '0';
+      (r.comboBar.firstElementChild as HTMLElement).style.width = `${s.comboT * 100}%`;
+    }
+    // Herd.
+    r.herd.classList.toggle('hidden', !s.herd);
+    this.text(r.herdCow, `${s.cows}`);
+    this.text(r.herdChick, `${s.chickens}`);
     if (s.boss) {
       r.boss.classList.remove('hidden');
       this.text(r.bossName, `${s.boss.name.toUpperCase()}${s.boss.phase > 1 ? ' — ENRAGED' : ''}`);
@@ -357,7 +395,54 @@ export class App {
     r.tl.classList.toggle('fade', top && s.px < 0.34);
     r.tc.classList.toggle('fade', top && s.px >= 0.3 && s.px <= 0.7);
     r.tr.classList.toggle('fade', top && s.px > 0.7);
+    r.combo.classList.toggle('fade', s.px > 0.72 && s.py > 0.2 && s.py < 0.62);
+    r.herd.classList.toggle('fade', s.py > 0.8 && s.px < 0.3);
     this.touch.update(s);
+  }
+
+  // ───────── animated score + high score / Wiz Board targets ─────────
+  private ticker = new ScoreTicker(() => this.hudRefs.score, () => this.hudRefs.scoreFloat);
+  private targets = { hiPersonal: 0, hiGlobal: 0, wavePersonal: 0, waveGlobal: 0, wizName: '', celebrated: new Set<string>() };
+
+  /** Fetch the numbers to beat: your best, the HIGH SCORES #1 and the Wiz Board (wave) #1. */
+  private loadTargets(mode: 'standard' | 'daily') {
+    const save = loadSave();
+    const rec = mode === 'daily' ? save.records.daily : save.records.standard;
+    this.targets = { hiPersonal: rec.bestScore, hiGlobal: 0, wavePersonal: rec.bestWave, waveGlobal: 0, wizName: '', celebrated: new Set() };
+    this.ticker.reset();
+    const lb = globalLeaderboard();
+    if (!lb) return;
+    const t = this.targets;
+    void lb.top(mode, 'score', 1, dailyKey()).then((rows) => {
+      if (this.targets === t && rows?.[0]) t.hiGlobal = rows[0].score;
+    });
+    void lb.top(mode, 'wave', 1, dailyKey()).then((rows) => {
+      if (this.targets === t && rows?.[0]) {
+        t.waveGlobal = rows[0].wave;
+        t.wizName = rows[0].name;
+      }
+    });
+  }
+
+  private updateTargets(s: HudState) {
+    const t = this.targets;
+    const r = this.hudRefs;
+    const hi = Math.max(t.hiPersonal, t.hiGlobal);
+    const beating = s.score > hi && hi > 0;
+    this.text(r.hi, `HI ${String(Math.round(beating ? this.ticker.shown : hi)).padStart(7, '0')}`);
+    r.hi.classList.toggle('beating', beating);
+    const wizTop = t.waveGlobal ? `WIZ #1 W${t.waveGlobal}${t.wizName ? ` ${t.wizName}` : ''}` : '';
+    this.text(r.wiz, [t.wavePersonal ? `BEST W${t.wavePersonal}` : '', wizTop].filter(Boolean).join(' · '));
+    r.wiz.classList.toggle('beating', t.waveGlobal > 0 && s.wave > t.waveGlobal);
+    const once = (key: string, fn: () => void) => {
+      if (t.celebrated.has(key)) return;
+      t.celebrated.add(key);
+      fn();
+    };
+    if (t.hiGlobal > 0 && s.score > t.hiGlobal) once('hiGlobal', () => { this.comboPop('NEW HIGH SCORE!', '#1 ON THE HIGH SCORE BOARD', false); audio.sfx('fanfare'); });
+    else if (t.hiPersonal > 0 && s.score > t.hiPersonal) once('hiPersonal', () => { this.comboPop('NEW HIGH SCORE!', 'PERSONAL BEST', false); audio.sfx('fanfare'); });
+    if (t.waveGlobal > 0 && s.wave > t.waveGlobal) once('waveGlobal', () => { this.comboPop('NEW #1 WIZ!', `WAVE ${s.wave} · TOP OF THE WIZ BOARD`, false); audio.sfx('fanfare'); });
+    else if (t.wavePersonal > 0 && s.wave > t.wavePersonal) once('wavePersonal', () => this.callout(`NEW BEST WAVE ${s.wave}!`, 'big'));
   }
 
   // ───────── callouts & banners ─────────
@@ -373,14 +458,27 @@ export class App {
     setTimeout(() => el.remove(), 1450);
   }
 
-  private banner(title: string, sub: string, boss = false) {
+  private banner(title: string, sub: string, boss = false, party = false) {
     const b = $('#banner');
-    this.text(b.querySelector('.b-title') as HTMLElement, title);
+    const t = b.querySelector('.b-title') as HTMLElement;
+    if (party) t.replaceChildren(...[...title].map((ch, i) => h('span', { style: `--i:${i}` }, ch === ' ' ? '\u00a0' : ch)));
+    else this.text(t, title);
+    b.classList.toggle('party', party);
     this.text(b.querySelector('.b-sub') as HTMLElement, sub);
     b.classList.toggle('boss', boss);
     b.classList.remove('show');
     void b.offsetWidth;
     b.classList.add('show');
+  }
+
+  /** Killer Instinct-style combo announcement slab. */
+  private comboPop(title: string, sub: string, broken: boolean) {
+    document.getElementById('combo-pop')?.remove();
+    const el = h('div', { id: 'combo-pop', class: broken ? 'broken' : '' },
+      h('div', { class: 'cp-title' }, ...[...title].map((ch, i) => h('span', { style: `--i:${i}` }, ch === ' ' ? '\u00a0' : ch))),
+      sub ? h('div', { class: 'cp-sub' }, sub) : '');
+    document.body.append(el);
+    setTimeout(() => el.remove(), 1700);
   }
 
   private hideBannerNow() {
@@ -488,16 +586,23 @@ export class App {
   private bindGameEvents() {
     ui.on('hud', (s) => this.updateHud(s));
     ui.on('callout', ({ text, kind }) => this.callout(text, kind));
-    ui.on('banner', ({ title, subtitle, boss }) => this.banner(title, subtitle, boss));
+    ui.on('banner', ({ title, subtitle, boss, party }) => this.banner(title, subtitle, boss, party));
+    ui.on('comboTier', ({ name, hits }) => this.comboPop(`${name} COMBO!`, `${hits} HITS`, false));
+    ui.on('comboEnd', ({ hits, name, broken }) => this.comboPop(broken ? 'C-C-C-COMBO BREAKER!' : `${hits} HIT ${name} COMBO`, broken ? `${hits} HIT ${name} COMBO` : '', broken));
+    ui.on('levelBurst', () => {
+      document.body.classList.remove('lvl-flash');
+      void document.body.offsetWidth;
+      document.body.classList.add('lvl-flash');
+    });
     ui.on('pause', (p) => {
       this.paused = p;
       const skillsOpen = this.skills.isOpen;
       this.screens.pause.classList.toggle('hidden', !p || skillsOpen);
       this.touch.setVisible(this.touchMode && this.inGame && !p);
     });
-    ui.on('recovery', ({ active, wave, bonus }) => {
+    ui.on('recovery', ({ active, wave, bonus, rescued = 0, total: rTotal = 0 }) => {
       this.hudRefs.recovery.classList.toggle('hidden', !active);
-      if (active) this.hudRefs.recText.replaceChildren(h('div', { class: 'gold' }, `WAVE ${wave} CLEARED`), h('div', {}, `+${fmtNum(bonus)} BONUS`));
+      if (active) this.hudRefs.recText.replaceChildren(h('div', { class: 'gold' }, `WAVE ${wave} CLEARED`), h('div', {}, `+${fmtNum(bonus)} BONUS`), rTotal ? h('div', { class: 'tiny' }, `ANIMALS RESCUED ${rescued}/${rTotal}`) : '');
     });
     ui.on('levelup', () => {
       /* badge updates through the HUD */
@@ -798,5 +903,96 @@ export class App {
 
   private buildRotate() {
     document.body.append(h('div', { id: 'rotate' }, h('div', { class: 'phone' }), h('div', { class: 'title', style: 'font-size:14px' }, 'ROTATE YOUR DEVICE'), h('div', { class: 'tiny muted' }, 'BATTLE MAGE plays in landscape.')));
+  }
+}
+
+/**
+ * Arcade score readout: rolls up toward the real score every animation frame,
+ * each digit ticks as it changes, gains pop the number and float a "+N" tag.
+ */
+class ScoreTicker {
+  shown = 0;
+  private target = 0;
+  private raf = 0;
+  private digits: HTMLElement[] = [];
+  private lastFloatT = 0;
+  private pending = 0;
+
+  constructor(private el: () => HTMLElement, private floatEl: () => HTMLElement) {}
+
+  reset() {
+    this.shown = 0;
+    this.target = 0;
+    this.pending = 0;
+    this.render();
+  }
+
+  set(score: number) {
+    const gain = score - this.target;
+    if (gain <= 0) {
+      if (gain < 0) this.reset();
+      return;
+    }
+    this.target = score;
+    this.pending += gain;
+    const now = performance.now();
+    if (now - this.lastFloatT > 220) {
+      this.lastFloatT = now;
+      this.float(this.pending);
+      this.pending = 0;
+    }
+    const el = this.el();
+    el.classList.remove('pop', 'mega');
+    void el.offsetWidth;
+    el.classList.add(gain >= 3000 ? 'mega' : 'pop');
+    if (!this.raf) this.raf = requestAnimationFrame(() => this.step());
+  }
+
+  private float(n: number) {
+    if (n < 50) return;
+    const box = this.floatEl();
+    while (box.children.length > 4) box.firstElementChild!.remove();
+    const tag = document.createElement('div');
+    tag.className = `sf ${n >= 3000 ? 'big' : n >= 500 ? 'mid' : ''}`;
+    tag.textContent = `+${Math.round(n).toLocaleString('en-US')}`;
+    box.append(tag);
+    setTimeout(() => tag.remove(), 900);
+  }
+
+  private step() {
+    this.raf = 0;
+    const diff = this.target - this.shown;
+    if (diff <= 0.5) {
+      this.shown = this.target;
+      this.render();
+      return;
+    }
+    this.shown += Math.max(1, diff * 0.18);
+    if (this.shown > this.target) this.shown = this.target;
+    this.render();
+    this.raf = requestAnimationFrame(() => this.step());
+  }
+
+  private render() {
+    const el = this.el();
+    const str = String(Math.round(this.shown)).padStart(7, '0');
+    if (this.digits.length !== str.length) {
+      el.replaceChildren();
+      this.digits = [...str].map(() => {
+        const d = document.createElement('span');
+        d.className = 'dg';
+        el.append(d);
+        return d;
+      });
+    }
+    for (let i = 0; i < str.length; i++) {
+      const d = this.digits[i];
+      if (d.textContent !== str[i]) {
+        d.textContent = str[i];
+        d.classList.remove('tick');
+        void d.offsetWidth;
+        d.classList.add('tick');
+      }
+    }
   }
 }

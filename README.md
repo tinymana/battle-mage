@@ -6,7 +6,7 @@ A mobile-first, twin-stick arcade survival RPG by **Tiny Mana Studios**. Robotro
 
 **Play:** https://tinymana.github.io/battle-mage/ (deployed from `main` by GitHub Actions)
 
-> **Status: Phase 2 — The King's War (v0.2.0).** See [docs/ROADMAP.md](docs/ROADMAP.md) for exactly what is and isn't built yet.
+> **Status: v0.3.0 — The King's War + the arcade layer (save the farm, KI combos, extra lives).** See [docs/ROADMAP.md](docs/ROADMAP.md) for exactly what is and isn't built yet.
 
 ---
 
@@ -32,6 +32,11 @@ Left stick move · **right stick aim + fire** · RT primary · LT secondary · A
 ---
 
 ## What's in the game
+
+**v0.3.0 — Arcade layer**
+- **Save the farm:** cows and chickens wander every arena (Robotron's family). Rescues pay 1,000 → 5,000; brutes trample them, dragons roast them, witches hex them into imps.
+- **Extra lives** every 50,000 points, **Killer Instinct-style HIT COMBO** counter with combo breakers, a rolling arcade score with HI score and the Wiz Board #1 on screen, Robotron rainbow wave transitions.
+- Controllers aim a full 360° on non-standard pads; the D-pad fires 8 ways.
 
 **Phase 2 — The King's War**
 - **Six disciplines × 12 nodes:** Dark Arts (Shadow Bolt, Hex, Poison Cloud, Raise Skeletons, life steal, soul harvest, plague, *Army of the Dead*), Nature (Thorn Shot, Entangling Roots, a wolf pack, thorns, healing aura, *Wrath of Nature*) and Arcane (multi Magic Missile, Arcane Orb, Teleportation, mana shield, Gravity Vortex, unstable magic, *Arcane Singularity*) join Fire / Frost / Lightning.
@@ -71,12 +76,12 @@ npm install
 npm run dev          # http://localhost:5173 (also on your LAN for phone testing)
 npm test             # unit tests (Vitest)
 npm run build        # type-check + production build to dist/
-npm run test:e2e     # headless Chrome playtests (Phase 1 + Phase 2) (needs a build; set CHROME_PATH if Chrome isn't at /usr/bin/google-chrome)
+npm run test:e2e     # headless Chrome playtests (Phase 1, Phase 2, arcade layer) (needs a build; set CHROME_PATH if Chrome isn't at /usr/bin/google-chrome)
 npm run manifest     # regenerate public/assets/manifest.json from src/art/manifest.ts
 node scripts/export-portraits.mjs   # re-render website bestiary portraits + spell icons from the game art
 ```
 
-Add `?debug=1` to the URL to expose `window.__BM` test hooks (`state()`, `skipTo(n)`, `god(true)`, `xp(n)`, `spawn(id, n)`, `learn(id)`, `grant(id, rank)`, `equip(spell, slot)`, `loot(rarity)`, `autopilot(true)`, `speed(n)`). Runs that use cheats don't save records.
+Add `?debug=1` to the URL to expose `window.__BM` test hooks (`state()`, `skipTo(n)`, `god(true)`, `xp(n)`, `spawn(id, n)`, `learn(id)`, `grant(id, rank)`, `equip(spell, slot)`, `loot(rarity)`, `tp(x, y)`, `spawnAt(id, x, y)`, `addScore(n)`, `autopilot(true)`, `speed(n)`). Runs that use cheats don't save records.
 
 ### Project layout
 ```
