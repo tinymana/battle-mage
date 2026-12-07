@@ -6,9 +6,9 @@
  * The announcer voice defaults to the studio's chosen voice (3VkFsBHdRPqWKsitgYhJ).
  * Options (env):
  *   ELEVENLABS_VOICE_ID   announcer voice (default 3VkFsBHdRPqWKsitgYhJ)
- *   BOSS_VOICE_ID         boss voice for Goblin King + Grand Witch (default dG7SBJDxDoZkQUrwvqrD)
+ *   BOSS_VOICE_ID         Goblin King voice (default dG7SBJDxDoZkQUrwvqrD)
  *   GOBLIN_KING_VOICE_ID  override for the Goblin King lines (gk_*)
- *   GRAND_WITCH_VOICE_ID  override for the Grand Witch lines (gw_*)
+ *   GRAND_WITCH_VOICE_ID  Grand Witch voice (default sssn4wp3AspuK2kvy3Ym)
  *   BOSSES=announcer      record the boss lines with the announcer voice instead
  *   ELEVEN_MODEL          eleven_v3 (default) | eleven_v4 | eleven_multilingual_v2
  *   ONLY                  only slugs starting with this, e.g. ONLY=double   (cheap test run)
@@ -43,7 +43,7 @@ const DIRECTION: Partial<Record<VoiceSlug, string>> = {
 
 function voiceFor(slug: VoiceSlug): string | null {
   if (slug.startsWith('gk_')) return process.env.GOBLIN_KING_VOICE_ID ?? (BOSSES_AS_ANNOUNCER ? ANNOUNCER : BOSS);
-  if (slug.startsWith('gw_')) return process.env.GRAND_WITCH_VOICE_ID ?? (BOSSES_AS_ANNOUNCER ? ANNOUNCER : BOSS);
+  if (slug.startsWith('gw_')) return process.env.GRAND_WITCH_VOICE_ID ?? (BOSSES_AS_ANNOUNCER ? ANNOUNCER : 'sssn4wp3AspuK2kvy3Ym');
   return ANNOUNCER;
 }
 

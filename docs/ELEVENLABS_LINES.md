@@ -1,6 +1,6 @@
 # BATTLE MAGE — ElevenLabs voice lines
 
-**Announcer voice ID:** `3VkFsBHdRPqWKsitgYhJ` · **Boss voice ID:** `dG7SBJDxDoZkQUrwvqrD` (Goblin King + Grand Witch) — both built into the record scripts
+**Announcer voice ID:** `3VkFsBHdRPqWKsitgYhJ` · **Goblin King voice ID:** `dG7SBJDxDoZkQUrwvqrD` · **Grand Witch voice ID:** `sssn4wp3AspuK2kvy3Ym` — both built into the record scripts
 **Direction:** deep, gravelly epic-fantasy arcade announcer — a 90s cabinet crossed with a war herald. Shout everything, big and reverberant.
 **Settings used by the script:** model `eleven_v3`, stability 0.5, similarity 0.8, style 0.6, speaker boost on, MP3 44.1 kHz 128 kbps.
 

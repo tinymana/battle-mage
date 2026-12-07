@@ -26,10 +26,10 @@ if [[ -z "$ELEVENLABS_API_KEY" ]]; then
   exit 1
 fi
 
-BOSS_VOICE="${BOSS_VOICE_ID:-dG7SBJDxDoZkQUrwvqrD}"        # Goblin King + Grand Witch
+BOSS_VOICE="${BOSS_VOICE_ID:-dG7SBJDxDoZkQUrwvqrD}"        # Goblin King
 GK_VOICE="${GOBLIN_KING_VOICE_ID:-$BOSS_VOICE}"
-GW_VOICE="${GRAND_WITCH_VOICE_ID:-$BOSS_VOICE}"
-echo "Boss voice: $BOSS_VOICE"
+GW_VOICE="${GRAND_WITCH_VOICE_ID:-sssn4wp3AspuK2kvy3Ym}"
+echo "Goblin King voice: $GK_VOICE   Grand Witch voice: $GW_VOICE"
 echo ""
 
 # file | voice | text   ([tags] are acting direction for Eleven v3; they aren't spoken)
