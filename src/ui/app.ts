@@ -15,7 +15,9 @@ import { dailyKey } from '../core/rng';
 import { loadSave, resetSave, writeSave, type Records, type Settings } from '../core/save';
 import { Build } from '../game/build';
 import type { InputManager } from '../game/input';
-import { remoteLeaderboard } from '../net/leaderboard';
+import { cleanName, globalLeaderboard, type Board, type GlobalRow, type Order } from '../net/leaderboard';
+import { GEAR_SLOTS, RARITY, SLOT_NAME, itemScore, type Item } from '../game/items';
+import { itemIconUrl } from '../art/textures';
 import type { GameScene, GameStartData } from '../scenes/GameScene';
 import { commands, ui, type GameOverData, type HudState } from './bus';
 import { $, fmtNum, fmtTime, h, isTouchDevice } from './dom';
@@ -152,7 +154,7 @@ export class App {
       col,
       h('div', { class: 'tagline' }, 'SURVIVE THE HORDES', h('br'), 'LEVEL YOUR MAGIC', h('br'), 'DEFEAT THE KING'),
       h('div', { class: 'studio' }, 'TINY MANA STUDIOS'),
-      h('div', { class: 'version' }, `v${__APP_VERSION__} · PHASE 1`),
+      h('div', { class: 'version' }, `v${__APP_VERSION__} · THE KING'S WAR`),
     );
     document.body.append(menu);
     this.screens.menu = menu;
@@ -200,7 +202,7 @@ export class App {
       h('div', { class: 'mode-cards' },
         h('button', { class: 'mode-card', id: 'mode-standard', onclick: () => { scr.remove(); this.startGame({ mode: 'standard' }); } },
           h('h3', {}, 'CAMPAIGN'),
-          'Waves 1-10: the Goblin Uprising, the Goblin King, the Orc Invasion and the Grand Witch. Then the long march: the Mad King waits at wave 256.',
+          'Five acts, forty hand-built waves, then the long loop to wave 256 where the Mad King waits. Past him: Eternal Chaos. How far can your wizard go?',
           h('div', { class: 'gold', style: 'margin-top:6px' }, `BEST: ${fmtNum(save.records.standard.bestScore)} · WAVE ${save.records.standard.bestWave}`)),
         h('button', { class: 'mode-card', id: 'mode-daily', onclick: () => { scr.remove(); this.startGame({ mode: 'daily' }); } },
           h('h3', {}, 'DAILY CHALLENGE'),
@@ -290,7 +292,7 @@ export class App {
     r.spellbar.append(dashSlot);
     r.recText = h('div', {});
     r.recSkills = h('button', { class: 'px-btn small', onclick: () => this.openRunSkills() }, 'SKILL TREE');
-    r.recovery = h('div', { class: 'recovery panel hidden' }, r.recText, h('div', { class: 'row' }, r.recSkills, h('button', { class: 'px-btn small primary', id: 'btn-ready', onclick: () => commands.emit('nextWave', undefined) }, 'READY >')));
+    r.recovery = h('div', { class: 'recovery panel hidden' }, r.recText, h('div', { class: 'row' }, r.recSkills, h('button', { class: 'px-btn small', id: 'btn-rec-gear', onclick: () => this.openGear() }, 'GEAR'), h('button', { class: 'px-btn small primary', id: 'btn-ready', onclick: () => commands.emit('nextWave', undefined) }, 'READY >')));
     this.hudEl = h('div', { id: 'hud', class: 'hidden' }, r.tl, r.tc, r.tr, r.boss, r.spellbar, r.recovery);
     document.body.append(this.hudEl);
   }
@@ -393,6 +395,7 @@ export class App {
         h('h2', { class: 'title' }, 'PAUSED'),
         h('button', { class: 'px-btn primary', id: 'btn-resume', onclick: () => commands.emit('pause', false) }, 'RESUME'),
         h('button', { class: 'px-btn', onclick: () => this.openRunSkills() }, 'SKILL TREE'),
+        h('button', { class: 'px-btn', id: 'btn-gear', onclick: () => this.openGear() }, 'GEAR'),
         h('button', { class: 'px-btn', onclick: () => this.openOptions() }, 'OPTIONS'),
         h('button', { class: 'px-btn danger', onclick: () => { commands.emit('pause', false); this.quitToMenu(); } }, 'QUIT TO MENU'),
       ),
@@ -423,6 +426,64 @@ export class App {
     });
   }
 
+  // ───────── gear ─────────
+  private itemCard(it: Item, actions: Node[], compare?: Item | null): HTMLElement {
+    const col = RARITY[it.rarity].color;
+    const delta = compare !== undefined ? itemScore(it) - (compare ? itemScore(compare) : 0) : null;
+    return h('div', { class: 'gear-card', style: `border-color:${col}` },
+      h('img', { src: itemIconUrl(it.slot, 4), alt: '' }),
+      h('div', { class: 'gear-info' },
+        h('div', { style: `color:${col}` }, it.name.toUpperCase()),
+        h('div', { class: 'tiny muted' }, `${RARITY[it.rarity].name.toUpperCase()} ${SLOT_NAME[it.slot].toUpperCase()}${delta !== null ? ` · ${delta >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(delta))}` : ''}`),
+        ...it.text.map((t) => h('div', { class: 'tiny' }, t)),
+      ),
+      h('div', { class: 'gear-actions' }, ...actions),
+    );
+  }
+
+  private openGear() {
+    const sc = this.scene();
+    if (!sc?.build) return;
+    const b = sc.build;
+    const wasPaused = this.paused;
+    if (!wasPaused) commands.emit('pause', true);
+    commands.emit('holdRecovery', true);
+    this.screens.pause.classList.add('hidden');
+    const body = h('div', { class: 'scroll', style: 'max-height:70vh' });
+    const render = () => {
+      const eq = h('div', { class: 'gear-grid' });
+      for (const slot of GEAR_SLOTS) {
+        const it = b.gear[slot];
+        eq.append(it ? this.itemCard(it, []) : h('div', { class: 'gear-card empty' }, h('img', { src: itemIconUrl(slot, 4), alt: '', style: 'opacity:.25' }), h('div', { class: 'tiny muted' }, `${SLOT_NAME[slot].toUpperCase()} — EMPTY`)));
+      }
+      const bag = h('div', { class: 'gear-grid' });
+      for (const it of b.bag) {
+        bag.append(this.itemCard(it, [
+          h('button', { class: 'px-btn small primary', onclick: () => { b.equipItem(it); commands.emit('buildChanged', undefined); audio.sfx('skill_learn'); render(); } }, 'EQUIP'),
+          h('button', { class: 'px-btn small danger', onclick: () => { b.discard(it); audio.sfx('ui_back'); render(); } }, 'DROP'),
+        ], b.gear[it.slot]));
+      }
+      body.replaceChildren(
+        h('div', { class: 'tiny gold' }, 'EQUIPPED'), eq,
+        h('div', { class: 'tiny gold', style: 'margin-top:10px' }, `BAG ${b.bag.length}/16`),
+        b.bag.length ? bag : h('div', { class: 'tiny muted' }, 'Elites, champions and bosses drop staffs, hats, robes, rings and amulets. ▲/▼ compares with what you wear.'),
+      );
+    };
+    render();
+    const scr = this.modal('gear', 'GEAR', body);
+    const done = () => {
+      commands.emit('holdRecovery', false);
+      if (!wasPaused) commands.emit('pause', false);
+      else this.screens.pause.classList.remove('hidden');
+    };
+    new MutationObserver((_, obs) => {
+      if (!scr.isConnected) {
+        obs.disconnect();
+        done();
+      }
+    }).observe(document.body, { childList: true });
+  }
+
   // ───────── game events ─────────
   private bindGameEvents() {
     ui.on('hud', (s) => this.updateHud(s));
@@ -448,7 +509,7 @@ export class App {
         h('div', { class: 'modal panel', style: 'width:min(560px,92vw);text-align:center' },
           h('h2', { class: 'title' }, title),
           h('div', { class: 'small' }, subtitle),
-          h('div', { class: 'tiny muted' }, 'The King\'s Royal Army, the Dragon Age and the Mad King himself (wave 256) arrive in Phase 2.'),
+          h('div', { class: 'tiny muted' }, title.includes('KING') ? 'Your time is on the Fastest King board. Every wave from here counts toward TOP WIZ.' : 'The road goes on: the Royal Army, the Dragon Age and the Mad King at wave 256.'),
           h('button', { class: 'px-btn primary', onclick: () => { scr.remove(); commands.emit('pause', false); } }, 'FIGHT ON'),
         ),
       );
@@ -489,12 +550,17 @@ export class App {
       right.append(h('div', { class: 'tiny gold', style: 'margin-top:8px' }, 'DISCOVERED'));
       right.append(h('div', { class: 'tiny' }, d.discovered.join(' · ')));
     }
-    right.append(h('div', { class: 'tiny muted', style: 'margin-top:8px' }, 'Equipment drops arrive in Phase 2.'));
+    if (d.gear.length) {
+      right.append(h('div', { class: 'tiny gold', style: 'margin-top:8px' }, 'GEAR'));
+      right.append(h('div', { class: 'tiny' }, ...d.gear.map((g, i) => h('span', { style: `color:${RARITY[g.rarity as keyof typeof RARITY]?.color ?? '#fff'}` }, `${i ? ' · ' : ''}${g.name}`))));
+    }
+    const globalBox = h('div', { class: 'global-box' });
     const scr = h('div', { id: 'gameover', class: 'screen dim' },
       h('div', { class: 'screen-bg', style: `background-image:url(${BACKGROUNDS.sunset})` }),
       h('div', { class: 'modal panel', style: 'position:relative' },
         h('h2', { class: 'title' }, 'THE BATTLE MAGE HAS FALLEN'),
         h('div', { class: 'go-grid' }, left, right),
+        globalBox,
         h('div', { class: 'row' },
           h('button', { class: 'px-btn primary', id: 'btn-again', onclick: () => { scr.remove(); this.startGame({ mode: d.mode }); } }, 'PLAY AGAIN'),
           h('button', { class: 'px-btn', onclick: () => { scr.remove(); this.quitToMenu(); this.openTower(); } }, 'WIZARD TOWER'),
@@ -503,10 +569,55 @@ export class App {
       ),
     );
     document.body.append(scr);
-    const remote = remoteLeaderboard();
-    if (remote && d.essence > 0) {
-      void remote.submit({ name: 'BATTLE MAGE', score: d.score, wave: d.wave, time: d.time, classId: this.selectedClass, board: d.mode, day: d.mode === 'daily' ? dailyKey() : undefined, version: __APP_VERSION__ });
+    this.globalSubmit(d, globalBox);
+  }
+
+  /** Name entry + submit to the global Top Wiz board, then show the wizard's rank. */
+  private globalSubmit(d: GameOverData, box: HTMLElement) {
+    const lb = globalLeaderboard();
+    if (!lb) return;
+    if (d.cheated) {
+      box.replaceChildren(h('div', { class: 'tiny muted' }, 'Debug run — not sent to the global board.'));
+      return;
     }
+    if (d.wave < 2 && d.score <= 0) return;
+    const send = async (name: string) => {
+      box.replaceChildren(h('div', { class: 'tiny muted' }, 'SENDING TO THE TOP WIZ BOARD...'));
+      const ok = await lb.submit({ runId: d.runId, name, wave: d.wave, score: d.score, seconds: d.time, classId: this.selectedClass, board: d.mode, day: dailyKey(), kingSeconds: d.kingTime });
+      if (!ok) {
+        box.replaceChildren(h('div', { class: 'tiny muted' }, 'Could not reach the global board. Your personal records are saved.'));
+        return;
+      }
+      const rows = await lb.top(d.mode, 'wave', 100, dailyKey());
+      const me = rows?.find((r) => r.name === name);
+      box.replaceChildren(h('div', { class: 'small gold' }, me ? `TOP WIZ RANK #${me.rank} · ${name}` : `RUN RECORDED · ${name}`),
+        h('button', { class: 'px-btn small', onclick: () => this.openRecords(d.mode === 'daily' ? 'daily' : 'wiz') }, 'VIEW BOARD'));
+    };
+    const save = loadSave();
+    if (save.wizardName) {
+      void send(save.wizardName);
+      return;
+    }
+    const input = h('input', { class: 'name-input', maxlength: '14', placeholder: 'WIZARD NAME', autocomplete: 'off', spellcheck: 'false' }) as HTMLInputElement;
+    const submit = () => {
+      const name = cleanName(input.value);
+      if (name.length < 2) {
+        input.focus();
+        return;
+      }
+      const sv = loadSave();
+      sv.wizardName = name;
+      writeSave(sv);
+      void send(name);
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') submit();
+    });
+    box.replaceChildren(
+      h('div', { class: 'tiny gold' }, 'ENTER YOUR NAME FOR THE GLOBAL TOP WIZ BOARD'),
+      h('div', { class: 'row' }, input, h('button', { class: 'px-btn small primary', onclick: submit }, 'SUBMIT')),
+    );
   }
 
   // ───────── secondary screens ─────────
@@ -580,7 +691,7 @@ export class App {
   private openBestiary() {
     const save = loadSave();
     const cards = h('div', { class: 'cards' });
-    const order: EnemyId[] = ['goblin', 'goblin_archer', 'skeleton', 'orc', 'witch', 'imp', 'goblin_king', 'grand_witch'];
+    const order: EnemyId[] = ['goblin', 'goblin_archer', 'skeleton', 'orc', 'witch', 'imp', 'knight', 'royal_archer', 'royal_guard', 'troll', 'assassin', 'necromancer', 'dragon', 'goblin_king', 'grand_witch', 'black_knight', 'ancient_dragon', 'mad_king'];
     for (const id of order) {
       const def = ENEMIES[id];
       const rec = save.bestiary[id];
@@ -594,7 +705,6 @@ export class App {
         ),
       ));
     }
-    cards.append(h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Knights, Trolls, Assassins, Necromancers, Dragons, Royal Guards, the Black Knight, the Ancient Dragon and the Mad King arrive in Phase 2.')));
     this.modal('bestiary', 'BESTIARY', h('div', { class: 'scroll', style: 'max-height:74vh' }, cards));
   }
 
@@ -606,31 +716,54 @@ export class App {
       h('tr', {}, h('th', {}, 'Most enemies in a run'), h('td', {}, fmtNum(r.mostKills))),
       h('tr', {}, h('th', {}, 'Most bosses in a run'), h('td', {}, String(r.mostBosses))),
       h('tr', {}, h('th', {}, 'Highest kill streak'), h('td', {}, String(r.bestStreak))),
-      h('tr', {}, h('th', {}, 'Fastest King defeat'), h('td', {}, r.fastestKing ? fmtTime(r.fastestKing) : '— (Phase 2)')),
+      h('tr', {}, h('th', {}, 'Fastest King defeat'), h('td', {}, r.fastestKing ? fmtTime(r.fastestKing) : '—')),
       h('tr', {}, h('th', {}, 'Best by class'), h('td', {}, Object.entries(r.byClass).map(([k, v]) => `${CLASSES.find((c) => c.id === k)?.name ?? k}: ${fmtNum(v)}`).join(' · ') || '—')),
       h('tr', {}, h('th', {}, 'Best by difficulty'), h('td', {}, Object.entries(r.byDifficulty).map(([k, v]) => `${k}: ${fmtNum(v)}`).join(' · ') || '—')),
     );
   }
 
-  private openRecords() {
+  private openRecords(start: 'wiz' | 'score' | 'daily' | 'personal' = 'wiz') {
     const save = loadSave();
     const body = h('div', { class: 'scroll', style: 'max-height:74vh' });
-    const show = (board: 'standard' | 'daily') => {
-      const r = board === 'daily' ? save.records.daily : save.records.standard;
-      const top = h('table', { class: 'rec' }, h('tr', {}, h('th', {}, '#'), h('th', {}, 'SCORE'), h('th', {}, 'WAVE'), h('th', {}, 'TIME'), h('th', {}, 'DATE')));
-      r.top.forEach((t, i) => top.append(h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, fmtNum(t.score)), h('td', {}, String(t.wave)), h('td', {}, fmtTime(t.time)), h('td', {}, (t.seed ?? t.date).slice(0, 10)))));
-      body.replaceChildren(
-        h('div', { class: 'row' },
-          h('button', { class: `px-btn small ${board === 'standard' ? 'primary' : ''}`, onclick: () => show('standard') }, 'CAMPAIGN'),
-          h('button', { class: `px-btn small ${board === 'daily' ? 'primary' : ''}`, onclick: () => show('daily') }, 'DAILY'),
-        ),
-        this.recordsTable(r),
-        h('div', { class: 'tiny gold', style: 'margin-top:10px' }, 'TOP RUNS'),
-        r.top.length ? top : h('div', { class: 'tiny muted' }, 'No runs yet.'),
-        h('div', { class: 'tiny muted', style: 'margin-top:10px' }, remoteLeaderboard() ? 'Global leaderboard connected.' : 'Global leaderboards are prepared but not configured yet — these are your personal records on this device.'),
-      );
+    const lb = globalLeaderboard();
+    const tabs = (cur: string) => h('div', { class: 'row tabs' },
+      ...([['wiz', 'TOP WIZ'], ['score', 'HIGH SCORES'], ['daily', 'DAILY'], ['personal', 'PERSONAL']] as const).map(([k, label]) =>
+        h('button', { class: `px-btn small ${cur === k ? 'primary' : ''}`, onclick: () => show(k) }, label)));
+    const globalTable = (rows: GlobalRow[], order: Order) => {
+      const t = h('table', { class: 'rec board' }, h('tr', {}, h('th', {}, '#'), h('th', {}, 'WIZARD'), h('th', {}, order === 'wave' ? 'WAVE' : 'SCORE'), h('th', {}, order === 'wave' ? 'SCORE' : 'WAVE'), h('th', {}, 'TIME')));
+      for (const r of rows) {
+        const mine = !!save.wizardName && r.name === save.wizardName;
+        const king = r.wave >= 256;
+        t.append(h('tr', { class: mine ? 'mine' : '' },
+          h('td', {}, String(r.rank)),
+          h('td', {}, `${king ? '♛ ' : ''}${r.name}`),
+          h('td', {}, order === 'wave' ? String(r.wave) : fmtNum(r.score)),
+          h('td', {}, order === 'wave' ? fmtNum(r.score) : String(r.wave)),
+          h('td', {}, fmtTime(r.seconds))));
+      }
+      return t;
     };
-    show('standard');
+    const show = async (k: 'wiz' | 'score' | 'daily' | 'personal') => {
+      if (k === 'personal') {
+        const r = save.records.standard;
+        const top = h('table', { class: 'rec' }, h('tr', {}, h('th', {}, '#'), h('th', {}, 'SCORE'), h('th', {}, 'WAVE'), h('th', {}, 'TIME'), h('th', {}, 'DATE')));
+        r.top.forEach((t, i) => top.append(h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, fmtNum(t.score)), h('td', {}, String(t.wave)), h('td', {}, fmtTime(t.time)), h('td', {}, (t.seed ?? t.date).slice(0, 10)))));
+        body.replaceChildren(tabs(k), this.recordsTable(r), h('div', { class: 'tiny gold', style: 'margin-top:10px' }, 'TOP RUNS ON THIS DEVICE'), r.top.length ? top : h('div', { class: 'tiny muted' }, 'No runs yet.'),
+          h('div', { class: 'tiny gold', style: 'margin-top:10px' }, `DAILY · TODAY ${fmtNum(save.records.daily.byDay[dailyKey()] ?? 0)}`), this.recordsTable(save.records.daily));
+        return;
+      }
+      const board: Board = k === 'daily' ? 'daily' : 'standard';
+      const order: Order = k === 'score' ? 'score' : 'wave';
+      const blurb = k === 'wiz' ? 'The wizards who made it the farthest. Wave 256 is the Mad King; beyond lies Eternal Chaos.' : k === 'score' ? 'Highest scores of all time.' : `Today's seeded challenge (${dailyKey()}): same waves for everyone.`;
+      body.replaceChildren(tabs(k), h('div', { class: 'tiny muted' }, blurb), h('div', { class: 'tiny muted' }, 'LOADING...'));
+      const rows = lb ? await lb.top(board, order, 50, dailyKey()) : null;
+      if (!body.isConnected) return;
+      body.replaceChildren(tabs(k), h('div', { class: 'tiny muted' }, blurb),
+        rows === null ? h('div', { class: 'tiny muted' }, 'The global board is out of reach right now. Try again in a moment.')
+        : rows.length ? globalTable(rows, order) : h('div', { class: 'tiny muted' }, 'No wizards yet. Be the first!'),
+        h('div', { class: 'tiny muted', style: 'margin-top:8px' }, save.wizardName ? `You play as ${save.wizardName}.` : 'You\'ll pick a wizard name after your first run.'));
+    };
+    void show(start);
     this.modal('records', 'LEADERBOARDS', body);
   }
 
@@ -658,7 +791,7 @@ export class App {
         h('div', { class: 'tiny' }, learned.length ? learned.join(' · ') : 'Learn spells during a run to record them here.'),
         h('div', { class: 'tiny muted' }, 'Spell fusions (Plasma Storm, Superconductor, Time Freeze...) are discovered in Phase 3.'),
         h('div', { class: 'tiny gold', style: 'margin-top:10px' }, 'EQUIPMENT COLLECTION'),
-        h('div', { class: 'tiny muted' }, 'Staffs, hats, robes, rings and amulets drop from Phase 2 onward.'),
+        h('div', { class: 'tiny' }, save.collection.length ? save.collection.map((k) => k.replace(/_/g, ' ')).join(' · ') : 'Staffs, hats, robes, rings and amulets drop from elites, champions and bosses. Legendaries you find are recorded here.'),
       ),
     );
   }

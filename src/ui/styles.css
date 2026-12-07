@@ -323,3 +323,18 @@ table.rec th { color: var(--gold); font-weight: normal; }
 img:not([src]) { visibility: hidden; }
 #hud .fade { opacity: 0.28; transition: opacity 0.15s; }
 #hud .hud-tl, #hud .hud-tc, #hud .hud-tr { transition: opacity 0.15s; }
+
+/* ───────── gear ───────── */
+.gear-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; margin: 6px 0; }
+.gear-card { display: flex; gap: 8px; align-items: flex-start; border: 2px solid #3a3050; background: rgba(10, 6, 20, 0.7); padding: 6px; font-size: 9px; line-height: 1.5; }
+.gear-card.empty { align-items: center; opacity: 0.8; }
+.gear-card img { width: 32px; height: auto; image-rendering: pixelated; flex: none; }
+.gear-info { flex: 1; min-width: 0; }
+.gear-actions { display: flex; flex-direction: column; gap: 4px; }
+.gear-actions .px-btn.small { padding: 4px 6px; font-size: 8px; }
+/* ───────── global board ───────── */
+.global-box { margin: 8px 0; text-align: center; }
+.global-box .row { justify-content: center; }
+.name-input { font-family: inherit; font-size: 12px; text-transform: uppercase; background: #0a0614; color: #ffc83d; border: 2px solid #ffc83d; padding: 8px; width: min(240px, 60vw); }
+.rec.board tr.mine td { color: #ffc83d; }
+.tabs { flex-wrap: wrap; margin-bottom: 6px; }

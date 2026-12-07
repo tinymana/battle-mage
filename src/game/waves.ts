@@ -1,18 +1,26 @@
 /**
- * Wave director: schedules spawn bursts for the current wave, decides when the
- * wave is complete and runs the recovery period between waves.
+ * Wave director: turns a WaveDef (roster table + parameter table) into play.
+ *  - Opening placement: part of the roster materialises at random spots with
+ *    a short warp telegraph, never inside the safe ring round the player.
+ *  - The rest streams in from edges, gates, portals and burrows in bursts.
+ *  - Royal guards arrive as shield formations; champions are marked elites.
+ *  - The wave ends when every required enemy (not summons) is defeated, then a
+ *    recovery period runs before the next wave.
  */
 import { ARENA, ENTRANCES, WAVES } from '../config/balance';
 import { ELITE_MODS, ENEMIES, type EliteMod } from '../config/enemies';
-import type { EntryKind } from '../config/types';
+import type { EnemyId, EntryKind } from '../config/types';
 import { getWave, type SpawnGroup, type WaveDef } from '../config/waves';
 import type { Combat } from './combat';
 import type { EnemySystem } from './enemies';
+import type { Enemy } from './types';
 import type { World } from './world';
 
 const W = ARENA.width;
 const H = ARENA.height;
 const WALL = ARENA.wall;
+/** Robotron-style safe zone: nothing materialises this close to the player. */
+const SAFE_RADIUS = 90;
 
 interface Track {
   group: SpawnGroup;
@@ -32,6 +40,7 @@ export class WaveDirector {
   private tracks: Track[] = [];
   private bossSpawned = false;
   private bossDelay = 0;
+  private championsLeft = new Map<EnemyId, number>();
   onCleared: (wave: number) => void = () => {};
   onStarted: (def: WaveDef) => void = () => {};
 
@@ -43,10 +52,33 @@ export class WaveDirector {
     this.def = def;
     this.phase = 'active';
     this.t = 0;
-    this.tracks = def.groups.map((g) => ({ group: g, remaining: g.count, nextT: g.delay + (wave === 1 ? WAVES.firstWaveDelay : 0.6) }));
+    this.championsLeft = new Map(def.champions.map((c) => [c, c === def.boss ? 0 : 1 + Math.floor(wave / 40)]));
+    this.tracks = def.groups.map((g) => ({ group: g, remaining: g.count, nextT: g.delay + (wave === 1 ? WAVES.firstWaveDelay : 1.2) }));
     this.bossSpawned = !def.boss;
-    this.bossDelay = 2.6;
+    this.bossDelay = def.boss === 'mad_king' ? 1.5 : 2.6;
     this.onStarted(def);
+    // Opening placement (like Robotron's random starting positions).
+    const rng = this.w.rng.spawn;
+    const p = this.w.player;
+    for (const o of def.opening) {
+      for (let i = 0; i < o.count; i++) {
+        let x = W / 2;
+        let y = H / 2;
+        for (let tries = 0; tries < 16; tries++) {
+          x = rng.range(WALL + 18, W - WALL - 18);
+          y = rng.range(WALL + 20, H - WALL - 12);
+          if (Math.hypot(x - p.x, (y - p.y) * 1.2) >= SAFE_RADIUS) break;
+        }
+        this.combat.spawnZone(o.enemy, x, y, 'warp', this.rollElite(def.params.eliteChance), true, 1, 0.55 + rng.next() * 0.5, false, this.takeChampion(o.enemy));
+      }
+    }
+  }
+
+  private takeChampion(id: EnemyId): boolean {
+    const n = this.championsLeft.get(id) ?? 0;
+    if (n <= 0) return false;
+    this.championsLeft.set(id, n - 1);
+    return true;
   }
 
   /** Total required enemies still to come (not yet spawned) + alive. */
@@ -70,8 +102,15 @@ export class WaveDirector {
     if (!this.bossSpawned) {
       this.bossDelay -= dt;
       if (this.bossDelay <= 0) {
-        const boss = this.enemies.spawn(def.boss!, W / 2, -24, { required: true, hpScale: def.hpScale });
-        boss.inside = false;
+        const id = def.boss!;
+        const flying = ENEMIES[id].flying;
+        const boss = this.enemies.spawn(id, W / 2, flying ? -30 : -24, { required: true, hpScale: def.bossHp / def.params.hpMult });
+        boss.inside = !!flying;
+        if (id === 'mad_king') {
+          boss.x = W / 2;
+          boss.y = 30;
+          boss.inside = true;
+        }
         this.bossSpawned = true;
       }
     }
@@ -83,7 +122,7 @@ export class WaveDirector {
         continue;
       }
       const n = Math.min(tr.remaining, tr.group.burst);
-      this.burst(tr.group, n, def.hpScale);
+      this.burst(tr.group, n);
       tr.remaining -= n;
       tr.nextT = this.t + tr.group.interval;
     }
@@ -102,16 +141,16 @@ export class WaveDirector {
     return this.w.rng.spawn.pick(ELITE_MODS);
   }
 
-  private burst(group: SpawnGroup, n: number, hpScale: number) {
+  private burst(group: SpawnGroup, n: number) {
     const rng = this.w.rng.spawn;
     const p = this.w.player;
-    const dmgMult = 1 + Math.max(0, this.wave - 10) * 0.05;
     const entry: EntryKind = group.entry;
-    // Bursts from the same side arrive as a pack.
     const side = rng.int(0, 3);
     const gate = ENTRANCES.gates[rng.int(0, ENTRANCES.gates.length - 1)];
+    const squad: Enemy[] = [];
     for (let i = 0; i < n; i++) {
       const elite = this.rollElite(group.eliteChance ?? 0);
+      const champion = this.takeChampion(group.enemy);
       const r = ENEMIES[group.enemy].radius;
       if (entry === 'edge' || entry === 'gate') {
         let x: number;
@@ -123,7 +162,6 @@ export class WaveDirector {
           y += rng.range(-4, 4) * (i % 3);
         } else {
           let s = side;
-          // Never spawn a pack right on top of the player.
           const along = rng.range(0.08, 0.92);
           x = s === 0 || s === 2 ? along * W : s === 1 ? W + 10 + r : -10 - r;
           y = s === 1 || s === 3 ? along * H : s === 2 ? H + 10 + r : -10 - r;
@@ -135,9 +173,10 @@ export class WaveDirector {
           x += rng.range(-10, 10);
           y += rng.range(-10, 10);
         }
-        this.enemies.spawn(group.enemy, x, y, { elite, required: true, hpScale, dmgMult });
+        const e = this.enemies.spawn(group.enemy, x, y, { elite, required: true, champion });
+        if (group.enemy === 'royal_guard') squad.push(e);
       } else {
-        const minD = entry === 'portal' ? ENTRANCES.minPortalDistanceFromPlayer : 70;
+        const minD = entry === 'portal' ? ENTRANCES.minPortalDistanceFromPlayer : entry === 'warp' ? SAFE_RADIUS : 70;
         let x = W / 2;
         let y = H / 2;
         for (let tries = 0; tries < 12; tries++) {
@@ -145,8 +184,18 @@ export class WaveDirector {
           y = rng.range(WALL + 24, H - WALL - 16);
           if (Math.hypot(x - p.x, y - p.y) >= minD) break;
         }
-        this.combat.spawnZone(group.enemy, x, y, entry, elite, true, hpScale, WAVES.telegraphTime + rng.range(0, 0.3));
+        this.combat.spawnZone(group.enemy, x, y, entry, elite, true, 1, WAVES.telegraphTime + rng.range(0, 0.3), false, champion);
       }
+    }
+    // Royal guards march as a shield wall: first is the leader, the rest hold slots beside and behind.
+    if (squad.length > 1) {
+      const leader = squad[0];
+      leader.squad = leader.id;
+      const SLOTS: [number, number][] = [[0, 16], [0, -16], [-16, 8], [-16, -8], [-16, 24], [-16, -24], [-32, 0], [-32, 16]];
+      squad.slice(1).forEach((m, i) => {
+        m.squad = leader.id;
+        [m.sx, m.sy] = SLOTS[i % SLOTS.length];
+      });
     }
   }
 }

@@ -31,7 +31,11 @@ No gameplay code changes are needed.
 | goblin_king | assets/bosses/goblin_king.png | 26×25 | idle, walk | Crown, red cape, sceptre |
 | grand_witch | assets/bosses/grand_witch.png | 22×26 | idle, sway, cast | Floats; also used for her illusions |
 
-**Wanted for final art:** 4–6 frame walk cycles, a hit frame, a death animation (4–6 frames) per enemy, boss entrance + attack frames (leap crouch/land, summon, spin; cast/teleport). Phase 2 roster: knight, royal archer, troll, assassin, necromancer, dragon, royal guard, Black Knight, Ancient Dragon, the Mad King (3 forms).
+| knight, royal_archer, royal_guard, troll, assassin, necromancer, dragon | assets/enemies/*.png | see `src/art/sprites2.ts` | idle, walk, attack | Phase 2 roster (placeholders) |
+| black_knight, ancient_dragon, mad_king, mad_king_corrupt | assets/bosses/*.png | see `src/art/sprites2.ts` | idle, walk, attack | Phase 2 bosses (placeholders) |
+| wolf, barrel | assets/misc/*.png | small | idle | Summoned wolf; explosive barrel |
+
+**Wanted for final art:** 4–6 frame walk cycles, a hit frame, a death animation (4–6 frames) per enemy, boss entrance + attack frames (leap crouch/land, summon, spin; cast/teleport; Black Knight sweep/charge; Ancient Dragon breath/dive; the Mad King on the throne, on foot, and the Corrupted King transformation).
 
 ## Spells, projectiles, pickups
 | Key | Frame | Notes |
@@ -51,15 +55,20 @@ No gameplay code changes are needed.
 | heart | 7×7 | Health orb |
 
 ## Icons (UI)
-12×12 pixel icons, rendered at 4× in the HUD and touch buttons: one per spell (12) plus `dash` and `unleash`. Final art can be 24×24 or 48×48.
+12×12 pixel icons, rendered at 4× in the HUD and touch buttons: one per spell (24) plus `dash`, `teleport` and `unleash`. Gear icons: `i_staff`, `i_hat`, `i_robe`, `i_ring`, `i_amulet` (tinted by rarity in the UI). Final art can be 24×24 or 48×48.
 
 ## Arenas (single-screen, 480×240)
 | # | Arena | Status |
 |---|---|---|
 | 1 | Goblin Forest | Procedural placeholder (`src/art/arena.ts`) |
-| 2–8 | Haunted Graveyard, Orc Stronghold, Witch's Swamp, Royal Courtyard, Dragon's Lair, King's Throne Room, Eternal Void | Phase 2 |
+| 2 | Royal Courtyard | Procedural placeholder (`src/art/arena2.ts`) — rune traps, barrels |
+| 3 | Haunted Graveyard | Procedural placeholder — poison pools |
+| 4 | Dragon's Lair | Procedural placeholder — lava pools, falling rocks |
+| 5 | King's Throne Room | Procedural placeholder — throne dais, pillars |
+| 6 | Eternal Void | Procedural placeholder — void shards, runes |
+| – | Orc Stronghold, Witch's Swamp | Not yet built |
 
-Each arena needs: a floor that keeps the centre readable, a 14 px border with **four entrances** (top, bottom, left, right centres) where enemies walk in, and animated details (torches, fog, embers). Hazards (Phase 2) must be clearly telegraphed.
+Each arena needs: a floor that keeps the centre readable, a 14 px border with **four entrances** (top, bottom, left, right centres) where enemies walk in, and animated details (torches, fog, embers). Hazards must be clearly telegraphed; final art for pools must match the ellipses in `arenaLayout()`.
 
 ## Backgrounds & branding (supplied — in use)
 | File | Use |

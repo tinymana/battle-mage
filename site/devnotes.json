@@ -2,6 +2,41 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.2.0",
+      "date": "2026-12-07",
+      "title": "The King's War",
+      "items": [
+        {
+          "tag": "new",
+          "text": "Three new schools of magic: Dark Arts (Shadow Bolt, Hex, Poison Cloud, Raise Skeletons, Army of the Dead), Nature (Thorn Shot, Entangling Roots, a wolf pack, Wrath of Nature) and Arcane (Magic Missiles, Arcane Orb, Teleportation, Gravity Vortex, Arcane Singularity)."
+        },
+        {
+          "tag": "new",
+          "text": "The King's Royal Army marches: shielded knights, royal archers, guard formations, regenerating trolls, invisible assassins, necromancers who raise the dead, and dragons."
+        },
+        {
+          "tag": "new",
+          "text": "Five new arenas: the Royal Courtyard (rune traps, explosive barrels), the Haunted Graveyard (poison pools), the Dragon's Lair (lava and falling rocks), the King's Throne Room and the Eternal Void."
+        },
+        {
+          "tag": "new",
+          "text": "Gear! Staffs, hats, robes, rings and amulets in six rarities. Legendaries change how you play: Staff of a Thousand Suns, Infinite Lightning, Dragon Heart, the Forbidden Crown and more. Open GEAR from pause or between waves."
+        },
+        {
+          "tag": "new",
+          "text": "New bosses: the Black Knight (wave 20) and the Ancient Dragon (wave 40). The Mad King waits at wave 256 with three phases and a terrible transformation. Beat him and Eternal Chaos begins."
+        },
+        {
+          "tag": "new",
+          "text": "Arcade-style waves: 40 hand-built waves in five-wave acts, then the back half loops and gets faster and meaner all the way to 256. The border changes colour every wave, just like the old cabinets."
+        },
+        {
+          "tag": "new",
+          "text": "Global TOP WIZ leaderboard: enter your wizard name after a run and see how far you made it against everyone else. High scores and the daily challenge have their own boards."
+        }
+      ]
+    },
+    {
       "version": "0.1.2",
       "date": "2026-12-07",
       "title": "The announcer speaks",

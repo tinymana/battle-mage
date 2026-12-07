@@ -1,81 +1,94 @@
 /**
- * Leaderboard adapters. The game always records personal bests locally.
- * A remote adapter is prepared for global boards but stays disabled until a
- * backend is configured (no paid services required for release).
- *
- * To enable: set VITE_LEADERBOARD_URL (and optionally VITE_LEADERBOARD_KEY)
- * at build time, pointing at an endpoint that implements:
- *   POST {url}/scores        body: ScoreEntry           -> 200
- *   GET  {url}/scores?board=standard|daily&day=YYYY-MM-DD&limit=50 -> ScoreEntry[]
- * (A Supabase table + RLS insert policy, Cloudflare Worker or similar fits.)
+ * Leaderboards. Personal records always live in the local save. The global
+ * boards (TOP WIZ = farthest wave, HIGH SCORES, DAILY) live in Supabase and
+ * are reached only through two SECURITY DEFINER functions:
+ *   battlemage_submit(...)  – validates + stores a run (plausibility checks server-side)
+ *   battlemage_top(...)     – best run per wizard, ordered by wave or score
+ * The table itself has RLS on and no policies, so the publishable key below
+ * can do nothing except call those two functions.
  */
-import { loadSave } from '../core/save';
+const DEFAULT_URL = 'https://epvpekylasvxoipxyvku.supabase.co';
+const DEFAULT_KEY = 'sb_publishable_TLoH_YF1GCoDR4ts-hPLnQ_N12xZ-YT';
 
-export interface ScoreEntry {
+export type Board = 'standard' | 'daily';
+export type Order = 'wave' | 'score';
+
+export interface GlobalRow {
+  rank: number;
   name: string;
-  score: number;
   wave: number;
-  time: number;
+  score: number;
+  seconds: number;
+  class_id: string;
+  created_at: string;
+}
+
+export interface RunSubmission {
+  runId: string;
+  name: string;
+  wave: number;
+  score: number;
+  seconds: number;
   classId: string;
-  board: 'standard' | 'daily';
+  board: Board;
   day?: string;
-  version: string;
+  kingSeconds?: number | null;
 }
 
-export interface LeaderboardAdapter {
-  readonly name: string;
-  readonly global: boolean;
-  submit(entry: ScoreEntry): Promise<boolean>;
-  top(board: 'standard' | 'daily', limit: number, day?: string): Promise<ScoreEntry[]>;
+export function cleanName(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9 _-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 }
 
-export class LocalLeaderboard implements LeaderboardAdapter {
-  readonly name = 'Personal';
-  readonly global = false;
+export class GlobalLeaderboard {
+  constructor(private url: string, private key: string) {}
 
-  async submit(): Promise<boolean> {
-    return true; // GameScene writes local records directly via the save system.
-  }
-
-  async top(board: 'standard' | 'daily', limit: number): Promise<ScoreEntry[]> {
-    const rec = board === 'daily' ? loadSave().records.daily : loadSave().records.standard;
-    return rec.top.slice(0, limit).map((r) => ({
-      name: 'YOU', score: r.score, wave: r.wave, time: r.time, classId: r.classId, board, day: r.seed, version: __APP_VERSION__,
-    }));
-  }
-}
-
-export class RemoteLeaderboard implements LeaderboardAdapter {
-  readonly name = 'Global';
-  readonly global = true;
-
-  constructor(private url: string, private key?: string) {}
-
-  private headers(): HeadersInit {
-    return { 'Content-Type': 'application/json', ...(this.key ? { apikey: this.key, Authorization: `Bearer ${this.key}` } : {}) };
-  }
-
-  async submit(entry: ScoreEntry): Promise<boolean> {
+  private async rpc<T>(fn: string, body: Record<string, unknown>): Promise<T> {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
-      const res = await fetch(`${this.url}/scores`, { method: 'POST', headers: this.headers(), body: JSON.stringify(entry) });
-      return res.ok;
+      const res = await fetch(`${this.url}/rest/v1/rpc/${fn}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: this.key, Authorization: `Bearer ${this.key}` },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) throw new Error(`${fn}: HTTP ${res.status}`);
+      return (await res.json()) as T;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async submit(r: RunSubmission): Promise<boolean> {
+    try {
+      return await this.rpc<boolean>('battlemage_submit', {
+        p_run_id: r.runId,
+        p_name: cleanName(r.name),
+        p_wave: r.wave,
+        p_score: Math.floor(r.score),
+        p_seconds: Math.floor(r.seconds),
+        p_class_id: r.classId,
+        p_board: r.board,
+        p_day: r.board === 'daily' ? r.day ?? null : null,
+        p_king_seconds: r.kingSeconds ?? null,
+        p_version: __APP_VERSION__,
+      });
     } catch {
       return false;
     }
   }
 
-  async top(board: 'standard' | 'daily', limit: number, day?: string): Promise<ScoreEntry[]> {
+  async top(board: Board, order: Order, limit = 50, day?: string): Promise<GlobalRow[] | null> {
     try {
-      const q = new URLSearchParams({ board, limit: String(limit), ...(day ? { day } : {}) });
-      const res = await fetch(`${this.url}/scores?${q}`, { headers: this.headers() });
-      return res.ok ? ((await res.json()) as ScoreEntry[]) : [];
+      return await this.rpc<GlobalRow[]>('battlemage_top', { p_board: board, p_order: order, p_limit: limit, p_day: board === 'daily' ? day ?? null : null });
     } catch {
-      return [];
+      return null;
     }
   }
 }
 
-export function remoteLeaderboard(): RemoteLeaderboard | null {
-  const url = import.meta.env.VITE_LEADERBOARD_URL as string | undefined;
-  return url ? new RemoteLeaderboard(url, import.meta.env.VITE_LEADERBOARD_KEY as string | undefined) : null;
+export function globalLeaderboard(): GlobalLeaderboard | null {
+  const env = import.meta.env as Record<string, string | undefined>;
+  if (env.VITE_LEADERBOARD_DISABLED === '1') return null;
+  return new GlobalLeaderboard(env.VITE_LEADERBOARD_URL || DEFAULT_URL, env.VITE_LEADERBOARD_KEY || DEFAULT_KEY);
 }

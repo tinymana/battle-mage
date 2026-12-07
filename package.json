@@ -1,7 +1,7 @@
 {
   "name": "battle-mage",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "BATTLE MAGE \u2014 mobile-first twin-stick arcade survival RPG by Tiny Mana Studios",
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build && node scripts/assemble-site.mjs",
     "preview": "vite preview --host",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e/playtest.mjs",
+    "test:e2e": "node tests/e2e/playtest.mjs && node tests/e2e/phase2.mjs",
     "typecheck": "tsc --noEmit",
     "manifest": "vite-node scripts/export-manifest.ts",
     "site:serve": "vite preview --outDir dist --port 4180",

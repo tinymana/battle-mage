@@ -56,6 +56,21 @@ export interface Enemy {
   count: number;
   sx: number;
   sy: number;
+  poisonDps: number;
+  poisonT: number;
+  hexT: number;
+  rootT: number;
+  /** Attack-rate multiplier from the wave parameter table. */
+  rate: number;
+  champion: boolean;
+  /** Formation leader id for royal guards (-1 = none). */
+  squad: number;
+  /** Seconds since last damaged (troll regeneration). */
+  lastHitT: number;
+  /** Direction the enemy faces (shield arc). */
+  faceA: number;
+  /** Cloaked (assassins): mostly invisible and ignored by homing. */
+  cloaked: boolean;
 }
 
 export type ProjOwner = 'player' | 'enemy';
@@ -100,7 +115,17 @@ export type ZoneKind =
   | 'leap'
   | 'curse_zone'
   | 'spawn'
-  | 'shock';
+  | 'shock'
+  | 'hex'
+  | 'poison_cloud'
+  | 'entangle'
+  | 'orb'
+  | 'vortex'
+  | 'singularity'
+  | 'wrath'
+  | 'fire_ground'
+  | 'beam'
+  | 'cone';
 
 export interface Zone {
   kind: ZoneKind;
@@ -117,14 +142,14 @@ export interface Zone {
   owner: number;
   done: boolean;
   /** For spawn zones: what to spawn when the telegraph completes. */
-  spawn?: { enemy: import('../config/types').EnemyId; elite: EliteMod | null; required: boolean; hpScale: number };
+  spawn?: { enemy: import('../config/types').EnemyId; elite: EliteMod | null; required: boolean; hpScale: number; champion?: boolean };
   /** Flame wall segments etc. */
   points?: { x: number; y: number }[];
   angle?: number;
   sprite?: Phaser.GameObjects.Image;
 }
 
-export type PickupKind = 'xp' | 'gold' | 'heart';
+export type PickupKind = 'xp' | 'gold' | 'heart' | 'item';
 
 export interface Pickup {
   active: boolean;
@@ -138,4 +163,5 @@ export interface Pickup {
   magnet: boolean;
   sprite: Phaser.GameObjects.Image;
   bob: number;
+  item?: import('./items').Item;
 }

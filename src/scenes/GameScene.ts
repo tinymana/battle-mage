@@ -10,7 +10,11 @@ import { ENEMIES } from '../config/enemies';
 import { DISCIPLINES, SKILL_NODES } from '../config/skills';
 import { SPELLS } from '../config/spells';
 import type { Element, SlotId, Stats } from '../config/types';
-import { CAMPAIGN_FINAL_WAVE, KING_WAVE, type WaveDef } from '../config/waves';
+import { CAMPAIGN_FINAL_WAVE, KING_WAVE, waveParams as baseParams, type ArenaKey, type WaveDef, type WaveParams } from '../config/waves';
+import { ARENA_NAMES } from '../art/arena2';
+import { AllySystem } from '../game/allies';
+import { HazardSystem } from '../game/hazards';
+import { makeItem, rollRarity, RARITY, SLOT_NAME, type Item, type Rarity } from '../game/items';
 import { Rng, dailyKey, hashSeed } from '../core/rng';
 import { applyRun, loadSave, writeSave, type RunSummary } from '../core/save';
 import { Build, SLOT_ORDER } from '../game/build';
@@ -43,6 +47,15 @@ export class GameScene extends Phaser.Scene implements World {
   combat!: Combat;
   waves!: WaveDirector;
   rng!: { spawn: Rng; loot: Rng; ai: Rng };
+  allies!: AllySystem;
+  hazards!: HazardSystem;
+  private bg!: Phaser.GameObjects.Image;
+  private border!: Phaser.GameObjects.Graphics;
+  private arenaKey: ArenaKey = 'goblin_forest';
+  private gearT = { frost: 6, breath: 4 };
+  kingTime: number | null = null;
+  readonly runId = (typeof crypto !== 'undefined' && 'randomUUID' in crypto) ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+  discoveredItems: string[] = [];
   private input2!: InputManager;
   private tele!: Phaser.GameObjects.Graphics;
   private playerSprite!: Phaser.GameObjects.Sprite;
@@ -111,14 +124,16 @@ export class GameScene extends Phaser.Scene implements World {
       runTime: 0, paused: false, over: false, timeScale: 1, slowT: 0, hudT: 0, deathT: 0, panic: 0, panicActive: false,
       panicT: 0, panicIdle: 0, panicFullAnnounced: false, score: 0, kills: 0, bossesKilled: 0, gold: 0, xp: 0, streak: 0,
       streakT: 0, bestStreak: 0, multiplier: 1, multiCount: 0, multiT: 0, lastAnnounceT: -10, pickupCombo: 0, pickupComboT: 0,
-      killsByType: {}, cheated: false, pickups: [], torches: [], unsub: [], timers: [],
+      killsByType: {}, cheated: false, pickups: [], torches: [], unsub: [], timers: [], arenaKey: 'goblin_forest',
+      gearT: { frost: 6, breath: 4 }, kingTime: null, discoveredItems: [],
     });
   }
 
   create(): void {
     this.input2 = this.registry.get('input') as InputManager;
     const settings = loadSave().settings;
-    this.add.image(0, 0, 'arena_goblin_forest').setOrigin(0).setDepth(-100);
+    this.bg = this.add.image(0, 0, 'arena_goblin_forest').setOrigin(0).setDepth(-100);
+    this.border = this.add.graphics().setDepth(-90);
     for (const [x, y] of torchPositions()) {
       this.torches.push(this.add.image(x + 1, y - 2, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a1c).setAlpha(0.5).setDepth(-50).setScale(1.2));
     }
@@ -146,6 +161,9 @@ export class GameScene extends Phaser.Scene implements World {
     this.enemies = new EnemySystem(this);
     this.combat = new Combat(this, this.enemies);
     this.enemies.combat = this.combat;
+    this.allies = new AllySystem(this, this.enemies, this.combat);
+    this.hazards = new HazardSystem(this, this.enemies, this.combat);
+    this.hazards.setArena('goblin_forest');
     this.waves = new WaveDirector(this, this.enemies, this.combat);
     this.waves.onStarted = (def) => this.onWaveStarted(def);
     this.waves.onCleared = (wave) => this.onWaveCleared(wave);
@@ -192,6 +210,18 @@ export class GameScene extends Phaser.Scene implements World {
     return this.tele;
   }
 
+  waveParams(): WaveParams {
+    return this.waves?.def?.params ?? baseParams(Math.max(1, this.waves?.wave ?? 1));
+  }
+
+  summon(kind: 'skeleton' | 'wolf', x: number, y: number, count: number, dmg: number, life: number): void {
+    this.allies.spawn(kind, x, y, count, dmg, life);
+  }
+
+  hitBarrel(x: number, y: number, r: number): boolean {
+    return this.hazards.hitBarrel(x, y, r);
+  }
+
   sfx(name: SfxName, pitch = 1): void {
     audio.sfx(name, pitch);
   }
@@ -211,7 +241,7 @@ export class GameScene extends Phaser.Scene implements World {
 
   addPanic(amount: number): void {
     if (this.panicActive || !this.player.alive || amount <= 0) return;
-    this.panic = Math.min(PANIC.max, this.panic + amount);
+    this.panic = Math.min(PANIC.max, this.panic + amount * (1 + this.build.mod('panicGain')));
     this.panicIdle = 0;
   }
 
@@ -223,6 +253,18 @@ export class GameScene extends Phaser.Scene implements World {
     const st = this.stats();
     let dmg = (amount * 100) / (100 + st.armor);
     if (p.cursedT > 0) dmg *= CURSE.damageTakenMult;
+    const ms = this.build.mod('manaShield');
+    if (ms && p.mana > 0) {
+      const absorbed = Math.min(p.mana, dmg * (0.15 + 0.1 * ms));
+      p.mana -= absorbed;
+      dmg -= absorbed;
+      this.fx.burst(p.x, p.y - 10, 0x6ad8ff, 6, 40, 0.3);
+    }
+    if (this.combat.souls > 0) {
+      this.combat.souls = 0;
+    }
+    const th = this.build.mod('thorns');
+    if (th) this.combat.thornBurst(th);
     p.hp -= dmg;
     p.damageTakenThisWave += dmg;
     p.invulnT = PLAYER.hurtInvulnerability;
@@ -267,12 +309,31 @@ export class GameScene extends Phaser.Scene implements World {
     const p = this.player;
     const d = Math.hypot(e.x - p.x, e.y - p.y);
     if (d < PANIC.fill.closeKillRadius) this.addPanic(PANIC.fill.closeKill);
+    const sh = this.build.mod('soulHarvest');
+    if (sh) this.combat.souls = Math.min(20 + sh * 10, this.combat.souls + 1);
+    if (this.build.hasFlag('voidEye') && Math.random() < 0.05) this.combat.miniSingularity(e.x, e.y);
+    // Loot: champions always drop gear, elites sometimes, everyone else rarely.
+    const lootRoll = this.rng.loot;
+    const luck = this.stats().luck;
+    if (!def.boss && def.id !== 'illusion') {
+      const itemChance = e.champion ? 1 : e.elite ? 0.07 + luck * 0.002 : def.summon ? 0 : 0.003 + luck * 0.0002;
+      if (lootRoll.chance(itemChance)) this.dropItem(e.x, e.y, rollRarity(lootRoll, luck * 0.02 + (e.champion ? 0.8 : 0), e.champion ? 'rare' : 'common'));
+    }
 
     // Drops.
     const st = this.stats();
     const loot = this.rng.loot;
     let xp = def.xp * (e.elite ? 2.5 : 1);
     if (def.boss) {
+      // Bosses guarantee equipment.
+      if (def.id === 'mad_king') {
+        this.dropItem(e.x, e.y, 'mythic', 'king');
+        this.dropItem(e.x - 20, e.y, 'legendary');
+      } else {
+        const r: Rarity = lootRoll.chance(0.18 + luck * 0.004) ? 'legendary' : lootRoll.chance(0.5) ? 'epic' : 'rare';
+        this.dropItem(e.x, e.y, r, this.wave > KING_WAVE ? 'chaos' : undefined);
+      }
+      if (this.wave > KING_WAVE && lootRoll.chance(0.08)) this.dropItem(e.x + 20, e.y, 'mythic', 'chaos');
       for (let i = 0; i < 14; i++) this.dropPickup('xp', e.x, e.y, Math.ceil(xp / 14), 120);
       for (let i = 0; i < 12; i++) this.dropPickup('gold', e.x, e.y, 1, 140);
       this.dropPickup('heart', e.x, e.y, 1, 60);
@@ -292,12 +353,21 @@ export class GameScene extends Phaser.Scene implements World {
   // ───────────────────────── waves ─────────────────────────
   private onWaveStarted(def: WaveDef) {
     this.player.damageTakenThisWave = 0;
-    const overtime = def.wave > CAMPAIGN_FINAL_WAVE;
-    ui.emit('banner', {
-      title: `WAVE ${def.wave}`,
-      subtitle: overtime && !def.boss ? `${Math.max(0, KING_WAVE - def.wave)} waves to the King` : def.title,
-      boss: !!def.boss,
-    });
+    let newArena = false;
+    if (def.arena !== this.arenaKey) {
+      this.arenaKey = def.arena;
+      this.bg.setTexture(`arena_${def.arena}`);
+      this.hazards.setArena(def.arena);
+      this.cameras.main.fadeIn(600, 0, 0, 0);
+      newArena = true;
+    } else this.hazards.resetWave();
+    // Robotron-style border colour that changes every wave.
+    this.border.clear();
+    this.border.lineStyle(2, def.tint, 0.55);
+    this.border.strokeRect(ARENA.wall - 3, ARENA.wall - 3, W - (ARENA.wall - 3) * 2, H - (ARENA.wall - 3) * 2);
+    const toKing = KING_WAVE - def.wave;
+    const sub = def.wave === KING_WAVE ? 'THE MAD KING AWAITS' : def.wave > KING_WAVE ? 'ETERNAL CHAOS' : newArena ? `${ARENA_NAMES[def.arena]} · ${def.title}` : def.boss ? def.title : def.wave > CAMPAIGN_FINAL_WAVE ? `${def.title} · ${toKing} to the King` : def.title;
+    ui.emit('banner', { title: `WAVE ${def.wave}`, subtitle: sub, boss: !!def.boss });
     ui.emit('recovery', { active: false, wave: def.wave, bonus: 0 });
     if (def.boss) {
       this.time_(1.1, () => {
@@ -336,8 +406,19 @@ export class GameScene extends Phaser.Scene implements World {
     this.fx.shake(8);
     for (let i = 0; i < 5; i++) this.time_(i * 0.12, () => this.fx.burst(e.x + (Math.random() - 0.5) * 30, e.y - 10 + (Math.random() - 0.5) * 20, i % 2 ? 0xffc83d : 0xff6a1c, 30, 160, 0.7, 2));
     this.sfx('explosion');
+    if (e.def.id === 'mad_king') {
+      this.kingTime = this.runTime;
+      this.slowT = 2.5;
+      this.fx.flash(0xffc83d, 0.8, 600);
+      for (let i = 0; i < 12; i++) this.time_(i * 0.15, () => this.fx.burst(e.x + (Math.random() - 0.5) * 60, e.y - 10 + (Math.random() - 0.5) * 40, i % 2 ? 0xffc83d : 0xb05aff, 40, 200, 0.9, 2));
+      this.time_(0.4, () => this.announce('THE KING HAS FALLEN!'));
+      this.time_(3, () => ui.emit('victory', { title: 'THE KING HAS FALLEN!', subtitle: `Magic is free again. You toppled the Mad King in ${Math.floor(this.runTime / 60)}m ${Math.floor(this.runTime % 60)}s at wave ${KING_WAVE}. But the forbidden magic he drank has torn the world open... ETERNAL CHAOS begins.` }));
+      this.time_(4, () => this.announce('ETERNAL CHAOS!'));
+      return;
+    }
     this.callout(`${e.def.name.toUpperCase()} DEFEATED!`, 'big');
-    this.voice(e.def.id === 'goblin_king' ? 'gk_death' : 'gw_death');
+    if (e.def.id === 'goblin_king') this.voice('gk_death');
+    else if (e.def.id === 'grand_witch') this.voice('gw_death');
     this.time_(1.4, () => this.voice('boss_defeated'));
     if (this.wave === CAMPAIGN_FINAL_WAVE) {
       this.time_(1.6, () => ui.emit('victory', { title: 'THE GRAND WITCH IS VANQUISHED', subtitle: `Phase 1 campaign cleared. The Mad King waits at wave ${KING_WAVE}. How far can you get?` }));
@@ -350,7 +431,7 @@ export class GameScene extends Phaser.Scene implements World {
     if (!p.alive) return;
     const st = this.stats();
     const unleashed = this.panicActive;
-    p.hp = Math.min(st.maxHealth, p.hp + st.healthRegen * dt);
+    p.hp = Math.min(st.maxHealth, p.hp + (st.healthRegen + 1.2 * this.build.mod('healingAura')) * dt);
     p.mana = Math.min(st.maxMana, p.mana + st.manaRegen * dt);
     p.invulnT -= dt;
     p.cursedT -= dt;
@@ -370,7 +451,23 @@ export class GameScene extends Phaser.Scene implements World {
     }
 
     // Dash.
-    if (f.pressed.has('dash') && p.dashCd <= 0) {
+    const tp = this.build.mod('teleport');
+    if (f.pressed.has('dash') && p.dashCd <= 0 && tp) {
+      // Teleportation: blink instantly, arcane burst where you land.
+      const ml = Math.hypot(f.moveX, f.moveY);
+      const dx = ml > 0.2 ? f.moveX / ml : p.aimX;
+      const dy = ml > 0.2 ? f.moveY / ml : p.aimY;
+      const dist = 110 + 20 * tp;
+      this.fx.burst(p.x, p.y - 8, 0xff7ad8, 16, 70, 0.4);
+      p.x = Phaser.Math.Clamp(p.x + dx * dist, WALL + p.radius, W - WALL - p.radius);
+      p.y = Phaser.Math.Clamp(p.y + dy * dist, WALL + 14, H - WALL - 2);
+      p.invulnT = Math.max(p.invulnT, 0.3);
+      p.dashCd = PLAYER.dash.cooldown * 1.2 * (1 - st.cooldownReduction);
+      this.fx.burst(p.x, p.y - 8, 0xff7ad8, 24, 90, 0.4);
+      this.fx.ring(p.x, p.y - 4, 30, 0xff7ad8, 0.25);
+      for (const e of this.enemies.inCircle(p.x, p.y, 32, []).slice()) this.combat.hit(e, 20 * tp, 'arcane', null);
+      this.sfx('cast_arcane', 0.5);
+    } else if (f.pressed.has('dash') && p.dashCd <= 0) {
       const ml = Math.hypot(f.moveX, f.moveY);
       const dx = ml > 0.2 ? f.moveX / ml : p.aimX;
       const dy = ml > 0.2 ? f.moveY / ml : p.aimY;
@@ -510,6 +607,16 @@ export class GameScene extends Phaser.Scene implements World {
     if (!this.cheated) {
       const table = this.mode === 'daily' ? save.records.daily : save.records.standard;
       newBests = applyRun(table, run);
+      if (this.kingTime !== null && (table.fastestKing === null || this.kingTime < table.fastestKing)) {
+        table.fastestKing = Math.floor(this.kingTime);
+        newBests.push('Fastest King');
+      }
+      for (const k of this.discoveredItems) {
+        if (!save.collection.includes(k)) {
+          save.collection.push(k);
+          discovered.push(k.replace(/_/g, ' '));
+        }
+      }
       if (this.mode === 'daily') {
         const day = dailyKey();
         save.records.daily.byDay[day] = Math.max(save.records.daily.byDay[day] ?? 0, this.score);
@@ -546,11 +653,17 @@ export class GameScene extends Phaser.Scene implements World {
       score: this.score, wave: this.wave, time: this.runTime, kills: this.kills, bosses: this.bossesKilled,
       bestStreak: this.bestStreak, level: this.build.level, gold: this.gold, essence: this.cheated ? 0 : essence,
       damageBySpell: dmg, build: buildList, discovered, newBests, mode: this.mode, seed: this.seed,
+      cheated: this.cheated, runId: this.runId, kingTime: this.kingTime, gear: this.build.equipped().map((g) => ({ name: g.name, rarity: g.rarity })),
     });
   }
 
   // ───────────────────────── pickups & xp ─────────────────────────
-  private dropPickup(kind: PickupKind, x: number, y: number, value: number, pop: number) {
+  dropItem(x: number, y: number, rarity: Rarity, source?: 'king' | 'chaos') {
+    const item = makeItem(this.rng.loot, { wave: this.wave, rarity, source });
+    this.dropPickup('item', x, y, 1, 50, item);
+  }
+
+  private dropPickup(kind: PickupKind, x: number, y: number, value: number, pop: number, item?: Item) {
     let pk = this.pickups.find((p) => !p.active);
     if (!pk) {
       // Pool full: merge XP into an existing crystal rather than losing it.
@@ -560,9 +673,13 @@ export class GameScene extends Phaser.Scene implements World {
     }
     const a = Math.random() * Math.PI * 2;
     const s = pop * (0.3 + Math.random() * 0.7);
-    Object.assign(pk, { active: true, kind, x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, value, life: DROPS.crystalLifetime, magnet: this.waves.phase === 'recovery', bob: Math.random() * 6 });
-    const tex = kind === 'gold' ? 'coin' : kind === 'heart' ? 'heart' : value >= 10 ? 'crystal_gold' : value >= 5 ? 'crystal_purple' : 'crystal_blue';
-    pk.sprite.setTexture(tex).setVisible(true).setAlpha(1).setPosition(x, y);
+    Object.assign(pk, { active: true, kind, x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, value, life: kind === 'item' ? 999 : DROPS.crystalLifetime, magnet: kind !== 'item' && this.waves.phase === 'recovery', bob: Math.random() * 6, item });
+    const tex = kind === 'item' && item ? `i_${item.slot}` : kind === 'gold' ? 'coin' : kind === 'heart' ? 'heart' : value >= 10 ? 'crystal_gold' : value >= 5 ? 'crystal_purple' : 'crystal_blue';
+    pk.sprite.setTexture(tex).setVisible(true).setAlpha(1).setPosition(x, y).clearTint();
+    if (kind === 'item' && item) {
+      this.fx.burst(x, y, RARITY[item.rarity].tint, 20, 80, 0.6);
+      if (item.rarity === 'legendary' || item.rarity === 'mythic') this.callout(`${RARITY[item.rarity].name.toUpperCase()} DROP!`, 'big');
+    }
   }
 
   private updatePickups(dt: number) {
@@ -577,7 +694,10 @@ export class GameScene extends Phaser.Scene implements World {
       const dx = p.x - pk.x;
       const dy = p.y - 8 - pk.y;
       const d = Math.hypot(dx, dy) || 1;
-      if (p.alive && (pk.magnet || d < rr)) {
+      if (pk.kind === 'item' && pk.item && Math.random() < dt * 12) {
+        this.fx.spawn(pk.x + (Math.random() - 0.5) * 6, pk.y, 0, -30, RARITY[pk.item.rarity].tint, 0.6, 1.5, 0);
+      }
+      if (p.alive && (pk.magnet || d < (pk.kind === 'item' ? 16 : rr))) {
         pk.magnet = true;
         const sp = DROPS.magnetSpeed * (pk.kind === 'xp' ? 1 : 0.9);
         pk.vx += ((dx / d) * sp - pk.vx) * Math.min(1, 8 * dt);
@@ -611,6 +731,21 @@ export class GameScene extends Phaser.Scene implements World {
       this.pickupComboT = 0.5;
       this.sfx('pickup', 1 + this.pickupCombo * 0.03);
       this.gainXp(pk.value * this.stats().xpGain);
+    } else if (pk.kind === 'item' && pk.item) {
+      const it = pk.item;
+      if (!this.discoveredItems.includes(it.key)) this.discoveredItems.push(it.key);
+      const col = RARITY[it.rarity].color;
+      if (!this.build.gear[it.slot]) {
+        this.build.equipItem(it);
+        this.onBuildChanged();
+        this.fx.text(p.x, p.y - 30, `EQUIPPED ${SLOT_NAME[it.slot].toUpperCase()}`, col, true);
+      } else {
+        this.build.addToBag(it);
+        this.fx.text(p.x, p.y - 30, `+ ${RARITY[it.rarity].name.toUpperCase()} ${SLOT_NAME[it.slot].toUpperCase()}`, col, true);
+      }
+      this.callout(it.name, 'info');
+      this.sfx('skill_learn');
+      ui.emit('loot', { name: it.name, rarity: it.rarity });
     } else if (pk.kind === 'gold') {
       this.gold += pk.value;
       this.score += SCORING.goldScore * pk.value;
@@ -710,6 +845,18 @@ export class GameScene extends Phaser.Scene implements World {
     this.updatePlayer(dt, f);
     this.combat.update(dt);
     this.enemies.update(dt);
+    this.allies.update(dt);
+    this.hazards.update(dt);
+    if (this.player.alive && this.enemies.activeCount > 0) {
+      if (this.build.hasFlag('frostPulse') && (this.gearT.frost -= dt) <= 0) {
+        this.gearT.frost = 6;
+        this.combat.frostPulse();
+      }
+      if (this.build.hasFlag('dragonBreath') && (this.gearT.breath -= dt) <= 0) {
+        this.gearT.breath = 4;
+        this.combat.dragonBreath();
+      }
+    }
     this.updatePickups(dt);
     if (this.player.alive) this.waves.update(dt);
     this.updatePanic(dt);
@@ -792,7 +939,7 @@ export class GameScene extends Phaser.Scene implements World {
       }
     }
     for (const z of this.combat.zones) {
-      if (z.kind !== 'smash' && z.kind !== 'leap' && z.kind !== 'curse_zone') continue;
+      if (!['smash', 'leap', 'curse_zone', 'fire_ground', 'beam'].includes(z.kind)) continue;
       const dx = p.x - z.x;
       const dy = p.y - z.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -800,6 +947,15 @@ export class GameScene extends Phaser.Scene implements World {
         mx += (dx / d) * 2.5;
         my += (dy / d) * 2.5;
         if (z.dur - z.t < 0.25 && d < z.r) f.pressed.add('dash');
+      }
+    }
+    for (const pool of this.hazards.layout.pools) {
+      const dx = p.x - pool.x;
+      const dy = p.y - pool.y;
+      const d = Math.hypot(dx / pool.rx, dy / pool.ry);
+      if (d < 1.6) {
+        mx += (dx / (Math.hypot(dx, dy) || 1)) * 2 * (1.6 - d);
+        my += (dy / (Math.hypot(dx, dy) || 1)) * 2 * (1.6 - d);
       }
     }
     const ml = Math.hypot(mx, my);
@@ -811,7 +967,8 @@ export class GameScene extends Phaser.Scene implements World {
     this.autoT -= 1 / 60;
     if (this.autoT <= 0) {
       this.autoT = 0.5;
-      for (const b of ['secondary', 'q', 'e', 'ult', 'unleash'] as const) f.pressed.add(b);
+      for (const b of ['secondary', 'q', 'e', 'ult'] as const) if (this.build.slots[b]) f.pressed.add(b);
+      f.pressed.add('unleash');
       // Spend skill points: prefer actives, then anything learnable.
       while (this.build.points > 0) {
         const opts = SKILL_NODES.filter((n) => this.build.canLearn(n.id).ok);
@@ -876,6 +1033,8 @@ export class GameScene extends Phaser.Scene implements World {
       recovery: this.waves.phase === 'recovery' ? Math.max(0, this.waves.recoveryT) : null,
       px: p.x / W,
       py: p.y / H,
+      souls: this.combat.souls,
+      bag: this.build.bag.length,
     };
     ui.emit('hud', hud);
   }
@@ -891,6 +1050,9 @@ export class GameScene extends Phaser.Scene implements World {
         panicActive: self.panicActive, projectiles: self.combat.projs.filter((p) => p.active && p.owner === 'player').length,
         enemyProjectiles: self.combat.projs.filter((p) => p.active && p.owner === 'enemy').length, slots: { ...self.build.slots },
         mana: self.player.mana, over: self.over, paused: self.paused, fps: self.game.loop.actualFps, boss: self.enemies.boss?.def.id ?? null,
+        bossState: self.enemies.boss?.state ?? null, bossPhase: self.enemies.boss?.phase ?? null, arena: self.arenaKey, allies: self.allies.count,
+        gear: self.build.equipped().map((g) => g.key), bag: self.build.bag.length, souls: self.combat.souls, kingTime: self.kingTime,
+        pickups: self.pickups.filter((pk) => pk.active).map((pk) => pk.kind), title: self.waves.def?.title ?? '',
       }),
     };
     const cheats = {
@@ -929,6 +1091,32 @@ export class GameScene extends Phaser.Scene implements World {
       autopilot: (on: boolean) => {
         self.cheated = true;
         self.autopilot = on;
+      },
+      grant: (id: string, rank = 1) => {
+        self.cheated = true;
+        self.build.points += rank;
+        let ok = true;
+        for (let i = 0; i < rank; i++) {
+          if (self.build.canLearn(id).ok) self.build.learn(id);
+          else {
+            self.build.points--;
+            self.build.ranks[id] = (self.build.ranks[id] ?? 0) + 1;
+            self.build.invalidate();
+            ok = false;
+          }
+        }
+        commands.emit('buildChanged', undefined);
+        return ok;
+      },
+      equip: (spell: string, slot: string) => {
+        self.cheated = true;
+        const ok = self.build.equip(spell as never, slot as never);
+        commands.emit('buildChanged', undefined);
+        return ok;
+      },
+      loot: (rarity: Rarity, source?: 'king' | 'chaos') => {
+        self.cheated = true;
+        self.dropItem(self.player.x + 20, self.player.y, rarity, source);
       },
       learn: (id: string) => {
         self.cheated = true;

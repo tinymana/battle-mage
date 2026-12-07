@@ -7,6 +7,7 @@ import { CLASSES, type WizardClass } from '../config/classes';
 import { DISCIPLINES, NODE_BY_ID, SKILL_NODES, TIER_POINTS } from '../config/skills';
 import { SPELLS } from '../config/spells';
 import type { DisciplineId, ModKey, Mods, SlotId, SpellId, StatKey, Stats } from '../config/types';
+import { GEAR_SLOTS, type GearSlot, type Item } from './items';
 
 export const SLOT_ORDER: SlotId[] = ['primary', 'secondary', 'q', 'e', 'ult'];
 
@@ -16,6 +17,8 @@ export class Build {
   ranks: Record<string, number> = {};
   slots: Record<SlotId, SpellId | null>;
   readonly cls: WizardClass;
+  gear: Record<GearSlot, Item | null> = { staff: null, hat: null, robe: null, ring: null, amulet: null };
+  bag: Item[] = [];
   private statsCache: Stats | null = null;
   private modsCache: Mods | null = null;
 
@@ -67,6 +70,7 @@ export class Build {
   }
 
   private autoEquip(spell: SpellId) {
+    if (spell === this.cls.startingSpell) return;
     const def = SPELLS[spell];
     if (def.kind === 'ultimate') {
       this.slots.ult = spell;
@@ -98,9 +102,37 @@ export class Build {
   }
 
   spellRank(spell: SpellId): number {
-    if (spell === this.cls.startingSpell) return 1;
     const node = SKILL_NODES.find((n) => n.spell === spell);
+    if (spell === this.cls.startingSpell) return 1 + (node ? this.rank(node.id) : 0);
     return node ? this.rank(node.id) : 0;
+  }
+
+  // ───────── equipment ─────────
+  /** Equip an item (from the bag or a fresh pickup). The replaced item goes to the bag. */
+  equipItem(item: Item): void {
+    const old = this.gear[item.slot];
+    this.bag = this.bag.filter((b) => b.uid !== item.uid);
+    this.gear[item.slot] = item;
+    if (old) this.bag.unshift(old);
+    this.bag = this.bag.slice(0, 16);
+    this.invalidate();
+  }
+
+  addToBag(item: Item): void {
+    this.bag.unshift(item);
+    this.bag = this.bag.slice(0, 16);
+  }
+
+  discard(item: Item): void {
+    this.bag = this.bag.filter((b) => b.uid !== item.uid);
+  }
+
+  hasFlag(flag: string): boolean {
+    return GEAR_SLOTS.some((s) => this.gear[s]?.flags.includes(flag));
+  }
+
+  equipped(): Item[] {
+    return GEAR_SLOTS.map((s) => this.gear[s]).filter((x): x is Item => !!x);
   }
 
   /** Equip a known spell into a slot; swaps if it was in another slot. */
@@ -145,6 +177,7 @@ export class Build {
       const r = this.rank(node.id);
       if (r && node.stats) add(node.stats, r);
     }
+    for (const it of this.equipped()) add(it.stats);
     for (const [k, cap] of Object.entries(STAT_CAPS)) {
       s[k as StatKey] = Math.min(s[k as StatKey], cap as number);
     }
@@ -159,6 +192,9 @@ export class Build {
       const r = this.rank(node.id);
       if (!r || !node.mods) continue;
       for (const [k, v] of Object.entries(node.mods)) m[k as ModKey] = (m[k as ModKey] ?? 0) + (v as number) * r;
+    }
+    for (const it of this.equipped()) {
+      for (const [k, v] of Object.entries(it.mods)) m[k as ModKey] = (m[k as ModKey] ?? 0) + (v as number);
     }
     this.modsCache = m;
     return m;

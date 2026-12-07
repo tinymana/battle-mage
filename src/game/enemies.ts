@@ -9,6 +9,8 @@ import { ENEMIES, type EliteMod } from '../config/enemies';
 import type { Element, EnemyId } from '../config/types';
 import { SpatialHash } from '../core/spatialHash';
 import { updateBoss } from './bosses';
+import { behave2 } from './behaviors2';
+import { updateBoss2 } from './bosses2';
 import type { Combat } from './combat';
 import type { Enemy } from './types';
 import type { World } from './world';
@@ -24,7 +26,12 @@ export interface SpawnOpts {
   required?: boolean;
   hpScale?: number;
   dmgMult?: number;
+  speedMult?: number;
+  rate?: number;
+  champion?: boolean;
   ownerId?: number;
+  /** Skip the wave HP multiplier (already applied by the caller). */
+  rawHp?: boolean;
 }
 
 export class EnemySystem {
@@ -38,6 +45,9 @@ export class EnemySystem {
   boss: Enemy | null = null;
   /** Per-kind counters for the bestiary. */
   seen = new Set<EnemyId>();
+  /** Recent deaths, for necromancers to raise. */
+  corpses: { x: number; y: number; t: number }[] = [];
+  clock = 0;
 
   constructor(private w: World) {}
 
@@ -51,6 +61,7 @@ export class EnemySystem {
       timer: 0, timer2: 0, timer3: 0, attackCd: 0, tx: 0, ty: 0, burnDps: 0, burnT: 0, chill: 0, chillT: 0,
       frozenT: 0, flashT: 0, elite: null, reassembled: false, pile: false, required: true, spawnT: 0,
       airborne: 0, invuln: false, phase: 1, animT: 0, jitter: 0, ownerId: -1, inside: false, dmgMult: 1, age: 0, count: 0, sx: 0, sy: 0,
+      poisonDps: 0, poisonT: 0, hexT: 0, rootT: 0, rate: 1, champion: false, squad: -1, lastHitT: 99, faceA: 0, cloaked: false,
     };
     this.list.push(e);
     return e;
@@ -60,20 +71,24 @@ export class EnemySystem {
     let e = this.list.find((en) => !en.active);
     if (!e) e = this.create();
     const def = ENEMIES[id];
-    const elite = opts.elite ?? null;
-    const hp = def.hp * (opts.hpScale ?? 1) * (elite?.hpMult ?? 1);
+    const params = this.w.waveParams();
+    const elite = opts.elite ?? (opts.champion ? { id: 'hulking' as const, name: 'Champion', hpMult: 3.5, speedMult: 1.1, scale: 1.3, tint: 0xffd060 } : null);
+    const hp = def.hp * (opts.hpScale ?? 1) * (elite?.hpMult ?? 1) * (opts.rawHp ? 1 : params.hpMult);
     Object.assign(e, {
       active: true, def, x, y, vx: 0, vy: 0, kx: 0, ky: 0,
       radius: def.radius * (elite?.scale ?? 1), hp, maxHp: hp,
-      speed: def.speed * (elite?.speedMult ?? 1) * (0.9 + this.w.rng.ai.next() * 0.2),
+      speed: def.speed * (elite?.speedMult ?? 1) * (0.9 + this.w.rng.ai.next() * 0.2) * (opts.speedMult ?? params.speedMult),
       scale: elite?.scale ?? 1, facing: x < W / 2 ? 1 : -1, state: def.boss ? 'intro' : 'move', stateT: 0,
       timer: this.w.rng.ai.range(0.5, 2), timer2: this.w.rng.ai.range(2, 5), timer3: 0, attackCd: 0.5,
       tx: 0, ty: 0, burnDps: 0, burnT: 0, chill: 0, chillT: 0, frozenT: 0, flashT: 0, elite,
       reassembled: false, pile: false, required: opts.required ?? !def.summon, spawnT: 0.25, airborne: 0,
       invuln: false, phase: 1, animT: this.w.rng.ai.next(), jitter: this.w.rng.ai.range(-1, 1),
       ownerId: opts.ownerId ?? -1, inside: x > WALL && x < W - WALL && y > WALL && y < H - WALL,
-      dmgMult: opts.dmgMult ?? 1, age: 0, count: 0, sx: x, sy: y,
+      dmgMult: opts.dmgMult ?? params.damageMult, age: 0, count: 0, sx: x, sy: y,
+      poisonDps: 0, poisonT: 0, hexT: 0, rootT: 0, rate: opts.rate ?? params.attackRate, champion: !!opts.champion,
+      squad: -1, lastHitT: 99, faceA: 0, cloaked: false,
     } satisfies Partial<Enemy>);
+    if (def.flying) e.inside = true;
     e.sprite.setTexture(def.sprite, 0).setVisible(true).setAlpha(1).setScale(e.scale).clearTint();
     e.sprite.setOrigin(0.5, 0.92);
     if (elite) e.sprite.setTint(elite.tint);
@@ -138,7 +153,7 @@ export class EnemySystem {
     const n = this.hash.query(x, y, maxR, this.scratch2);
     for (let i = 0; i < n; i++) {
       const e = this.list[this.scratch2[i]];
-      if (!e.active || e.pile || e.airborne > 0.5 || e.state === 'intro') continue;
+      if (!e.active || e.pile || e.airborne > 0.5 || e.state === 'intro' || e.cloaked) continue;
       if (exclude && exclude(e)) continue;
       const dx = e.x - x;
       const dy = e.y - y;
@@ -153,8 +168,25 @@ export class EnemySystem {
 
   // ───────── damage & death ─────────
   /** Apply damage. Returns true if it killed the enemy. */
-  damage(e: Enemy, amount: number, element: Element | null, kx = 0, ky = 0): boolean {
+  damage(e: Enemy, amount: number, element: Element | null, kx = 0, ky = 0, fromX?: number, fromY?: number): boolean {
     if (!e.active || e.invuln || e.airborne > 0.5) return false;
+    // Shields block hits that arrive from the front (area spells pass no source and go round them).
+    if (e.def.shield && fromX !== undefined && fromY !== undefined && !e.pile && e.state !== 'charge' && e.state !== 'stunned' && e.frozenT <= 0) {
+      const a = Math.atan2(fromY - e.y, fromX - e.x);
+      let d = a - e.faceA;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      if (Math.abs(d) < 1.15) {
+        amount *= 1 - e.def.shield;
+        if (Math.random() < 0.5) this.w.fx.burst(e.x + Math.cos(e.faceA) * e.radius, e.y - e.radius, 0xfff2b0, 3, 50, 0.2);
+        this.w.sfx('hit', 2);
+      }
+    }
+    if (e.hexT > 0) amount *= 1.25;
+    if (e.rootT > 0) amount *= 1 + 0.15 * this.w.build.mod('overgrowth');
+    if (e.state === 'stunned') amount *= 1.25;
+    e.lastHitT = 0;
+    if (e.cloaked) e.cloaked = false;
     if (e.pile) {
       // Any hit shatters a bone pile for good.
       this.w.fx.burst(e.x, e.y - 3, 0xece4cc, 10, 70, 0.4);
@@ -170,6 +202,16 @@ export class EnemySystem {
     e.kx += kx / mass;
     e.ky += ky / mass;
     if (e.hp <= 0) {
+      if (e.def.id === 'mad_king' && e.phase < 3) {
+        // The King does not die in his armour: he drinks the forbidden magic.
+        e.hp = 1;
+        if (e.state !== 'transform') {
+          e.state = 'transform';
+          e.stateT = 0;
+          e.invuln = true;
+        }
+        return false;
+      }
       this.kill(e, element);
       return true;
     }
@@ -197,6 +239,24 @@ export class EnemySystem {
 
   private finishKill(e: Enemy, element: Element | null) {
     const mods = this.w.build.mods();
+    if (!e.def.boss && !e.def.summon && !e.def.flying) {
+      this.corpses.push({ x: e.x, y: e.y, t: this.clock });
+      if (this.corpses.length > 40) this.corpses.shift();
+    }
+    // Deathmark: hexed enemies burst in dark fire.
+    if (e.hexT > 0 && mods.deathmark) {
+      this.w.fx.burst(e.x, e.y - 4, 0xb05aff, 14, 90);
+      for (const o of this.inCircle(e.x, e.y, 40, [])) if (o !== e) this.damage(o, 30 * mods.deathmark * this.w.stats().spellPower, 'dark');
+    }
+    // Black Plague: poison spreads.
+    if (e.poisonT > 0 && mods.plague) {
+      for (const o of this.inCircle(e.x, e.y, 30 + 12 * mods.plague, [])) {
+        if (o === e) continue;
+        o.poisonDps = Math.max(o.poisonDps, e.poisonDps);
+        o.poisonT = 4;
+      }
+      this.w.fx.burst(e.x, e.y - 4, 0x7ad040, 10, 60);
+    }
     // Conflagration: burning enemies ignite neighbours.
     if (e.burnT > 0 && mods.conflagration) {
       for (const o of this.inCircle(e.x, e.y, 42, [])) {
@@ -254,15 +314,16 @@ export class EnemySystem {
 
   private slowFactor(e: Enemy): number {
     if (e.frozenT > 0) return 0;
-    if (e.chillT <= 0 || e.chill <= 0) return 1;
+    if (e.chillT <= 0 || e.chill <= 0) return e.hexT > 0 ? 0.7 : 1;
     const r = this.w.build.mod('chill');
     const slow = r ? Math.min(0.7, e.chill * (0.06 + 0.025 * r)) : 0.2;
-    return (1 - slow) * (e.def.boss ? 1 : 1);
+    return (1 - slow) * (e.hexT > 0 ? 0.7 : 1);
   }
 
   // ───────── per-frame update ─────────
   update(dt: number): void {
     const p = this.w.player;
+    this.clock += dt;
     // Rebuild the broad phase first.
     this.hash.clear();
     for (const e of this.list) if (e.active) this.hash.insert(e.id, e.x, e.y);
@@ -292,6 +353,23 @@ export class EnemySystem {
         if (e.chillT <= 0) e.chill = 0;
       }
       if (e.frozenT > 0) e.frozenT -= dt;
+      e.lastHitT += dt;
+      if (e.poisonT > 0) {
+        e.poisonT -= dt;
+        e.hp -= e.poisonDps * dt;
+        if (Math.random() < dt * 6) this.w.fx.spawn(e.x + (Math.random() - 0.5) * e.radius, e.y - e.radius, 0, -18, 0x7ad040, 0.4);
+        if (e.hp <= 0 && !e.pile) {
+          this.kill(e, 'nature');
+          continue;
+        }
+      }
+      if (e.hexT > 0) e.hexT -= dt;
+      if (e.rootT > 0) e.rootT -= dt;
+      // Troll regeneration (fire stops it).
+      if (e.def.params?.regen && e.lastHitT > e.def.params.regenDelay && e.burnT <= 0 && e.hp < e.maxHp) {
+        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * e.def.params.regen * dt);
+        if (Math.random() < dt * 8) this.w.fx.spawn(e.x + (Math.random() - 0.5) * e.radius, e.y - e.radius * 1.5, 0, -16, 0x7aff8a, 0.4);
+      }
 
       const dxp = p.x - e.x;
       const dyp = p.y - e.y;
@@ -299,9 +377,14 @@ export class EnemySystem {
       if (dist < sr && !e.pile && e.def.id !== 'illusion') surrounding++;
 
       // Behaviour sets e.vx/e.vy (desired velocity) and handles attacks.
+      e.faceA = Math.atan2(dyp, dxp);
       if (e.pile) this.updatePile(e, dt);
       else if (e.frozenT <= 0) this.behave(e, dt, dxp, dyp, dist);
       else {
+        e.vx = 0;
+        e.vy = 0;
+      }
+      if (e.rootT > 0 && !e.def.boss && !e.def.flying) {
         e.vx = 0;
         e.vy = 0;
       }
@@ -314,7 +397,7 @@ export class EnemySystem {
       e.ky *= Math.max(0, 1 - 10 * dt);
 
       // Separation from neighbours (cheap: only a few nearest via the hash).
-      if (!e.pile && e.airborne <= 0) {
+      if (!e.pile && e.airborne <= 0 && !e.def.flying) {
         const n = this.hash.query(e.x, e.y, e.radius + 10, this.scratch);
         let sx = 0;
         let sy = 0;
@@ -348,7 +431,10 @@ export class EnemySystem {
       if (!e.inside) {
         if (e.x > WALL + e.radius && e.x < W - WALL - e.radius && e.y > WALL + e.radius && e.y < H - WALL - e.radius) e.inside = true;
       }
-      if (e.inside && e.airborne <= 0) {
+      if (e.def.flying) {
+        e.x = Phaser.Math.Clamp(e.x, -30, W + 30);
+        e.y = Phaser.Math.Clamp(e.y, 10, H + 10);
+      } else if (e.inside && e.airborne <= 0) {
         e.x = Phaser.Math.Clamp(e.x, WALL + e.radius, W - WALL - e.radius);
         e.y = Phaser.Math.Clamp(e.y, WALL + e.radius, H - WALL - 2);
       }
@@ -358,7 +444,7 @@ export class EnemySystem {
         const rr = e.radius + p.radius;
         if (dxp * dxp + dyp * dyp < rr * rr) {
           if (this.w.damagePlayer(e.def.damage * e.dmgMult, e.x, e.y)) {
-            e.attackCd = e.def.attackCooldown;
+            e.attackCd = e.def.attackCooldown / e.rate;
             if (this.w.build.mod('iceArmor')) {
               this.applyFrost(e, 2);
               e.chillT = 2;
@@ -394,6 +480,13 @@ export class EnemySystem {
 
   private behave(e: Enemy, dt: number, dx: number, dy: number, dist: number) {
     const p = this.w.player;
+    const dtc = dt * e.rate;
+    if (behave2(this, this.w, e, dt, dtc, dx, dy, dist)) return;
+    if (e.def.behavior === 'black_knight' || e.def.behavior === 'ancient_dragon' || e.def.behavior === 'mad_king') {
+      e.stateT += dt;
+      updateBoss2(this, this.w, e, dt, dx, dy, dist);
+      return;
+    }
     const nx = dx / dist;
     const ny = dy / dist;
     const P = e.def.params ?? {};
@@ -448,14 +541,14 @@ export class EnemySystem {
         let want = 0;
         if (dist < range * 0.65) want = -1;
         else if (dist > range) want = 1;
-        e.timer2 -= dt;
+        e.timer2 -= dtc;
         if (e.timer2 <= 0) {
           e.jitter = -e.jitter || 1;
           e.timer2 = this.w.rng.ai.range(1.5, 3);
         }
         e.vx = (nx * want + -ny * e.jitter * 0.7) * e.speed;
         e.vy = (ny * want + nx * e.jitter * 0.7) * e.speed;
-        e.timer -= dt;
+        e.timer -= dtc;
         if (e.timer <= 0 && e.inside && dist < range * 1.4) {
           e.state = 'draw';
           e.stateT = 0;
@@ -485,7 +578,7 @@ export class EnemySystem {
         }
         e.vx = nx * e.speed;
         e.vy = ny * e.speed;
-        e.timer -= dt;
+        e.timer -= dtc;
         if (dist < P.smashRange && e.timer <= 0) {
           e.state = 'windup';
           e.stateT = 0;
@@ -526,9 +619,9 @@ export class EnemySystem {
         else if (dist > range * 1.15) want = 1;
         e.vx = (nx * want + -ny * e.jitter * 0.5) * e.speed;
         e.vy = (ny * want + nx * e.jitter * 0.5) * e.speed;
-        e.timer -= dt;
-        e.timer2 -= dt;
-        e.timer3 -= dt;
+        e.timer -= dtc;
+        e.timer2 -= dtc;
+        e.timer3 -= dtc;
         if (dist < 55 && e.timer3 <= 0 && e.inside) {
           // Blink away.
           this.w.fx.burst(e.x, e.y - 10, 0xff5ad8, 14, 70);
@@ -598,7 +691,13 @@ export class EnemySystem {
       if (e.def.boss && e.state.startsWith('cast')) frame = e.def.id === 'grand_witch' ? 2 : 0;
     }
     if (s.frame.name !== String(frame) && s.texture.frameTotal > frame + 1) s.setFrame(frame);
-    const lift = e.airborne > 0 ? e.airborne : e.def.behavior === 'grand_witch' || e.def.behavior === 'illusion' ? 4 + Math.sin(e.animT * 2.5) * 2 : 0;
+    if (e.def.flying && !e.pile) frame = Math.floor(e.animT * 6) % 2;
+    if ((e.state === 'windup' || e.state === 'charge_prep') && (e.def.id === 'knight' || e.def.id === 'royal_guard' || e.def.id === 'king_captain' || e.def.id === 'troll')) frame = 2;
+    if (e.state === 'draw' && e.def.id === 'royal_archer') frame = 2;
+    if ((e.state === 'raise' || e.state === 'cast') && e.def.id === 'necromancer') frame = 2;
+    if (e.def.id === 'black_knight' && e.state.startsWith('sweep')) frame = 2;
+    if (s.frame.name !== String(frame) && s.texture.frameTotal > frame + 1) s.setFrame(frame);
+    const lift = e.airborne > 0 ? e.airborne : e.def.flying ? 12 + Math.sin(e.animT * 3) * 3 : e.def.behavior === 'grand_witch' || e.def.behavior === 'illusion' || (e.def.id === 'mad_king' && e.phase === 3) ? 4 + Math.sin(e.animT * 2.5) * 2 : 0;
     const spawnScale = e.spawnT > 0 ? 1 - e.spawnT * 1.6 : 1;
     s.setPosition(Math.round(e.x), Math.round(e.y - lift));
     s.setScale(e.scale * Math.max(0.3, spawnScale));
@@ -609,10 +708,16 @@ export class EnemySystem {
     else if (e.frozenT > 0) s.setTint(0x9fe8ff);
     else if (e.burnT > 0 && Math.floor(e.animT * 12) % 2 === 0) s.setTint(0xffa060);
     else if (e.chillT > 0 && e.chill > 0) s.setTint(0xc0f0ff);
+    else if (e.rootT > 0) s.setTint(0xb0d080);
+    else if (e.hexT > 0) s.setTint(0xd0a0ff);
+    else if (e.poisonT > 0 && Math.floor(e.animT * 8) % 2 === 0) s.setTint(0xb0ff90);
     else if (e.elite) s.setTint(e.elite.tint);
     else if (e.invuln && e.def.boss) s.setTint(0xb0a0c0);
     else s.clearTint();
     if (e.def.id === 'illusion') s.setAlpha(0.78 + Math.sin(e.animT * 13) * 0.12);
+    else if (e.cloaked) s.setAlpha(0.1 + Math.abs(Math.sin(e.animT * 9)) * 0.12);
+    else if (e.spawnT <= 0) s.setAlpha(1);
+    e.shadow.setAlpha(e.cloaked ? 0.12 : e.def.flying ? 0.3 : 0.45);
   }
 
   /** Lightweight AI helpers exposed to boss scripts. */

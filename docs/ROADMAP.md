@@ -2,7 +2,7 @@
 
 Legend: **[x]** built and tested · **[~]** partially built (details noted) · **[ ]** not started
 
-## Phase 1 — Playable arcade MVP ✅ (current build)
+## Phase 1 — Playable arcade MVP ✅
 - [x] Main menu (PLAY, SKILL TREE, WIZARD TOWER, BESTIARY, LEADERBOARDS, OPTIONS) — HTML, not baked into art
 - [x] One wizard: Battle Mage (Magic Missile start, *Arcane Versatility* passive)
 - [x] One arena: Goblin Forest (procedural placeholder, gates + torches)
@@ -24,13 +24,20 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 
 **Tested:** unit tests (RNG, spatial hash, save migration/persistence, build/skill rules, wave data) and a headless-Chrome playtest (touch twin-stick move/aim/fire, dash, levelling + learning a skill on mobile; WASD, arrow-key fire, mouse fire, collision damage, wave completion → recovery → next wave, pause/resume, boss spawn, death → game over → restart; save persistence across reload; options persistence). Autopilot balance runs reach the Grand Witch and beyond. **Not yet tested on physical iPhone/iPad/Android hardware** — that's the next manual pass.
 
-## Phase 2 — Full campaign
-- [ ] Dark Arts, Nature, Arcane disciplines (12 nodes each; tabs already exist, marked "Phase 2")
-- [ ] Knights (directional shields, charges), royal archers, trolls (regen), assassins (invisibility), necromancers (resurrect), dragons (flying, fire), royal guards (formations)
-- [ ] **The road to wave 256** (creative director's call, Dec 7 2026 — the King moved from wave 25 to 256, the arcade kill-screen number): Royal Army, Black Knight, Dragon Age, Ancient Dragon and King's Last Stand eras spread across waves 11–255, then **The Mad King at wave 256** (three phases) + victory sequence
-- [ ] Eternal Chaos (257+) replacing the generated waves
-- [ ] Equipment & loot: staff / hat / robe / ring / amulet, six rarities, behaviour-changing legendaries; bosses guarantee drops
-- [ ] Remaining arenas: Haunted Graveyard, Orc Stronghold, Witch's Swamp, Royal Courtyard, Dragon's Lair, King's Throne Room, Eternal Void — with telegraphed hazards (lava, poison pools, falling rocks, traps, destructibles)
+## Phase 2 — The King's War ✅ (v0.2.0)
+- [x] Dark Arts, Nature, Arcane disciplines (12 nodes each, 4 actives + ultimate per school): Shadow Bolt, Hex, Poison Cloud, Raise Skeletons, Army of the Dead · Thorn Shot, Entangling Roots, Summon Wolves, Wrath of Nature · Magic Missiles (multi), Arcane Orb, Teleportation, Gravity Vortex, Arcane Singularity · passives incl. life steal, soul harvest, plague, deathmark, thorns, healing aura, mana shield, echo, unstable magic
+- [x] Summoned allies (skeletons, wolves) with their own AI
+- [x] Knights (directional shields, charges), royal archers (leading volleys), royal guards (shield-wall formations), trolls (regen), assassins (cloak + dash), necromancers (raise corpses), dragons (flying, fire cone)
+- [x] **Robotron-style wave architecture** (`src/config/waves.ts`): 40 hand-built roster rows in 10-wave acts with a 5-wave cadence (standard / heavy / swarm / ranged / champion / boss); waves 41–255 loop rows 21–40; a per-wave parameter table scales HP, speed, damage, attack rate, spawn tempo and elite chance; opening placement at random spots outside a 90px safe ring; per-wave border colour
+- [x] Black Knight (wave 20, champion at 25), Ancient Dragon (wave 40); Goblin King / Grand Witch return in the loop
+- [x] **The Mad King at wave 256** — throne + 4 captains + barrier, the stepped-down melee phase, the transformation into the Corrupted King, victory sequence, Fastest King record
+- [x] Eternal Chaos (257+): Eternal Void arena, mixed rosters, a boss every 10th wave, mythic drops
+- [x] Equipment & loot: staff / hat / robe / ring / amulet, six rarities, affixes, 8 behaviour-changing uniques (Thousand Suns, Infinite Lightning, Eternal Frost, Dragon Heart, Forbidden Crown, Grave Shroud, Mad King's Signet, Eye of the Void); bosses guarantee drops; GEAR screen with compare / equip / drop; collection recorded
+- [x] Arenas: Royal Courtyard (rune traps, explosive barrels), Haunted Graveyard (poison pools), Dragon's Lair (lava, falling rocks), King's Throne Room, Eternal Void (void shards, runes) — every hazard telegraphed, hazards hurt enemies too
+- [x] **Global TOP WIZ leaderboard** (pulled forward from Phase 4): Supabase `battlemage_scores` + `battlemage_submit` / `battlemage_top` RPCs with server-side plausibility checks; boards TOP WIZ (farthest wave), HIGH SCORES, DAILY, PERSONAL; wizard name entry; debug runs never submit
+- [ ] Orc Stronghold and Witch's Swamp arenas (cut for now; the forest covers acts 1–2)
+
+**Tested:** unit tests (wave table + loop mapping, parameter table, King/chaos, items, gear swap) and `tests/e2e/phase2.mjs` in headless Chrome (each act's arena and roster, every new enemy AI, all 12 new spells cast with allies summoned, gear drop → pickup → gear screen, Black Knight, Ancient Dragon, the Mad King through his transformation to the victory screen, Eternal Chaos and its boss cadence, the leaderboard screen). Not yet balanced by real players past wave ~40.
 
 ## Phase 3 — RPG progression
 - [~] Wizard Tower — career stats, Arcane Essence balance, spellbook list and class roster exist; spending/unlocks do not
@@ -39,10 +46,10 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 - [ ] Permanent unlocks (playstyles, starting spells, cosmetics — not raw power)
 - [ ] Achievements
 - [~] Bestiary — implemented for Phase 1 enemies (seen/killed counts, lore)
-- [ ] Equipment collection
+- [~] Equipment collection — discovered gear is recorded; a browsable collection screen is still to come
 
 ## Phase 4 — Polish & competition
-- [~] Global leaderboards — adapter + env config ready; needs a backend endpoint
+- [x] Global leaderboards (done in Phase 2)
 - [x] Daily challenges (done early)
 - [ ] Final artwork (replace placeholders via the asset manifest)
 - [ ] Final music + recorded announcer (hooks in place; device speech is the stand-in)

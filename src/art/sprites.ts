@@ -7,6 +7,7 @@
  * `file` on the matching entry in manifest.ts. No game logic changes needed.
  */
 import { map, variant, type PixelMap } from './pixel';
+import { ICON_SPECS_2, SPRITE_SPECS_2 } from './sprites2';
 
 const wizardBase = map([
   '.......kk.........',
@@ -373,6 +374,7 @@ export const SPRITE_SPECS: SpriteSpec[] = [
   { key: 'crystal_gold', frames: [crystalGold] },
   { key: 'coin', frames: [coin] },
   { key: 'heart', frames: [heart] },
+  ...SPRITE_SPECS_2,
 ];
 
-export const ICON_SPECS = ICONS;
+export const ICON_SPECS: Record<string, PixelMap> = { ...ICONS, ...ICON_SPECS_2 };

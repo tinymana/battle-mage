@@ -36,7 +36,19 @@ export type SpellId =
   | 'absolute_zero'
   | 'lightning_bolt'
   | 'ball_lightning'
-  | 'thunderstorm';
+  | 'thunderstorm'
+  | 'shadow_bolt'
+  | 'hex'
+  | 'poison_cloud'
+  | 'raise_skeletons'
+  | 'army_of_the_dead'
+  | 'thorn_shot'
+  | 'entangle'
+  | 'summon_wolves'
+  | 'wrath_of_nature'
+  | 'arcane_orb'
+  | 'gravity_vortex'
+  | 'arcane_singularity';
 
 /** Modifier keys aggregated from skill nodes. Values add up across ranks. */
 export type ModKey =
@@ -58,7 +70,27 @@ export type ModKey =
   | 'staticField'
   | 'overload'
   | 'arcMastery'
-  | 'stormStep';
+  | 'stormStep'
+  | 'darkDamage'
+  | 'natureDamage'
+  | 'arcaneDamage'
+  | 'lifeSteal'
+  | 'soulHarvest'
+  | 'withering'
+  | 'plague'
+  | 'deathmark'
+  | 'poisonHits'
+  | 'thorns'
+  | 'healingAura'
+  | 'overgrowth'
+  | 'packSize'
+  | 'manaShield'
+  | 'teleport'
+  | 'echo'
+  | 'unstable'
+  | 'versatility'
+  | 'panicGain'
+  | 'allDamage';
 
 export type Mods = Partial<Record<ModKey, number>>;
 
@@ -71,6 +103,17 @@ export type EnemyId =
   | 'imp'
   | 'goblin_king'
   | 'grand_witch'
-  | 'illusion';
+  | 'illusion'
+  | 'knight'
+  | 'royal_archer'
+  | 'royal_guard'
+  | 'troll'
+  | 'assassin'
+  | 'necromancer'
+  | 'dragon'
+  | 'king_captain'
+  | 'black_knight'
+  | 'ancient_dragon'
+  | 'mad_king';
 
-export type EntryKind = 'edge' | 'gate' | 'portal' | 'burrow';
+export type EntryKind = 'edge' | 'gate' | 'portal' | 'burrow' | 'warp';

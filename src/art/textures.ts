@@ -4,7 +4,8 @@
  * textures. Also renders icons/portraits as data URLs for the HTML UI.
  */
 import type Phaser from 'phaser';
-import { paintGoblinForest } from './arena';
+import { ALL_ARENAS, paintArena } from './arena2';
+import { map } from './pixel';
 import { ASSET_MANIFEST } from './manifest';
 import { makeCanvas, paint, strip } from './pixel';
 import { ICON_SPECS, SPRITE_SPECS } from './sprites';
@@ -58,10 +59,40 @@ export function buildTextures(scene: Phaser.Scene): void {
   paint(ret.getContext('2d')!, { w: 7, h: 7, rows: ['y......', '.yy....', '..yyy..', '...yyyy', '..yyy..', '.yy....', 'y......'] });
   scene.textures.addCanvas('reticle', ret);
 
-  scene.textures.addCanvas('arena_goblin_forest', paintGoblinForest());
+  for (const key of ALL_ARENAS) scene.textures.addCanvas(`arena_${key}`, paintArena(key));
+
+  // Dropped equipment.
+  for (const [key, m] of Object.entries(ITEM_MAPS)) {
+    const c = makeCanvas(m.w, m.h);
+    paint(c.getContext('2d')!, m);
+    scene.textures.addCanvas(key, c);
+  }
 }
 
+export const ITEM_MAPS = {
+  i_staff: map(['..yy..', '.yOOy.', '..yy..', '..bb..', '..bb..', '..bb..', '..bb..', '..bb..', '..bB..', '..BB..']),
+  i_hat: map(['...pk...', '..pPk...', '..pPpk..', '.ppPppk.', 'kyyyyyyk', 'kkkkkkkk']),
+  i_robe: map(['.kk..kk.', 'kPpkkpPk', 'kPppppPk', '.kpyypk.', '.kppppk.', 'kpppyppk', 'kpppyppk', 'kkkkkkkk']),
+  i_ring: map(['...cc...', '..kcck..', '.kyyyyk.', 'kyk..kyk', 'kyk..kyk', '.kyyyyk.', '..kkkk..']),
+  i_amulet: map(['k.....k', '.k...k.', '..k.k..', '...y...', '..yry..', '.yrrry.', '..yry..', '...y...']),
+};
+
 const urlCache = new Map<string, string>();
+
+/** Item icon (by slot) as a data URL, for the gear screen. */
+export function itemIconUrl(slot: string, scale = 4): string {
+  const key = `item:${slot}:${scale}`;
+  const hit = urlCache.get(key);
+  if (hit) return hit;
+  const m = ITEM_MAPS[`i_${slot}` as keyof typeof ITEM_MAPS];
+  if (!m) return '';
+  const c = makeCanvas(m.w * scale, m.h * scale);
+  paint(c.getContext('2d')!, m, 0, 0, scale);
+  const url = c.toDataURL();
+  urlCache.set(key, url);
+  return url;
+}
+
 
 /** Spell icon as a crisp scaled PNG data URL. */
 export function iconUrl(id: string, scale = 4): string {

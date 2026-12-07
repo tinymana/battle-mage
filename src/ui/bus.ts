@@ -40,6 +40,8 @@ export interface HudState {
   /** Player position as fractions of the arena (for fading the HUD out of the way). */
   px: number;
   py: number;
+  souls: number;
+  bag: number;
 }
 
 export interface GameOverData {
@@ -58,6 +60,10 @@ export interface GameOverData {
   newBests: string[];
   mode: 'standard' | 'daily';
   seed: string;
+  cheated: boolean;
+  runId: string;
+  kingTime: number | null;
+  gear: { name: string; rarity: string }[];
 }
 
 export interface UIEvents extends Record<string, unknown> {
@@ -70,6 +76,7 @@ export interface UIEvents extends Record<string, unknown> {
   levelup: { level: number; points: number };
   victory: { title: string; subtitle: string };
   started: { mode: 'standard' | 'daily' };
+  loot: { name: string; rarity: string };
 }
 
 export interface UICommands extends Record<string, unknown> {

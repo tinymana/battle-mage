@@ -6,7 +6,7 @@ A mobile-first, twin-stick arcade survival RPG by **Tiny Mana Studios**. Robotro
 
 **Play:** https://tinymana.github.io/battle-mage/ (deployed from `main` by GitHub Actions)
 
-> **Status: Phase 1 — playable arcade MVP.** See [docs/ROADMAP.md](docs/ROADMAP.md) for exactly what is and isn't built yet.
+> **Status: Phase 2 — The King's War (v0.2.0).** See [docs/ROADMAP.md](docs/ROADMAP.md) for exactly what is and isn't built yet.
 
 ---
 
@@ -31,7 +31,18 @@ Left stick move · **right stick aim + fire** · RT primary · LT secondary · A
 
 ---
 
-## What's in Phase 1
+## What's in the game
+
+**Phase 2 — The King's War**
+- **Six disciplines × 12 nodes:** Dark Arts (Shadow Bolt, Hex, Poison Cloud, Raise Skeletons, life steal, soul harvest, plague, *Army of the Dead*), Nature (Thorn Shot, Entangling Roots, a wolf pack, thorns, healing aura, *Wrath of Nature*) and Arcane (multi Magic Missile, Arcane Orb, Teleportation, mana shield, Gravity Vortex, unstable magic, *Arcane Singularity*) join Fire / Frost / Lightning.
+- **The King's Royal Army and the Dragon Age:** shielded knights (hit them from behind), royal archers, shield-wall guard formations, regenerating trolls, cloaking assassins, corpse-raising necromancers, flying fire-breathing dragons.
+- **Robotron-style waves:** 40 hand-built roster rows in 10-wave acts with a 5-wave rhythm, waves 41–255 loop rows 21–40 while a parameter table ramps HP, speed, damage and tempo; random opening placements outside a safe ring; the border colour changes every wave.
+- **Bosses:** Black Knight (20), Ancient Dragon (40), returning Goblin King / Grand Witch, **the Mad King at wave 256** (throne + captains, melee phase, the Corrupted King), then **Eternal Chaos**.
+- **Arenas & hazards:** Royal Courtyard (rune traps, explosive barrels), Haunted Graveyard (poison pools), Dragon's Lair (lava, falling rocks), King's Throne Room, Eternal Void.
+- **Gear:** staff, hat, robe, ring, amulet; six rarities; behaviour-changing legendaries and two mythics; GEAR screen from pause and between waves.
+- **Global TOP WIZ leaderboard** (farthest wave), plus high scores and the daily board.
+
+**Phase 1 foundation**
 
 - **Twin-stick combat** with independent move and aim on touch, keyboard/mouse, arrow keys and gamepad.
 - **One wizard** (Battle Mage, passive *Arcane Versatility*: +6% damage per discipline invested) in **one arena** (Goblin Forest).
@@ -60,11 +71,12 @@ npm install
 npm run dev          # http://localhost:5173 (also on your LAN for phone testing)
 npm test             # unit tests (Vitest)
 npm run build        # type-check + production build to dist/
-npm run test:e2e     # headless Chrome playtest (needs a build; set CHROME_PATH if Chrome isn't at /usr/bin/google-chrome)
+npm run test:e2e     # headless Chrome playtests (Phase 1 + Phase 2) (needs a build; set CHROME_PATH if Chrome isn't at /usr/bin/google-chrome)
 npm run manifest     # regenerate public/assets/manifest.json from src/art/manifest.ts
+node scripts/export-portraits.mjs   # re-render website bestiary portraits + spell icons from the game art
 ```
 
-Add `?debug=1` to the URL to expose `window.__BM` test hooks (`state()`, `skipTo(n)`, `god(true)`, `xp(n)`, `spawn(id, n)`, `learn(id)`, `autopilot(true)`, `speed(n)`). Runs that use cheats don't save records.
+Add `?debug=1` to the URL to expose `window.__BM` test hooks (`state()`, `skipTo(n)`, `god(true)`, `xp(n)`, `spawn(id, n)`, `learn(id)`, `grant(id, rank)`, `equip(spell, slot)`, `loot(rarity)`, `autopilot(true)`, `speed(n)`). Runs that use cheats don't save records.
 
 ### Project layout
 ```
@@ -82,8 +94,8 @@ public/assets/ branding, backgrounds, icons, manifest.json (+ folders for final 
 docs/          technical plan, roadmap, asset requirements
 ```
 
-### Global leaderboards (optional)
-Local records always work. To enable global boards, build with `VITE_LEADERBOARD_URL` (and optionally `VITE_LEADERBOARD_KEY`) pointing at an endpoint implementing `POST /scores` and `GET /scores?board=&day=&limit=` (see `src/net/leaderboard.ts`). No paid services are required.
+### Global leaderboards
+The TOP WIZ / HIGH SCORES / DAILY boards live in the studio's Supabase project (`tiny-mana-jams`). The table `battlemage_scores` has RLS on with no policies; the game only calls two SECURITY DEFINER functions, `battlemage_submit` (sanitises the name, rejects implausible runs) and `battlemage_top` (best run per wizard, by wave or score). The publishable key in `src/net/leaderboard.ts` can do nothing else. Override with `VITE_LEADERBOARD_URL` / `VITE_LEADERBOARD_KEY`, or set `VITE_LEADERBOARD_DISABLED=1` for an offline build. Debug runs never submit.
 
 ### Deploying
 Pushing to `main` runs `.github/workflows/deploy.yml`: tests → build → GitHub Pages. In the repo settings, Pages must use **GitHub Actions** as its source.

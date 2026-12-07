@@ -10,6 +10,7 @@ import type { EliteMod } from '../config/enemies';
 import { SPELLS, spellDamage, ELEMENT_COLORS } from '../config/spells';
 import type { Element, EnemyId, EntryKind, SlotId, SpellId } from '../config/types';
 import type { EnemySystem } from './enemies';
+import { drawCone, inCone } from './behaviors2';
 import type { Enemy, Proj, Zone, ZoneKind } from './types';
 import type { World } from './world';
 
@@ -37,6 +38,9 @@ export class Combat {
   readonly zones: Zone[] = [];
   private hitBuf: Enemy[] = [];
   private staticT = 1.1;
+  /** Soul Harvest stacks (lost when the player is hit). */
+  souls = 0;
+  private healBudget = 10;
   /** Damage dealt per spell this run (for the game-over breakdown). */
   readonly damageBySpell: Record<string, number> = {};
 
@@ -57,18 +61,24 @@ export class Combat {
     if (el === 'fire') return 1 + (m.fireDamage ?? 0);
     if (el === 'frost') return 1 + (m.frostDamage ?? 0);
     if (el === 'lightning') return 1 + (m.lightningDamage ?? 0);
+    if (el === 'dark') return 1 + (m.darkDamage ?? 0);
+    if (el === 'nature') return 1 + (m.natureDamage ?? 0);
+    if (el === 'arcane') return 1 + (m.arcaneDamage ?? 0);
     return 1;
   }
 
   /** Damage before crit for a base value. */
   scale(base: number, el: Element): number {
     const st = this.w.stats();
-    const versatility = this.w.build.cls.id === 'battle_mage' ? 1 + VERSATILITY_BONUS * this.w.build.disciplinesInvested() : 1;
-    return base * st.spellPower * this.elementMult(el) * versatility * (this.w.panicActive ? PANIC.damageMult : 1);
+    const m = this.w.build.mods();
+    const per = (this.w.build.cls.id === 'battle_mage' ? VERSATILITY_BONUS : 0) + (m.versatility ?? 0);
+    const versatility = 1 + per * this.w.build.disciplinesInvested();
+    const souls = 1 + this.souls * 0.005;
+    return base * st.spellPower * this.elementMult(el) * versatility * souls * (1 + (m.allDamage ?? 0)) * (this.w.panicActive ? PANIC.damageMult : 1);
   }
 
   /** Roll a crit against a target and deal damage. Returns the damage dealt. */
-  hit(e: Enemy, base: number, el: Element, spell: SpellId | null, kx = 0, ky = 0, allowCrit = true): number {
+  hit(e: Enemy, base: number, el: Element, spell: SpellId | null, kx = 0, ky = 0, allowCrit = true, fromX?: number, fromY?: number): number {
     if (!e.active) return 0;
     const st = this.w.stats();
     let dmg = this.scale(base, el);
@@ -77,7 +87,14 @@ export class Combat {
     const crit = allowCrit && Math.random() < chance;
     if (crit) dmg *= st.critDamage;
     const wasBurning = e.burnT > 0;
-    const killed = this.enemies.damage(e, dmg, el, kx, ky);
+    const killed = this.enemies.damage(e, dmg, el, kx, ky, fromX, fromY);
+    const ls = this.w.build.mod('lifeSteal');
+    if (ls && this.healBudget > 0) {
+      const heal = Math.min(this.healBudget, dmg * 0.02 * ls);
+      this.healBudget -= heal;
+      const pl = this.w.player;
+      pl.hp = Math.min(this.w.stats().maxHealth, pl.hp + heal);
+    }
     this.damageBySpell[spell ?? 'other'] = (this.damageBySpell[spell ?? 'other'] ?? 0) + dmg;
     if (!e.pile || killed) this.onHitEffects(e, dmg, el, crit, killed, spell);
     if (crit) {
@@ -96,6 +113,12 @@ export class Combat {
       e.burnT = 3;
     }
     if (el === 'frost' && !killed) this.enemies.applyFrost(e);
+    if (el === 'dark' && !killed && m.withering) e.hexT = Math.max(e.hexT, 0.8 * m.withering);
+    if (el === 'arcane' && m.echo && spell !== 'magic_missile' && Math.random() < 0.08 * m.echo) {
+      const pl = this.w.player;
+      const a = Math.atan2(e.y - pl.y, e.x - pl.x);
+      this.firePlayer('magic_missile', pl.x, pl.y - 9, a, { speed: 270, dmg: SPELLS.magic_missile.damage, r: 3, life: 1.2, homing: 3.2, texture: 'p_missile', element: 'arcane' });
+    }
     if (el === 'lightning' && crit && m.overload) {
       const r = 26 + 6 * m.overload;
       this.w.fx.ring(e.x, e.y - 4, r, 0x9fe8ff, 0.25);
@@ -211,10 +234,10 @@ export class Combat {
   }
 
   /** Telegraphed spawn (portal / burrow) that produces an enemy when it completes. */
-  spawnZone(enemy: EnemyId, x: number, y: number, entry: EntryKind, elite: EliteMod | null, required: boolean, hpScale: number, dur = 0.85): void {
+  spawnZone(enemy: EnemyId, x: number, y: number, entry: EntryKind, elite: EliteMod | null, required: boolean, hpScale: number, dur = 0.85, raise = false, champion = false): void {
     const z = this.addZone({ kind: 'spawn', x: Math.max(WALL + 10, Math.min(W - WALL - 10, x)), y: Math.max(WALL + 12, Math.min(H - WALL - 6, y)), r: 10, dur });
-    z.spawn = { enemy, elite, required, hpScale };
-    z.a = entry === 'burrow' ? 1 : 0;
+    z.spawn = { enemy, elite, required, hpScale, champion };
+    z.a = raise ? 3 : entry === 'burrow' ? 1 : entry === 'warp' ? 2 : 0;
   }
 
   clear(): void {
@@ -335,10 +358,99 @@ export class Combat {
         this.w.voice('thunderstorm');
         this.w.sfx('thunder');
         break;
+      case 'hex': {
+        const tx = Phaser.Math.Clamp(pl.x + ax * 95, WALL + 20, W - WALL - 20);
+        const ty = Phaser.Math.Clamp(pl.y + ay * 95, WALL + 20, H - WALL - 10);
+        const r = (def.radius ?? 54) * st.area;
+        for (const e of this.enemies.inCircle(tx, ty, r, this.hitBuf).slice()) {
+          this.hit(e, base, 'dark', spell);
+          if (e.active) e.hexT = Math.max(e.hexT, def.duration ?? 5);
+        }
+        this.addZone({ kind: 'hex', x: tx, y: ty, r, dur: 0.6 });
+        this.w.sfx('curse');
+        break;
+      }
+      case 'poison_cloud': {
+        const tx = Phaser.Math.Clamp(pl.x + ax * 90, WALL + 20, W - WALL - 20);
+        const ty = Phaser.Math.Clamp(pl.y + ay * 90, WALL + 20, H - WALL - 10);
+        const plague = this.w.build.mod('plague');
+        this.addZone({ kind: 'poison_cloud', x: tx, y: ty, r: (def.radius ?? 46) * st.area * (1 + 0.2 * plague), dur: def.duration ?? 6, dmg: base });
+        this.w.sfx('burn');
+        break;
+      }
+      case 'entangle': {
+        const tx = Phaser.Math.Clamp(pl.x + ax * 90, WALL + 20, W - WALL - 20);
+        const ty = Phaser.Math.Clamp(pl.y + ay * 90, WALL + 20, H - WALL - 10);
+        const r = (def.radius ?? 52) * st.area;
+        const dur = (def.duration ?? 2.2) * (1 + 0.3 * this.w.build.mod('overgrowth'));
+        for (const e of this.enemies.inCircle(tx, ty, r, this.hitBuf).slice()) {
+          this.hit(e, base, 'nature', spell);
+          if (e.active) e.rootT = Math.max(e.rootT, dur);
+        }
+        this.addZone({ kind: 'entangle', x: tx, y: ty, r, dur });
+        this.w.sfx('summon', 0.6);
+        break;
+      }
+      case 'raise_skeletons': {
+        const n = (def.count ?? 3) + Math.floor((rank - 1) / 2) + this.w.build.mod('packSize');
+        this.w.summon('skeleton', pl.x, pl.y, n, base, def.duration ?? 14);
+        this.w.sfx('summon', 0.8);
+        break;
+      }
+      case 'army_of_the_dead': {
+        const n = (def.count ?? 12) + this.w.build.mod('packSize') * 2;
+        this.w.summon('skeleton', pl.x, pl.y, n, base, def.duration ?? 12);
+        this.w.callout('ARMY OF THE DEAD!', 'big');
+        this.w.sfx('summon', 0.5);
+        this.w.fx.flash(0x6a2fb8, 0.4, 250);
+        break;
+      }
+      case 'summon_wolves': {
+        const n = (def.count ?? 2) + this.w.build.mod('packSize');
+        this.w.summon('wolf', pl.x, pl.y, n, base, def.duration ?? 16);
+        this.w.sfx('summon', 1.2);
+        break;
+      }
+      case 'wrath_of_nature': {
+        this.w.callout('WRATH OF NATURE!', 'big');
+        this.w.fx.flash(0x6cd040, 0.4, 250);
+        let k = 0;
+        for (const e of this.enemies.list) {
+          if (!e.active || e.state === 'intro' || !e.inside) continue;
+          const z = this.addZone({ kind: 'wrath', x: e.x, y: e.y, r: 16 * st.area, dur: 0.35 + (k++ % 12) * 0.06, dmg: base });
+          z.owner = e.id;
+        }
+        this.w.sfx('smash');
+        break;
+      }
+      case 'arcane_orb':
+        this.addZone({ kind: 'orb', x: pl.x + ax * 8, y: pl.y - 8 + ay * 8, r: (def.radius ?? 18) * st.area, dur: def.duration ?? 2.4, dmg: base, a: ax * (def.speed ?? 110) * st.projectileSpeed, b: ay * (def.speed ?? 110) * st.projectileSpeed });
+        this.w.sfx('cast_arcane', 0.6);
+        break;
+      case 'gravity_vortex': {
+        const tx = Phaser.Math.Clamp(pl.x + ax * 100, WALL + 20, W - WALL - 20);
+        const ty = Phaser.Math.Clamp(pl.y + ay * 100, WALL + 20, H - WALL - 10);
+        this.addZone({ kind: 'vortex', x: tx, y: ty, r: (def.radius ?? 70) * st.area, dur: def.duration ?? 3, dmg: base });
+        this.w.sfx('nova');
+        break;
+      }
+      case 'arcane_singularity': {
+        const tx = Phaser.Math.Clamp(pl.x + ax * 110, WALL + 30, W - WALL - 30);
+        const ty = Phaser.Math.Clamp(pl.y + ay * 110, WALL + 30, H - WALL - 20);
+        this.addZone({ kind: 'singularity', x: tx, y: ty, r: (def.radius ?? 120) * st.area, dur: def.duration ?? 5, dmg: base });
+        this.w.callout('ARCANE SINGULARITY!', 'big');
+        this.w.sfx('nova');
+        break;
+      }
       default:
         return false;
     }
     return true;
+  }
+
+  /** A miniature singularity (Eye of the Void). */
+  miniSingularity(x: number, y: number) {
+    this.addZone({ kind: 'singularity', x, y, r: 50, dur: 1.6, dmg: 20 * this.w.stats().spellPower });
   }
 
   /** Fire a bolt spell; returns false if out of mana. */
@@ -357,9 +469,19 @@ export class Combat {
     const m = this.w.build.mods();
     const common = { speed: def.speed ?? 250, dmg: base, r: def.radius ?? 3, life: def.life ?? 1.2, element: def.element };
     switch (spell) {
-      case 'magic_missile':
-        this.firePlayer(spell, ox, oy, ang + (Math.random() - 0.5) * 0.08, { ...common, homing: 3.2, texture: 'p_missile' });
+      case 'magic_missile': {
+        const n = 1 + Math.floor((rank - 1) / 2);
+        for (let i = 0; i < n; i++) this.firePlayer(spell, ox, oy, ang + (n === 1 ? (Math.random() - 0.5) * 0.08 : (i - (n - 1) / 2) * 0.22), { ...common, homing: 3.2, texture: 'p_missile' });
         this.w.sfx('cast_arcane');
+        break;
+      }
+      case 'shadow_bolt':
+        this.firePlayer(spell, ox, oy, ang, { ...common, homing: 1.6, texture: 'p_dark' });
+        this.w.sfx('curse');
+        break;
+      case 'thorn_shot':
+        this.firePlayer(spell, ox, oy, ang, { ...common, pierce: def.pierce ?? 1, texture: 'p_thorn' });
+        this.w.sfx('arrow');
         break;
       case 'fireball': {
         const n = 1 + (m.fireSplit ?? 0);
@@ -416,6 +538,7 @@ export class Combat {
   // ───────── update ─────────
   update(dt: number): void {
     const pl = this.w.player;
+    this.healBudget = Math.min(10, this.healBudget + dt * 8);
     for (const p of this.projs) {
       if (!p.active) continue;
       p.life -= dt;
@@ -447,6 +570,10 @@ export class Combat {
           const col = p.spell === 'fireball' ? 0xff8a1c : p.spell === 'lightning_bolt' ? 0x9fe8ff : p.spell === 'ice_shards' ? 0xaaf0ff : 0xc98bff;
           this.w.fx.spawn(p.x, p.y, -p.vx * 0.05, -p.vy * 0.05, col, 0.22, p.spell === 'fireball' ? 1.5 : 1, 4);
         }
+        if (this.w.hitBarrel(p.x, p.y, p.r)) {
+          this.kill(p);
+          continue;
+        }
         const cands = this.enemies.inCircle(p.x, p.y + 6, p.r, this.hitBuf);
         let consumed = false;
         for (const e of cands) {
@@ -454,8 +581,13 @@ export class Combat {
           p.hits.push(e.id);
           const kl = Math.hypot(p.vx, p.vy) || 1;
           const kb = p.spell === 'fireball' ? 70 : 35;
-          this.hit(e, p.dmg, p.element, p.spell, (p.vx / kl) * kb, (p.vy / kl) * kb);
+          this.hit(e, p.dmg, p.element, p.spell, (p.vx / kl) * kb, (p.vy / kl) * kb, true, p.x - p.vx * 0.05, p.y - p.vy * 0.05);
           if (p.chain > 0 && !p.shrapnel) this.chain(e, p.dmg, p.chain, p.spell);
+          const ph = this.w.build.mod('poisonHits');
+          if (ph && e.active) {
+            e.poisonDps = Math.max(e.poisonDps, 4 * ph * this.w.stats().spellPower);
+            e.poisonT = 3;
+          }
           if (p.pierce <= 0) {
             consumed = true;
             break;
@@ -551,8 +683,16 @@ export class Combat {
         }
         case 'spawn': {
           const burrow = z.a === 1;
-          const col = burrow ? 0x8a5a2e : 0xb05aff;
-          if (burrow) {
+          const col = burrow ? 0x8a5a2e : z.a === 3 ? 0x7aff8a : z.a === 2 ? 0xe8fbff : 0xb05aff;
+          if (z.a === 3) {
+            g.lineStyle(2, 0x7aff8a, 0.4 + f * 0.6);
+            g.strokeEllipse(z.x, z.y, 10 + f * 12, 6 + f * 8);
+            if (Math.random() < dt * 25) this.w.fx.spawn(z.x + (Math.random() - 0.5) * 14, z.y, 0, -25, 0x7aff8a, 0.4);
+          } else if (z.a === 2) {
+            g.lineStyle(1, 0xe8fbff, 0.3 + f * 0.7);
+            g.strokeEllipse(z.x, z.y - 6, 4 + f * 10, 14 + f * 6);
+            if (Math.random() < dt * 30) this.w.fx.spawn(z.x + (Math.random() - 0.5) * 10, z.y - 6 + (Math.random() - 0.5) * 16, 0, 0, 0xffffff, 0.25);
+          } else if (burrow) {
             g.fillStyle(0x2a1a14, 0.4 + f * 0.4);
             g.fillEllipse(z.x, z.y, 10 + f * 10, 5 + f * 5);
             if (Math.random() < dt * 30) this.w.fx.spawn(z.x + (Math.random() - 0.5) * 12, z.y, (Math.random() - 0.5) * 40, -40 - Math.random() * 30, col, 0.4, 1, 1, 160);
@@ -565,7 +705,7 @@ export class Combat {
           }
           if (z.t >= z.dur && !z.done && z.spawn) {
             z.done = true;
-            const e = this.enemies.spawn(z.spawn.enemy, z.x, z.y, { elite: z.spawn.elite, required: z.spawn.required, hpScale: z.spawn.hpScale, dmgMult: 1 + Math.max(0, this.w.wave - 10) * 0.05 });
+            const e = this.enemies.spawn(z.spawn.enemy, z.x, z.y, { elite: z.spawn.elite, required: z.spawn.required, hpScale: z.spawn.hpScale, champion: z.spawn.champion });
             e.inside = true;
             this.w.fx.burst(z.x, z.y - 4, col, 10, 60, 0.35);
           }
@@ -710,6 +850,158 @@ export class Combat {
           }
           break;
         }
+        case 'hex':
+          g.lineStyle(2, 0x9a4aff, 1 - f);
+          g.strokeEllipse(z.x, z.y, z.r * 2 * (0.6 + f * 0.4), z.r * 1.6 * (0.6 + f * 0.4));
+          if (z.t < dt * 1.5) this.w.fx.burst(z.x, z.y - 4, 0xb05aff, 24, z.r * 2, 0.5);
+          break;
+        case 'poison_cloud': {
+          g.fillStyle(0x7ad040, 0.12 + Math.sin(z.t * 5) * 0.03);
+          g.fillEllipse(z.x, z.y, z.r * 2, z.r * 1.6);
+          for (let k = 0; k < 2; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const rr = Math.sqrt(Math.random()) * z.r;
+            this.w.fx.spawn(z.x + Math.cos(a) * rr, z.y + Math.sin(a) * rr * 0.8, 0, -8, Math.random() < 0.5 ? 0x7ad040 : 0xb0ff60, 0.6, 2, 0);
+          }
+          z.tick -= dt;
+          if (z.tick <= 0) {
+            z.tick = 0.33;
+            for (const e of this.enemies.inCircle(z.x, z.y, z.r * 0.9, this.hitBuf)) {
+              e.poisonDps = Math.max(e.poisonDps, z.dmg * this.scale(1, 'dark'));
+              e.poisonT = Math.max(e.poisonT, 1.2);
+            }
+          }
+          break;
+        }
+        case 'entangle':
+          g.lineStyle(2, 0x6cd040, 0.5 * (1 - f) + 0.2);
+          for (let k = 0; k < 7; k++) {
+            const a = (k / 7) * Math.PI * 2 + z.t;
+            g.lineBetween(z.x + Math.cos(a) * z.r * 0.3, z.y + Math.sin(a) * z.r * 0.25, z.x + Math.cos(a) * z.r * 0.95, z.y + Math.sin(a) * z.r * 0.75);
+          }
+          if (Math.random() < dt * 20) this.w.fx.spawn(z.x + (Math.random() - 0.5) * z.r * 1.6, z.y + (Math.random() - 0.5) * z.r, 0, -14, 0x8ae050, 0.4);
+          break;
+        case 'wrath':
+          if (z.t >= z.dur && !z.done) {
+            z.done = true;
+            const e = this.enemies.list[z.owner];
+            const tx = e && e.active ? e.x : z.x;
+            const ty = e && e.active ? e.y : z.y;
+            this.w.fx.burst(tx, ty, 0x6cd040, 14, 90, 0.45, 1.5);
+            this.w.fx.cone(tx, ty, -Math.PI / 2, 0.7, 0x8ae050, 10, 120, 0.4, 1.5);
+            for (const o of this.enemies.inCircle(tx, ty, z.r, this.hitBuf).slice()) {
+              this.hit(o, z.dmg, 'nature', 'wrath_of_nature');
+              if (o.active) o.rootT = Math.max(o.rootT, 3);
+            }
+          }
+          break;
+        case 'orb': {
+          z.x += z.a * dt;
+          z.y += z.b * dt;
+          if (!z.sprite) z.sprite = this.w.phaser.add.image(z.x, z.y, 'p_ball').setBlendMode(Phaser.BlendModes.ADD).setDepth(4000).setTint(0xff7ad8);
+          z.sprite.setPosition(z.x, z.y).setScale(2.4 + Math.sin(z.t * 18) * 0.3);
+          this.w.fx.spawn(z.x + (Math.random() - 0.5) * 10, z.y + (Math.random() - 0.5) * 10, 0, 0, 0xff7ad8, 0.3, 1.5);
+          z.tick -= dt;
+          if (z.tick <= 0) {
+            z.tick = 0.15;
+            for (const e of this.enemies.inCircle(z.x, z.y + 6, z.r, this.hitBuf).slice()) this.hit(e, z.dmg * 0.3, 'arcane', 'arcane_orb');
+          }
+          if (z.t >= z.dur) this.unstable(z.x, z.y, 'arcane_orb');
+          break;
+        }
+        case 'vortex':
+        case 'singularity': {
+          const sing = z.kind === 'singularity';
+          const pull = sing ? 260 : 150;
+          g.lineStyle(2, sing ? 0xff7ad8 : 0xd890ff, 0.5);
+          for (let k = 0; k < 3; k++) {
+            const rr = z.r * (((z.t * 0.8 + k / 3) % 1));
+            g.strokeEllipse(z.x, z.y, rr * 2, rr * 1.6);
+          }
+          g.fillStyle(0x140c1c, sing ? 0.8 : 0.5);
+          g.fillCircle(z.x, z.y - 4, sing ? 9 : 5);
+          for (let k = 0; k < (sing ? 4 : 2); k++) {
+            const a = Math.random() * Math.PI * 2;
+            const rr = z.r * (0.6 + Math.random() * 0.4);
+            this.w.fx.spawn(z.x + Math.cos(a) * rr, z.y + Math.sin(a) * rr * 0.8, -Math.cos(a) * rr * 1.5, -Math.sin(a) * rr * 1.2, sing ? 0xff7ad8 : 0xd890ff, 0.5, 1, 0);
+          }
+          for (const e of this.enemies.inCircle(z.x, z.y, z.r, this.hitBuf)) {
+            if (e.def.boss) continue;
+            const dx = z.x - e.x;
+            const dy = z.y - e.y;
+            const d = Math.hypot(dx, dy) || 1;
+            e.kx += (dx / d) * pull * dt * 6 / e.def.mass;
+            e.ky += (dy / d) * pull * dt * 6 / e.def.mass;
+          }
+          z.tick -= dt;
+          if (z.tick <= 0) {
+            z.tick = 0.25;
+            for (const e of this.enemies.inCircle(z.x, z.y, z.r * 0.5, this.hitBuf).slice()) this.hit(e, z.dmg * 0.25, 'arcane', sing ? 'arcane_singularity' : 'gravity_vortex');
+          }
+          if (z.t >= z.dur) {
+            if (sing) {
+              this.w.fx.burst(z.x, z.y, 0xff7ad8, 60, 240, 0.7, 2);
+              this.w.fx.flash(0xff7ad8, 0.4, 200);
+              this.w.fx.shake(6);
+              this.w.sfx('explosion');
+              for (const e of this.enemies.inCircle(z.x, z.y, z.r * 0.7, this.hitBuf).slice()) {
+                const dx = e.x - z.x;
+                const dy = e.y - z.y;
+                const d = Math.hypot(dx, dy) || 1;
+                this.hit(e, z.dmg * 2, 'arcane', 'arcane_singularity', (dx / d) * 200, (dy / d) * 200);
+              }
+            } else this.unstable(z.x, z.y, 'gravity_vortex');
+          }
+          break;
+        }
+        case 'fire_ground': {
+          // Burning ground left by dragons: always visible, hurts while you stand in it.
+          g.fillStyle(0xff5a10, 0.18 * (1 - f * 0.6));
+          g.fillEllipse(z.x, z.y, z.r * 2, z.r * 1.4);
+          if (Math.random() < dt * 14) this.w.fx.spawn(z.x + (Math.random() - 0.5) * z.r * 1.6, z.y + (Math.random() - 0.5) * z.r, 0, -26, Math.random() < 0.4 ? 0xffd060 : 0xff6a1c, 0.45, 1.5);
+          z.tick -= dt;
+          if (z.tick <= 0) {
+            z.tick = 0.5;
+            const dx = (pl.x - z.x) / z.r;
+            const dy = (pl.y - z.y) / (z.r * 0.7);
+            if (dx * dx + dy * dy <= 1) this.w.damagePlayer(z.dmg, z.x, z.y);
+          }
+          break;
+        }
+        case 'beam': {
+          // Void beam: thin telegraph line, then a damaging beam for the last 0.35s.
+          const ang = z.angle ?? 0;
+          const live = z.t > z.dur - 0.35;
+          const len = 600;
+          const x2 = z.x + Math.cos(ang) * len;
+          const y2 = z.y + Math.sin(ang) * len;
+          if (!live) {
+            g.lineStyle(1, 0xff5ad8, 0.3 + f * 0.7);
+            g.lineBetween(z.x, z.y, x2, y2);
+          } else {
+            g.lineStyle(z.r * 2, 0xb05aff, 0.8);
+            g.lineBetween(z.x, z.y, x2, y2);
+            g.lineStyle(3, 0xffffff, 0.9);
+            g.lineBetween(z.x, z.y, x2, y2);
+            if (!z.done) {
+              const px = pl.x - z.x;
+              const py = pl.y - 7 - z.y;
+              const along = px * Math.cos(ang) + py * Math.sin(ang);
+              const across = Math.abs(-px * Math.sin(ang) + py * Math.cos(ang));
+              if (along > 0 && across < z.r + pl.radius) {
+                if (this.w.damagePlayer(z.dmg, z.x, z.y)) z.done = true;
+              } else if (along > 0 && across < z.r + 18 && !z.b) {
+                z.b = 1;
+                this.w.addPanic(PANIC.fill.nearMiss);
+              }
+            }
+          }
+          break;
+        }
+        case 'cone':
+          drawCone(g, z.x, z.y, z.angle ?? 0, z.a, z.r, 0xff8a1c, 0.2 * (1 - f));
+          void inCone;
+          break;
         case 'shock':
           break;
       }
@@ -717,6 +1009,54 @@ export class Combat {
         z.sprite?.destroy();
         this.zones.splice(i, 1);
       }
+    }
+  }
+
+  private unstable(x: number, y: number, spell: SpellId) {
+    const u = this.w.build.mod('unstable');
+    if (!u) return;
+    this.w.fx.burst(x, y, 0xff7ad8, 30, 140, 0.5, 1.5);
+    this.w.fx.ring(x, y, 40, 0xff7ad8, 0.3);
+    this.w.sfx('explosion');
+    for (const e of this.enemies.inCircle(x, y, 44, this.hitBuf).slice()) this.hit(e, 40 * u, 'arcane', spell);
+  }
+
+  /** Dragon breath (Heart of the Dragon). */
+  dragonBreath() {
+    const pl = this.w.player;
+    const ang = Math.atan2(pl.aimY, pl.aimX);
+    const z = this.addZone({ kind: 'cone', x: pl.x, y: pl.y - 8, r: 80, dur: 0.5, a: 0.45, angle: ang });
+    void z;
+    this.w.fx.cone(pl.x, pl.y - 10, ang, 0.9, 0xff8a1c, 40, 180, 0.45, 2);
+    for (const e of this.enemies.inCircle(pl.x, pl.y, 80, this.hitBuf).slice()) {
+      if (inCone(e.x, e.y, pl.x, pl.y - 8, ang, 0.5, 86)) {
+        this.hit(e, 30, 'fire', null);
+        if (e.active) {
+          e.burnDps = Math.max(e.burnDps, 8);
+          e.burnT = 3;
+        }
+      }
+    }
+    this.w.sfx('cast_fire');
+  }
+
+  /** Robe of Eternal Frost pulse. */
+  frostPulse() {
+    const pl = this.w.player;
+    this.w.fx.ring(pl.x, pl.y - 4, 60, 0xaaf0ff, 0.35);
+    for (const e of this.enemies.inCircle(pl.x, pl.y, 60, this.hitBuf).slice()) {
+      this.hit(e, 10, 'frost', null, 0, 0, false);
+      if (e.active) this.enemies.freeze(e, 1.2);
+    }
+    this.w.sfx('freeze');
+  }
+
+  /** Thorns: burst when the player is struck. */
+  thornBurst(rank: number) {
+    const pl = this.w.player;
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2;
+      this.firePlayer('thorn_shot', pl.x, pl.y - 8, a, { speed: 200, dmg: 20 * rank, r: 3, life: 0.4, texture: 'p_thorn', element: 'nature' });
     }
   }
 

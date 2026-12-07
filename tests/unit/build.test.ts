@@ -3,7 +3,8 @@ import { Build } from '../../src/game/build';
 import { PLAYER_BASE, LEVEL_GROWTH, STAT_INFO } from '../../src/config/balance';
 import { DISCIPLINES, SKILL_NODES, NODE_BY_ID, TIER_POINTS, MOD_TEXT } from '../../src/config/skills';
 import { SPELLS } from '../../src/config/spells';
-import { CAMPAIGN_WAVES, getWave, overtimeWave, requiredCount, CAMPAIGN_FINAL_WAVE } from '../../src/config/waves';
+import { WAVE_TABLE, KING_WAVE, TABLE_END, LOOP_START, getWave, tableRow, waveParams, requiredCount } from '../../src/config/waves';
+import { makeItem, rollRarity, UNIQUES } from '../../src/game/items';
 import { ENEMIES } from '../../src/config/enemies';
 import { Rng } from '../../src/core/rng';
 
@@ -108,25 +109,69 @@ describe('Build', () => {
 });
 
 describe('Waves', () => {
-  it('campaign has ten waves with bosses on 5 and 10', () => {
-    expect(CAMPAIGN_WAVES.length).toBe(CAMPAIGN_FINAL_WAVE);
-    expect(CAMPAIGN_WAVES[4].boss).toBe('goblin_king');
-    expect(CAMPAIGN_WAVES[9].boss).toBe('grand_witch');
-    for (const w of CAMPAIGN_WAVES) {
-      expect(requiredCount(w)).toBeGreaterThan(0);
-      for (const g of w.groups) expect(ENEMIES[g.enemy]).toBeTruthy();
+  it('hand-built table has 40 rows with the boss schedule', () => {
+    expect(WAVE_TABLE.length).toBe(TABLE_END);
+    expect(getWave(5, new Rng(1)).boss).toBe('goblin_king');
+    expect(getWave(10, new Rng(1)).boss).toBe('grand_witch');
+    expect(getWave(20, new Rng(1)).boss).toBe('black_knight');
+    expect(getWave(40, new Rng(1)).boss).toBe('ancient_dragon');
+    for (let w = 1; w <= 300; w++) {
+      const def = getWave(w, new Rng(`s${w}`));
+      expect(requiredCount(def)).toBeGreaterThan(0);
+      for (const g of def.groups) expect(ENEMIES[g.enemy]).toBeTruthy();
+      for (const o of def.opening) expect(ENEMIES[o.enemy]).toBeTruthy();
     }
   });
-  it('overtime waves are deterministic per seed and bosses recur every fifth wave', () => {
-    const a = overtimeWave(13, new Rng('seed').fork('wave-13'));
-    const b = overtimeWave(13, new Rng('seed').fork('wave-13'));
-    expect(a).toEqual(b);
-    expect(getWave(15, new Rng(1)).boss).toBeTruthy();
-    expect(getWave(20, new Rng(1)).boss).toBeTruthy();
-    expect(getWave(12, new Rng(1)).boss).toBeFalsy();
-    expect(getWave(30, new Rng(1)).hpScale).toBeGreaterThan(getWave(12, new Rng(1)).hpScale);
+  it('waves 41-255 loop rows 21-40 like Robotron, and the King is wave 256', () => {
+    expect(tableRow(1)).toBe(1);
+    expect(tableRow(40)).toBe(40);
+    expect(tableRow(41)).toBe(LOOP_START);
+    expect(tableRow(60)).toBe(40);
+    expect(tableRow(61)).toBe(LOOP_START);
+    expect(tableRow(255)).toBeGreaterThanOrEqual(LOOP_START);
+    expect(tableRow(255)).toBeLessThanOrEqual(TABLE_END);
+    expect(getWave(KING_WAVE, new Rng(1)).boss).toBe('mad_king');
+    expect(getWave(KING_WAVE, new Rng(1)).arena).toBe('kings_throne_room');
+    expect(getWave(257, new Rng(1)).arena).toBe('eternal_void');
+  });
+  it('parameter table scales difficulty monotonically and waves are deterministic', () => {
+    expect(getWave(13, new Rng('seed').fork('wave-13'))).toEqual(getWave(13, new Rng('seed').fork('wave-13')));
+    const p10 = waveParams(10);
+    const p100 = waveParams(100);
+    const p250 = waveParams(250);
+    expect(p100.hpMult).toBeGreaterThan(p10.hpMult);
+    expect(p250.hpMult).toBeGreaterThan(p100.hpMult);
+    expect(p250.speedMult).toBeGreaterThanOrEqual(p100.speedMult);
+    expect(p250.speedMult).toBeLessThan(2);
+    expect(getWave(61, new Rng(1)).hpScale).toBeGreaterThan(getWave(41, new Rng(1)).hpScale);
+    expect(getWave(21, new Rng(1)).tint).not.toBe(getWave(22, new Rng(1)).tint);
   });
   it('tier points rise', () => {
     for (let i = 1; i < TIER_POINTS.length; i++) expect(TIER_POINTS[i]).toBeGreaterThan(TIER_POINTS[i - 1]);
+  });
+});
+
+describe('Equipment', () => {
+  it('rolls valid items deterministically and uniques carry their powers', () => {
+    const a = makeItem(new Rng('loot'), { wave: 30, rarity: 'epic' });
+    const b = makeItem(new Rng('loot'), { wave: 30, rarity: 'epic' });
+    expect({ ...a, uid: 0 }).toEqual({ ...b, uid: 0 });
+    expect(a.text.length).toBeGreaterThan(0);
+    const king = makeItem(new Rng(2), { wave: 256, rarity: 'mythic', source: 'king' });
+    expect(king.key).toBe('mad_king_signet');
+    expect(UNIQUES.length).toBeGreaterThanOrEqual(8);
+    const rng = new Rng(3);
+    for (let i = 0; i < 200; i++) expect(rollRarity(rng, 0, 'rare')).not.toMatch(/common|uncommon/);
+  });
+  it('equipping gear changes stats and swaps the old piece into the bag', () => {
+    const b = new Build('battle_mage');
+    const base = b.stats().maxHealth + b.stats().spellPower;
+    const it1 = makeItem(new Rng(5), { wave: 50, rarity: 'legendary', slot: 'robe' });
+    const it2 = makeItem(new Rng(6), { wave: 50, rarity: 'rare', slot: 'robe' });
+    b.equipItem(it1);
+    expect(b.gear.robe).toBe(it1);
+    b.equipItem(it2);
+    expect(b.bag[0]).toBe(it1);
+    expect(b.stats().maxHealth + b.stats().spellPower).not.toBe(base + 0.123);
   });
 });

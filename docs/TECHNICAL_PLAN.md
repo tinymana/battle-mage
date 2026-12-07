@@ -25,19 +25,34 @@
 ## Combat model
 `damage = base × (1 + perRank × (rank−1)) × spellPower × elementBonus × versatility × panic`, crit roll (`critChance` + Kindling vs burning) × `critDamage`, then shatter bonus vs frozen, armor on the player side `× 100/(100+armor)`. On-hit effects: burn (DoT), chill stacks → freeze, explode, chain, overload nova. Zones handle walls, cones, storms, orbs, meteors and **all enemy telegraphs** (smash, leap, curse zones, spawn portals/burrows) so every hazard is drawn before it resolves.
 
-## Waves
-`WaveDirector` schedules spawn bursts per group (`count`, `burst`, `interval`, `delay`, `entry`), defers spawns above `maxAlive`, and completes a wave when required enemies (not summons) are gone, including enemies still emerging from portals. Waves 1–10 are authored; the Mad King sits at `KING_WAVE = 256`; waves in between are currently generated deterministically from the run seed with elite modifiers; bosses recur every fifth wave.
+## Waves (Robotron-style, `src/config/waves.ts`)
+Modelled on how Robotron: 2084 handled 255 waves, rebuilt as data:
+- **Roster table** — `WAVE_TABLE` holds 40 hand-built rows (`R(row, title, arena, cadence, roster, {boss, bossHp, champions})`). Acts are 10 waves (forest, courtyard, graveyard, lair); inside each act a 5-wave cadence (standard → heavy/ranged → swarm → champion/boss) sets the rhythm.
+- **Loop** — `tableRow(wave)` maps waves 41–255 onto rows 21–40 (`LOOP_START`..`TABLE_END`), exactly like the arcade's back half repeating. `KING_WAVE = 256` uses `KING_ROW`; 257+ is `chaosWave()` (Eternal Void, a boss every 10th wave from `CHAOS_BOSSES`).
+- **Parameter table** — `waveParams(wave, cadence)` returns `hpMult, speedMult, damageMult, attackRate, intervalMult, countMult, eliteChance, opening`. It is the per-wave difficulty dial (the arcade's speed/difficulty tables); the loop gets meaner each time round while rosters stay readable. Speed is capped well below 2×.
+- **Placement** — `opening` places a share of the roster at random spots via a short white "warp" telegraph, never inside a 90 px safe ring around the player; the rest stream in from edges, gates, portals and burrows.
+- **Identity** — `waveTint(wave)` rotates the arena border colour every wave; arenas change per act with a fade.
+
+`WaveDirector` (src/game/waves.ts) schedules bursts per group, forms royal guards into shield-wall squads (leader + slot offsets), marks champions, spawns the boss with `hpScale = bossHp / params.hpMult`, defers spawns above `maxAlive`, and completes a wave when every required enemy (including ones still emerging) is gone.
+
+## Hazards (`src/game/hazards.ts`, `src/art/arena2.ts`)
+`arenaLayout(key)` deterministically places pools, rune traps and barrels away from the centre and the gates; the painter and the HazardSystem read the same layout, so what you see is what hurts. Pools damage on a 0.5 s tick (dash is immune), runes arm for 1.1 s with a growing glow, falling rocks mark the ground 1.3 s ahead, barrels chain-explode when shot. Hazards hurt enemies too (flyers and bosses ignore pools).
+
+## Equipment (`src/game/items.ts`)
+`makeItem(rng, {wave, rarity, slot?, source?})` rolls a base + implicit + rarity-scaled affixes; legendaries/mythics pick from `UNIQUES` with flags read by GameScene (`frostPulse`, `dragonBreath`, `voidEye`). Gear stats/mods merge into `Build.stats()/mods()`.
+
+## Global leaderboard (`src/net/leaderboard.ts`)
+Supabase RPC only: `battlemage_submit` (server-side sanitising + plausibility: `seconds >= (wave-1)*6`, `score <= wave*400000`, daily date ±1 day) and `battlemage_top(board, order, limit, day)` (best per name). RLS on, no table policies. Run ids are `crypto.randomUUID()` so a run can only be counted once.
 
 ## Randomness
 Three seeded streams per run (`spawn`, `loot`, `ai`) from the run seed; the Daily Challenge seed is the UTC date, so waves and drops match for everyone. Cosmetic randomness uses `Math.random`.
 
 ## Persistence
-`battle-mage.save` in localStorage, versioned with a migration table and deep-merge with defaults. Stores settings, standard and daily records (separately), top-10 runs, career totals, Arcane Essence, bestiary, spellbook. Debug-cheat runs never save.
+`battle-mage.save` in localStorage, versioned with a migration table and deep-merge with defaults. Stores settings, standard and daily records (separately, incl. Fastest King), top-10 runs, career totals, Arcane Essence, bestiary, spellbook, discovered gear and the wizard name. Debug-cheat runs never save.
 
 ## Extensibility hooks (later phases)
 - New discipline = add 12 nodes to `SKILL_NODES` + spells in `SPELLS`; UI tabs already render it.
 - New enemy = definition in `ENEMIES` + a behaviour case; bestiary picks it up.
 - New arena = painter or PNG in `ARENAS`; hazards plug into the zone system.
 - Equipment = stat/mod sources merged in `Build.stats()/mods()`.
-- Leaderboards = `RemoteLeaderboard` behind `VITE_LEADERBOARD_URL`.
 - Final art/audio = manifest + `AUDIO_FILES` overrides.

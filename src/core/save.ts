@@ -61,6 +61,8 @@ export interface SaveData {
   bestiary: Record<string, { seen: number; killed: number }>;
   spellbook: { fusions: string[]; spellsLearned: string[] };
   collection: string[];
+  /** Name shown on the global Top Wiz board. Empty until the player picks one. */
+  wizardName: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -90,6 +92,7 @@ export function defaultSave(): SaveData {
     bestiary: {},
     spellbook: { fusions: [], spellsLearned: [] },
     collection: [],
+    wizardName: '',
   };
 }
 
@@ -125,6 +128,7 @@ export function migrate(raw: unknown): SaveData {
     bestiary: { ...(d.bestiary ?? {}) },
     spellbook: { ...base.spellbook, ...(d.spellbook ?? {}) },
     collection: Array.isArray(d.collection) ? d.collection : [],
+    wizardName: typeof d.wizardName === 'string' ? d.wizardName : '',
   };
 }
 

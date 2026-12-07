@@ -1,140 +1,246 @@
 /**
- * Wave progression. Waves 1-10 are hand-authored (Phase 1 campaign).
- * The Mad King waits at wave 256 (KING_WAVE). Until later phases author the
- * eras in between, waves 11+ are generated "Overtime" remixes from the same roster with
- * elite modifiers and recurring bosses, until later phases add the
- * Royal Army, Dragon Age and the King.
+ * Wave progression, built the way Robotron: 2084 does it:
+ *
+ *  1. A hardcoded ROSTER TABLE for waves 1–40: exact enemy counts per wave,
+ *     on a repeating 5-wave cadence (x1/x3 standard, x2/x7 heavy, x4/x9 swarm,
+ *     x6/x8 ranged & casters, x5 champion, x0 boss).
+ *  2. A PARAMETER TABLE applied on top: enemies get tougher, faster, hit harder,
+ *     attack more often and arrive quicker as the wave count rises.
+ *  3. After wave 40 the table LOOPS rows 21–40 until wave 255, with the
+ *     parameters still climbing on every loop (Robotron loops 21–40 to 255).
+ *  4. Wave 256 is the Mad King — the wave Robotron never had (its counter rolls
+ *     back to 1 after 255). Waves 257+ are ETERNAL CHAOS: procedural remixes.
+ *  5. Placement is procedural: part of each roster materialises at random spots
+ *     outside a safe zone round the player; the rest pours in from the entrances.
  */
 import type { EnemyId, EntryKind } from './types';
 import { Rng } from '../core/rng';
 
+export type Cadence = 'standard' | 'heavy' | 'swarm' | 'ranged' | 'champion' | 'boss' | 'king' | 'chaos';
+export type ArenaKey = 'goblin_forest' | 'royal_courtyard' | 'haunted_graveyard' | 'dragons_lair' | 'kings_throne_room' | 'eternal_void';
+
+export const KING_WAVE = 256;
+/** Last wave of the hand-built table; rows LOOP_START..TABLE_END repeat after it. */
+export const TABLE_END = 40;
+export const LOOP_START = 21;
+/** Kept for the Phase 1 "campaign cleared" moment after the Grand Witch. */
+export const CAMPAIGN_FINAL_WAVE = 10;
+
+type Roster = Partial<Record<EnemyId, number>>;
+
+export interface WaveRow {
+  row: number;
+  title: string;
+  arena: ArenaKey;
+  cadence: Cadence;
+  roster: Roster;
+  boss?: EnemyId;
+  /** HP multiplier for the boss on this row (champion appearances are lighter). */
+  bossHp?: number;
+  /** Enemy types in this roster that arrive as elite champions (guaranteed loot). */
+  champions?: EnemyId[];
+}
+
+const R = (row: number, title: string, arena: ArenaKey, cadence: Cadence, roster: Roster, extra: Partial<WaveRow> = {}): WaveRow => ({ row, title, arena, cadence, roster, ...extra });
+const F: ArenaKey = 'goblin_forest';
+const C: ArenaKey = 'royal_courtyard';
+const G: ArenaKey = 'haunted_graveyard';
+const D: ArenaKey = 'dragons_lair';
+
+/** The roster table: rows 1–40. Counts are exact, like Robotron's ROM table. */
+export const WAVE_TABLE: WaveRow[] = [
+  // ── ACT I · Goblin Forest ──
+  R(1, 'Goblin Uprising', F, 'standard', { goblin: 22 }),
+  R(2, 'Goblin Uprising', F, 'heavy', { goblin: 40, goblin_archer: 8 }),
+  R(3, 'Goblin Uprising', F, 'standard', { goblin: 70, goblin_archer: 10, skeleton: 13 }),
+  R(4, 'Goblin Uprising', F, 'swarm', { goblin: 80, goblin_archer: 15, skeleton: 20 }),
+  R(5, 'The Goblin King', F, 'boss', { goblin: 12 }, { boss: 'goblin_king' }),
+  R(6, 'Orc Invasion', F, 'ranged', { orc: 10, goblin: 55, skeleton: 15 }),
+  R(7, 'Orc Invasion', F, 'heavy', { orc: 15, goblin: 68, goblin_archer: 15, witch: 3 }),
+  R(8, 'Orc Invasion', F, 'ranged', { orc: 20, skeleton: 38, goblin: 60, witch: 4 }),
+  R(9, 'Orc Invasion', F, 'swarm', { orc: 28, goblin: 100, goblin_archer: 20, skeleton: 25, witch: 5 }),
+  R(10, 'The Grand Witch', F, 'boss', {}, { boss: 'grand_witch' }),
+  // ── ACT II · Royal Courtyard ──
+  R(11, 'The Royal Army', C, 'standard', { knight: 8, royal_archer: 10, goblin: 40 }),
+  R(12, 'The Royal Army', C, 'heavy', { knight: 14, troll: 2, royal_guard: 8, goblin: 30 }),
+  R(13, 'The Royal Army', C, 'standard', { royal_guard: 12, royal_archer: 14, knight: 6, orc: 8 }),
+  R(14, 'The Royal Army', C, 'swarm', { goblin: 90, imp: 20, royal_archer: 8, knight: 6 }),
+  R(15, 'Troll Champions', C, 'champion', { troll: 3, royal_guard: 12, knight: 8 }, { champions: ['troll'] }),
+  R(16, 'The Royal Army', C, 'ranged', { royal_archer: 24, witch: 4, royal_guard: 8, knight: 6 }),
+  R(17, 'The Royal Army', C, 'heavy', { troll: 4, knight: 16, royal_guard: 12 }),
+  R(18, 'The Royal Army', C, 'ranged', { royal_archer: 26, necromancer: 2, skeleton: 20, royal_guard: 8 }),
+  R(19, 'The Royal Army', C, 'swarm', { goblin: 110, knight: 12, royal_archer: 16, royal_guard: 12 }),
+  R(20, 'The Black Knight', C, 'boss', { knight: 6 }, { boss: 'black_knight' }),
+  // ── ACT III · Haunted Graveyard ──
+  R(21, 'The Restless Dead', G, 'standard', { skeleton: 40, necromancer: 2, assassin: 4, goblin: 30 }),
+  R(22, 'The Restless Dead', G, 'heavy', { troll: 4, skeleton: 30, knight: 10, orc: 10 }),
+  R(23, 'The Restless Dead', G, 'standard', { assassin: 8, skeleton: 40, witch: 4, necromancer: 2 }),
+  R(24, 'The Restless Dead', G, 'swarm', { skeleton: 90, imp: 30, necromancer: 3 }),
+  R(25, 'The Black Knight Rides', G, 'champion', { skeleton: 30, knight: 6 }, { boss: 'black_knight', bossHp: 0.6, champions: ['knight'] }),
+  R(26, 'The Restless Dead', G, 'ranged', { necromancer: 5, royal_archer: 20, witch: 5, skeleton: 30 }),
+  R(27, 'The Restless Dead', G, 'heavy', { troll: 6, orc: 20, knight: 12, assassin: 6 }),
+  R(28, 'The Restless Dead', G, 'ranged', { witch: 8, necromancer: 4, royal_archer: 20, imp: 20 }),
+  R(29, 'The Restless Dead', G, 'swarm', { skeleton: 120, goblin: 60, assassin: 10, necromancer: 4 }),
+  R(30, 'The Grand Witch Returns', G, 'boss', { necromancer: 3 }, { boss: 'grand_witch' }),
+  // ── ACT IV · Dragon's Lair ──
+  R(31, 'Dragon Age', D, 'standard', { dragon: 2, orc: 20, goblin: 50, royal_archer: 10 }),
+  R(32, 'Dragon Age', D, 'heavy', { dragon: 3, troll: 5, knight: 12 }),
+  R(33, 'Dragon Age', D, 'standard', { dragon: 3, assassin: 10, royal_guard: 12, skeleton: 30 }),
+  R(34, 'Dragon Age', D, 'swarm', { goblin: 120, imp: 40, dragon: 3 }),
+  R(35, 'The Goblin King Returns', D, 'champion', { dragon: 2, goblin: 40 }, { boss: 'goblin_king', bossHp: 0.8, champions: ['dragon'] }),
+  R(36, 'Dragon Age', D, 'ranged', { dragon: 4, royal_archer: 24, necromancer: 4, witch: 4 }),
+  R(37, 'Dragon Age', D, 'heavy', { dragon: 4, troll: 6, royal_guard: 16, knight: 12 }),
+  R(38, 'Dragon Age', D, 'ranged', { dragon: 5, witch: 6, royal_archer: 24, assassin: 8 }),
+  R(39, 'Dragon Age', D, 'swarm', { dragon: 5, goblin: 120, skeleton: 60, knight: 12 }),
+  R(40, 'The Ancient Dragon', D, 'boss', { dragon: 2 }, { boss: 'ancient_dragon' }),
+];
+
+export const KING_ROW: WaveRow = R(KING_WAVE, 'The Mad King', 'kings_throne_room', 'king', { royal_guard: 12 }, { boss: 'mad_king' });
+
+/** Which table row a wave uses. 1–40 direct; 41–255 loop rows 21–40; 256 King; 257+ chaos (null). */
+export function tableRow(wave: number): number | null {
+  if (wave <= TABLE_END) return wave;
+  if (wave < KING_WAVE) return LOOP_START + ((wave - LOOP_START) % (TABLE_END - LOOP_START + 1));
+  return null;
+}
+
+/** How many times the player has gone round the 21–40 loop (0 before wave 41). */
+export function loopIndex(wave: number): number {
+  return wave <= TABLE_END ? 0 : Math.floor((Math.min(wave, KING_WAVE) - LOOP_START) / (TABLE_END - LOOP_START + 1));
+}
+
+/** Per-wave behaviour parameters (Robotron's second table). */
+export interface WaveParams {
+  hpMult: number;
+  speedMult: number;
+  damageMult: number;
+  /** Enemy attack cooldowns are divided by this. */
+  attackRate: number;
+  /** Spawn burst intervals are multiplied by this. */
+  intervalMult: number;
+  countMult: number;
+  eliteChance: number;
+  /** Share of the roster that materialises at random spots when the wave begins. */
+  opening: number;
+}
+
+const OPENING: Record<Cadence, number> = { standard: 0.4, heavy: 0.3, swarm: 0.5, ranged: 0.35, champion: 0.25, boss: 0.15, king: 0, chaos: 0.45 };
+
+export function waveParams(wave: number, cadence: Cadence = 'standard'): WaveParams {
+  const w = Math.max(1, wave);
+  const L = loopIndex(w);
+  const chaos = Math.max(0, w - KING_WAVE);
+  return {
+    hpMult: (1 + 0.014 * (Math.min(w, TABLE_END) - 1)) * (1 + 0.16 * L) * (1 + 0.05 * chaos),
+    speedMult: Math.min(1.55, 1 + 0.004 * (w - 1)),
+    damageMult: Math.min(3.2, 1 + 0.012 * (w - 1)),
+    attackRate: Math.min(1.8, 1 + 0.004 * (w - 1)),
+    intervalMult: Math.max(0.45, 1 - 0.003 * (w - 1)),
+    countMult: 1 + Math.min(0.6, 0.03 * L) + Math.min(1, 0.02 * chaos),
+    eliteChance: w <= 10 ? 0 : Math.min(0.4, 0.02 + 0.0025 * (w - 10)),
+    opening: w === 1 ? 0.3 : OPENING[cadence],
+  };
+}
+
+/** Robotron rotated its border colour every wave; we do too. */
+const BORDER_COLORS = [0x9b5cff, 0xffc83d, 0x6ad8ff, 0xff8a1c, 0x6cd040, 0xff5ad8, 0xff4a5a, 0xe8fbff];
+export function waveTint(wave: number): number {
+  return BORDER_COLORS[(wave - 1) % BORDER_COLORS.length];
+}
+
 export interface SpawnGroup {
   enemy: EnemyId;
   count: number;
-  /** Enemies released per spawn burst. */
   burst: number;
-  /** Seconds between bursts. */
   interval: number;
-  /** Seconds after wave start before the first burst. */
   delay: number;
   entry: EntryKind;
-  /** Chance per enemy to roll an elite modifier. */
   eliteChance?: number;
 }
 
 export interface WaveDef {
   wave: number;
+  row: number | null;
   title: string;
-  arena: string;
+  arena: ArenaKey;
+  cadence: Cadence;
   boss?: EnemyId;
+  bossHp: number;
+  champions: EnemyId[];
+  /** Enemies that materialise at random places when the wave begins. */
+  opening: { enemy: EnemyId; count: number }[];
+  /** The rest, streamed in from the entrances. */
   groups: SpawnGroup[];
-  /** Multiplier on enemy HP for this wave. */
+  params: WaveParams;
+  /** Legacy alias for params.hpMult. */
   hpScale: number;
+  tint: number;
 }
 
-const g = (enemy: EnemyId, count: number, burst: number, interval: number, delay: number, entry: EntryKind, eliteChance = 0): SpawnGroup => ({
-  enemy, count, burst, interval, delay, entry, eliteChance,
-});
+/** Where each enemy type prefers to come from, and how many per burst. */
+const ENTRY: Partial<Record<EnemyId, { entry: EntryKind; burst: number; interval: number }>> = {
+  goblin: { entry: 'edge', burst: 8, interval: 1.6 },
+  goblin_archer: { entry: 'gate', burst: 3, interval: 3.2 },
+  skeleton: { entry: 'burrow', burst: 5, interval: 2.6 },
+  orc: { entry: 'gate', burst: 3, interval: 3.8 },
+  witch: { entry: 'portal', burst: 1, interval: 6.5 },
+  imp: { entry: 'portal', burst: 6, interval: 2.4 },
+  knight: { entry: 'gate', burst: 3, interval: 3.6 },
+  royal_archer: { entry: 'edge', burst: 4, interval: 3.2 },
+  royal_guard: { entry: 'gate', burst: 4, interval: 5 },
+  troll: { entry: 'gate', burst: 1, interval: 7 },
+  assassin: { entry: 'warp', burst: 2, interval: 4.5 },
+  necromancer: { entry: 'portal', burst: 1, interval: 7 },
+  dragon: { entry: 'edge', burst: 1, interval: 6.5 },
+};
 
-export const CAMPAIGN_WAVES: WaveDef[] = [
-  { wave: 1, title: 'Goblin Uprising', arena: 'goblin_forest', hpScale: 1, groups: [
-    g('goblin', 22, 4, 1.8, 0, 'edge'),
-  ] },
-  { wave: 2, title: 'Goblin Uprising', arena: 'goblin_forest', hpScale: 1, groups: [
-    g('goblin', 40, 5, 1.6, 0, 'edge'),
-    g('goblin_archer', 8, 2, 4, 4, 'gate'),
-  ] },
-  { wave: 3, title: 'Goblin Uprising', arena: 'goblin_forest', hpScale: 1.05, groups: [
-    g('goblin', 50, 6, 1.6, 0, 'edge'),
-    g('goblin', 20, 4, 3, 6, 'burrow'),
-    g('goblin_archer', 10, 2, 3.5, 3, 'gate'),
-    g('skeleton', 12, 2, 3, 8, 'burrow'),
-  ] },
-  { wave: 4, title: 'Goblin Uprising', arena: 'goblin_forest', hpScale: 1.1, groups: [
-    g('goblin', 80, 8, 1.5, 0, 'edge'),
-    g('goblin_archer', 15, 3, 3, 2, 'gate'),
-    g('skeleton', 20, 4, 3, 5, 'burrow'),
-  ] },
-  { wave: 5, title: 'The Goblin King', arena: 'goblin_forest', hpScale: 1, boss: 'goblin_king', groups: [
-    g('goblin', 15, 6, 6, 3, 'edge'),
-  ] },
-  { wave: 6, title: 'Orc Invasion', arena: 'goblin_forest', hpScale: 1.1, groups: [
-    g('orc', 10, 2, 4, 0, 'gate'),
-    g('goblin', 55, 6, 1.8, 2, 'edge'),
-    g('skeleton', 15, 3, 3.5, 6, 'burrow'),
-  ] },
-  { wave: 7, title: 'Orc Invasion', arena: 'goblin_forest', hpScale: 1.15, groups: [
-    g('orc', 15, 3, 4, 0, 'gate'),
-    g('goblin', 68, 9, 1.8, 1, 'edge'),
-    g('goblin_archer', 15, 3, 3.5, 4, 'edge'),
-    g('witch', 2, 1, 8, 6, 'portal'),
-  ] },
-  { wave: 8, title: 'Orc Invasion', arena: 'goblin_forest', hpScale: 1.2, groups: [
-    g('orc', 20, 4, 4, 0, 'gate'),
-    g('skeleton', 38, 6, 2.5, 2, 'burrow'),
-    g('goblin', 60, 8, 1.6, 3, 'edge'),
-    g('witch', 4, 1, 7, 5, 'portal'),
-  ] },
-  { wave: 9, title: 'Orc Invasion', arena: 'goblin_forest', hpScale: 1.25, groups: [
-    g('orc', 28, 4, 3.5, 0, 'gate'),
-    g('goblin', 100, 10, 1.4, 0, 'edge'),
-    g('goblin_archer', 20, 4, 3, 3, 'edge'),
-    g('skeleton', 25, 5, 3, 4, 'burrow'),
-    g('witch', 5, 1, 6, 6, 'portal'),
-  ] },
-  { wave: 10, title: 'The Grand Witch', arena: 'goblin_forest', hpScale: 1, boss: 'grand_witch', groups: [] },
-];
+/** Never materialised inside the arena at wave start (they make an entrance). */
+const NO_OPENING = new Set<EnemyId>(['dragon', 'troll', 'royal_guard', 'king_captain', 'necromancer', 'witch']);
 
-export const CAMPAIGN_FINAL_WAVE = CAMPAIGN_WAVES.length;
-
-/** The Mad King waits at wave 256 — the arcade kill-screen number. Eternal Chaos follows. */
-export const KING_WAVE = 256;
-
-const OVERTIME_POOL: { enemy: EnemyId; cost: number; entry: EntryKind; burst: number }[] = [
-  { enemy: 'goblin', cost: 1, entry: 'edge', burst: 10 },
-  { enemy: 'goblin_archer', cost: 2, entry: 'gate', burst: 4 },
-  { enemy: 'skeleton', cost: 2.5, entry: 'burrow', burst: 6 },
-  { enemy: 'orc', cost: 6, entry: 'gate', burst: 4 },
-  { enemy: 'witch', cost: 10, entry: 'portal', burst: 1 },
-];
-
-/** Generate a wave beyond the authored campaign. Deterministic for a given rng. */
-export function overtimeWave(wave: number, rng: Rng): WaveDef {
-  const over = wave - CAMPAIGN_FINAL_WAVE;
-  const hpScale = 1.25 + over * 0.12;
-  if (wave % 5 === 0) {
-    const boss: EnemyId = (wave / 5) % 2 === 1 ? 'goblin_king' : 'grand_witch';
-    return {
-      wave, title: boss === 'goblin_king' ? 'The Goblin King Returns' : 'The Grand Witch Returns', arena: 'goblin_forest', boss, hpScale,
-      groups: [g('orc', 4 + over, 2, 8, 6, 'gate', 0.3), g('goblin', 20 + over * 2, 8, 5, 2, 'edge', 0.2)],
-    };
-  }
-  let budget = 150 + over * 28;
-  const counts = new Map<EnemyId, number>();
-  const weights = OVERTIME_POOL.map((p) => (p.enemy === 'goblin' ? 4 : p.enemy === 'witch' ? 0.6 + over * 0.05 : 1.5));
-  while (budget > 0) {
-    const p = rng.weighted(OVERTIME_POOL, weights);
-    counts.set(p.enemy, (counts.get(p.enemy) ?? 0) + 1);
-    budget -= p.cost;
-  }
-  const eliteChance = Math.min(0.35, 0.05 + over * 0.025);
+function buildWave(wave: number, row: WaveRow, rng: Rng, arena: ArenaKey = row.arena): WaveDef {
+  const params = waveParams(wave, row.cadence);
+  const opening: WaveDef['opening'] = [];
   const groups: SpawnGroup[] = [];
   let delay = 0;
-  for (const p of OVERTIME_POOL) {
-    const n = counts.get(p.enemy);
-    if (!n) continue;
-    const titleEntry: EntryKind = rng.chance(0.3) ? rng.pick(['edge', 'gate', 'portal', 'burrow'] as EntryKind[]) : p.entry;
-    groups.push(g(p.enemy, n, p.burst, Math.max(0.9, 2.2 - over * 0.05), delay, titleEntry, eliteChance));
-    delay += rng.range(1, 3);
+  for (const [id, base] of Object.entries(row.roster) as [EnemyId, number][]) {
+    const count = Math.max(1, Math.round(base * (wave === row.row ? 1 : params.countMult)));
+    const e = ENTRY[id] ?? { entry: 'edge' as EntryKind, burst: 4, interval: 3 };
+    const open = NO_OPENING.has(id) ? 0 : Math.floor(count * params.opening);
+    if (open > 0) opening.push({ enemy: id, count: open });
+    const rest = count - open;
+    if (rest > 0) {
+      groups.push({ enemy: id, count: rest, burst: e.burst, interval: e.interval * params.intervalMult, delay, entry: e.entry, eliteChance: params.eliteChance });
+      delay += rng.range(0.8, 2.4);
+    }
   }
-  return { wave, title: 'Overtime', arena: 'goblin_forest', hpScale, groups };
+  return {
+    wave, row: row.row <= TABLE_END ? row.row : null, title: row.title, arena, cadence: row.cadence, boss: row.boss,
+    bossHp: (row.bossHp ?? 1) * params.hpMult,
+    champions: row.champions ?? [], opening, groups, params, hpScale: params.hpMult, tint: waveTint(wave),
+  };
+}
+
+const CHAOS_BOSSES: EnemyId[] = ['black_knight', 'ancient_dragon', 'grand_witch', 'goblin_king'];
+
+/** Eternal Chaos: two random rows smashed together, bosses every 10th wave. */
+function chaosWave(wave: number, rng: Rng): WaveDef {
+  const a = WAVE_TABLE[rng.int(10, TABLE_END - 1)];
+  const b = WAVE_TABLE[rng.int(10, TABLE_END - 1)];
+  const roster: Roster = {};
+  for (const r of [a.roster, b.roster]) for (const [k, v] of Object.entries(r) as [EnemyId, number][]) roster[k] = Math.round(((roster[k] ?? 0) + v) * 0.75);
+  const boss = wave % 10 === 0 ? rng.pick(CHAOS_BOSSES) : undefined;
+  const row = R(wave, boss ? 'Eternal Chaos · Boss' : 'Eternal Chaos', 'eternal_void', boss ? 'boss' : 'chaos', roster, { boss, champions: wave % 5 === 0 && !boss ? [rng.pick(Object.keys(roster) as EnemyId[])] : [] });
+  return buildWave(wave, row, rng, 'eternal_void');
 }
 
 export function getWave(wave: number, rng: Rng): WaveDef {
-  return wave <= CAMPAIGN_FINAL_WAVE ? CAMPAIGN_WAVES[wave - 1] : overtimeWave(wave, rng);
+  if (wave === KING_WAVE) return buildWave(wave, KING_ROW, rng);
+  if (wave > KING_WAVE) return chaosWave(wave, rng);
+  const row = WAVE_TABLE[tableRow(wave)! - 1];
+  return buildWave(wave, row, rng);
 }
 
-/** Number of non-summon enemies a wave requires the player to defeat (excluding boss-summoned adds). */
+/** Required (non-summon) enemies in a wave, boss included. */
 export function requiredCount(def: WaveDef): number {
-  return def.groups.reduce((n, grp) => n + grp.count, 0) + (def.boss ? 1 : 0);
+  return def.opening.reduce((n, o) => n + o.count, 0) + def.groups.reduce((n, g) => n + g.count, 0) + (def.boss ? 1 : 0);
 }

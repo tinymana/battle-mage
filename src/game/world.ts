@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { AnnouncerKey, SfxName, VoiceSlug } from '../audio/audio';
 import type { Rng } from '../core/rng';
+import type { WaveParams } from '../config/waves';
 import type { Element, SpellId, Stats } from '../config/types';
 import type { Build } from './build';
 import type { Fx } from './fx';
@@ -50,4 +51,10 @@ export interface World {
   voice(slug: VoiceSlug): void;
   callout(text: string, kind?: 'info' | 'warn' | 'big'): void;
   telegraph(): Phaser.GameObjects.Graphics;
+  /** Current wave's parameter-table values. */
+  waveParams(): WaveParams;
+  /** Summon allied creatures that fight for the player. */
+  summon(kind: 'skeleton' | 'wolf', x: number, y: number, count: number, dmg: number, life: number): void;
+  /** Player projectile hits a destructible arena object? */
+  hitBarrel(x: number, y: number, r: number): boolean;
 }

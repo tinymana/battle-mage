@@ -116,6 +116,9 @@ kbd { font-size: 9px; padding: 3px 5px; border: 2px solid var(--line); backgroun
 .disc.fire { border-color: #8a3a10; } .disc.fire h3 { color: var(--orange); }
 .disc.frost { border-color: #1f5a7a; } .disc.frost h3 { color: #7fe6ff; }
 .disc.lightning { border-color: #7a6a10; } .disc.lightning h3 { color: #ffe66a; }
+.disc.dark { border-color: #4a1a6a; } .disc.dark h3 { color: #c88aff; }
+.disc.nature { border-color: #2a6a1a; } .disc.nature h3 { color: #8aff6a; }
+.disc.arcane { border-color: #7a1a6a; } .disc.arcane h3 { color: #ff8ae0; }
 .disc.soon { opacity: 0.72; }
 .disc.soon .pill { margin-top: 12px; }
 .club-note { max-width: 860px; margin: 28px auto 0; text-align: center; color: var(--muted); }

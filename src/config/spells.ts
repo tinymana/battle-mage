@@ -37,7 +37,7 @@ export const SPELLS: Record<SpellId, SpellDef> = {
     rate: 4.2,
     manaCost: 0,
     damage: 9,
-    damagePerRank: 0,
+    damagePerRank: 0.2,
     speed: 270,
     radius: 3,
     life: 1.4,
@@ -217,6 +217,66 @@ export const SPELLS: Record<SpellId, SpellDef> = {
     duration: 6,
     color: 0xfffa9a,
     desc: 'The sky splits open: lightning strikes enemies across the arena.',
+  },
+  shadow_bolt: {
+    id: 'shadow_bolt', name: 'Shadow Bolt', element: 'dark', kind: 'bolt', discipline: 'dark',
+    rate: 3, manaCost: 2, damage: 13, damagePerRank: 0.22, speed: 240, radius: 4, life: 1.3, color: 0xb05aff,
+    desc: 'A seeking bolt of shadow. Feeds Life Steal and Soul Harvest.',
+  },
+  hex: {
+    id: 'hex', name: 'Hex', element: 'dark', kind: 'ability', discipline: 'dark',
+    cooldown: 7, manaCost: 18, damage: 12, damagePerRank: 0.25, radius: 54, duration: 5, color: 0x9a4aff,
+    desc: 'Curses everything in an area where you aim: hexed enemies are slowed and take 25% more damage.',
+  },
+  poison_cloud: {
+    id: 'poison_cloud', name: 'Poison Cloud', element: 'dark', kind: 'ability', discipline: 'dark',
+    cooldown: 8, manaCost: 22, damage: 18, damagePerRank: 0.25, radius: 46, duration: 6, color: 0x7ad040,
+    desc: 'A choking cloud where you aim that poisons everything inside (damage per second).',
+  },
+  raise_skeletons: {
+    id: 'raise_skeletons', name: 'Raise Skeletons', element: 'dark', kind: 'ability', discipline: 'dark',
+    cooldown: 12, manaCost: 30, damage: 9, damagePerRank: 0.2, count: 3, duration: 14, color: 0xc8f0d0,
+    desc: 'Raises skeleton warriors that fight for you. Extra ranks raise more and hit harder.',
+  },
+  army_of_the_dead: {
+    id: 'army_of_the_dead', name: 'Army of the Dead', element: 'dark', kind: 'ultimate', discipline: 'dark',
+    cooldown: 50, manaCost: 50, damage: 16, damagePerRank: 0.3, count: 12, duration: 12, color: 0xb05aff,
+    desc: 'The dead answer your call: a legion of skeletons floods the arena.',
+  },
+  thorn_shot: {
+    id: 'thorn_shot', name: 'Thorn Shot', element: 'nature', kind: 'bolt', discipline: 'nature',
+    rate: 2.8, manaCost: 2, damage: 11, damagePerRank: 0.22, speed: 260, radius: 3, pierce: 1, life: 1.1, color: 0x8ae050,
+    desc: 'Fires a piercing thorn. Pairs with Poison Projectiles.',
+  },
+  entangle: {
+    id: 'entangle', name: 'Entangling Roots', element: 'nature', kind: 'ability', discipline: 'nature',
+    cooldown: 7, manaCost: 20, damage: 14, damagePerRank: 0.25, radius: 52, duration: 2.2, color: 0x6cd040,
+    desc: 'Roots burst from the ground where you aim, holding enemies in place.',
+  },
+  summon_wolves: {
+    id: 'summon_wolves', name: 'Summon Wolves', element: 'nature', kind: 'ability', discipline: 'nature',
+    cooldown: 14, manaCost: 28, damage: 12, damagePerRank: 0.22, count: 2, duration: 16, color: 0xc8a070,
+    desc: 'Calls forest wolves to hunt at your side.',
+  },
+  wrath_of_nature: {
+    id: 'wrath_of_nature', name: 'Wrath of Nature', element: 'nature', kind: 'ultimate', discipline: 'nature',
+    cooldown: 50, manaCost: 50, damage: 60, damagePerRank: 0.35, duration: 3, color: 0x6cd040,
+    desc: 'The forest rises: vines erupt beneath every enemy, crushing and rooting them.',
+  },
+  arcane_orb: {
+    id: 'arcane_orb', name: 'Arcane Orb', element: 'arcane', kind: 'ability', discipline: 'arcane',
+    cooldown: 6, manaCost: 20, damage: 26, damagePerRank: 0.25, speed: 110, radius: 18, duration: 2.4, color: 0xff7ad8,
+    desc: 'A slow orb of raw magic that shreds everything it passes through.',
+  },
+  gravity_vortex: {
+    id: 'gravity_vortex', name: 'Gravity Vortex', element: 'arcane', kind: 'ability', discipline: 'arcane',
+    cooldown: 10, manaCost: 28, damage: 20, damagePerRank: 0.25, radius: 70, duration: 3, color: 0xd890ff,
+    desc: 'Opens a vortex where you aim that drags enemies into a crushing knot.',
+  },
+  arcane_singularity: {
+    id: 'arcane_singularity', name: 'Arcane Singularity', element: 'arcane', kind: 'ultimate', discipline: 'arcane',
+    cooldown: 50, manaCost: 50, damage: 55, damagePerRank: 0.35, radius: 120, duration: 5, color: 0xff7ad8,
+    desc: 'Tears a hole in reality. Everything is pulled in, torn apart, then blasted outward.',
   },
 };
 
