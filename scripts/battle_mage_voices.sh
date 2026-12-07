@@ -26,14 +26,10 @@ if [[ -z "$ELEVENLABS_API_KEY" ]]; then
   exit 1
 fi
 
-echo ""
-echo "Boss lines (optional). Paste a voice ID, type a to use the announcer voice, or just press Enter to skip."
-echo -n "  Goblin King voice: "
-read GK_VOICE
-echo -n "  Grand Witch voice: "
-read GW_VOICE
-[[ "$GK_VOICE" == "a" ]] && GK_VOICE="$VOICE_ID"
-[[ "$GW_VOICE" == "a" ]] && GW_VOICE="$VOICE_ID"
+BOSS_VOICE="${BOSS_VOICE_ID:-dG7SBJDxDoZkQUrwvqrD}"        # Goblin King + Grand Witch
+GK_VOICE="${GOBLIN_KING_VOICE_ID:-$BOSS_VOICE}"
+GW_VOICE="${GRAND_WITCH_VOICE_ID:-$BOSS_VOICE}"
+echo "Boss voice: $BOSS_VOICE"
 echo ""
 
 # file | voice | text   ([tags] are acting direction for Eleven v3; they aren't spoken)

@@ -6,9 +6,10 @@
  * The announcer voice defaults to the studio's chosen voice (3VkFsBHdRPqWKsitgYhJ).
  * Options (env):
  *   ELEVENLABS_VOICE_ID   announcer voice (default 3VkFsBHdRPqWKsitgYhJ)
- *   GOBLIN_KING_VOICE_ID  voice for the Goblin King lines (gk_*). Skipped if unset,
- *   GRAND_WITCH_VOICE_ID  voice for the Grand Witch lines (gw_*).  unless BOSSES=announcer.
- *   BOSSES=announcer      record the boss lines with the announcer voice instead of skipping
+ *   BOSS_VOICE_ID         boss voice for Goblin King + Grand Witch (default dG7SBJDxDoZkQUrwvqrD)
+ *   GOBLIN_KING_VOICE_ID  override for the Goblin King lines (gk_*)
+ *   GRAND_WITCH_VOICE_ID  override for the Grand Witch lines (gw_*)
+ *   BOSSES=announcer      record the boss lines with the announcer voice instead
  *   ELEVEN_MODEL          eleven_v3 (default) | eleven_v4 | eleven_multilingual_v2
  *   ONLY                  only slugs starting with this, e.g. ONLY=double   (cheap test run)
  *   FORCE=1               re-record files that already exist (costs credits again)
@@ -26,6 +27,7 @@ import { VOICE_LINES, type VoiceSlug } from '../src/audio/audio';
 const DIR = 'public/assets/audio/announcer';
 const KEY = process.env.ELEVENLABS_API_KEY ?? '';
 const ANNOUNCER = process.env.ELEVENLABS_VOICE_ID ?? '3VkFsBHdRPqWKsitgYhJ';
+const BOSS = process.env.BOSS_VOICE_ID ?? 'dG7SBJDxDoZkQUrwvqrD';
 const MODEL = process.env.ELEVEN_MODEL ?? 'eleven_v3';
 const ONLY = process.env.ONLY ?? '';
 const FORCE = process.env.FORCE === '1';
@@ -40,8 +42,8 @@ const DIRECTION: Partial<Record<VoiceSlug, string>> = {
 };
 
 function voiceFor(slug: VoiceSlug): string | null {
-  if (slug.startsWith('gk_')) return process.env.GOBLIN_KING_VOICE_ID ?? (BOSSES_AS_ANNOUNCER ? ANNOUNCER : null);
-  if (slug.startsWith('gw_')) return process.env.GRAND_WITCH_VOICE_ID ?? (BOSSES_AS_ANNOUNCER ? ANNOUNCER : null);
+  if (slug.startsWith('gk_')) return process.env.GOBLIN_KING_VOICE_ID ?? (BOSSES_AS_ANNOUNCER ? ANNOUNCER : BOSS);
+  if (slug.startsWith('gw_')) return process.env.GRAND_WITCH_VOICE_ID ?? (BOSSES_AS_ANNOUNCER ? ANNOUNCER : BOSS);
   return ANNOUNCER;
 }
 
