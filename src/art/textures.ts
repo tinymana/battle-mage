@@ -9,6 +9,7 @@ import { map } from './pixel';
 import { ASSET_MANIFEST } from './manifest';
 import { makeCanvas, paint, strip } from './pixel';
 import { ICON_SPECS, SPRITE_SPECS } from './sprites';
+import HD_ICON_LIST from './hd-icons.json';
 
 function addStrip(scene: Phaser.Scene, key: string, canvas: HTMLCanvasElement, fw: number, fh: number, frames: number) {
   const tex = scene.textures.addCanvas(key, canvas)!;
@@ -77,10 +78,14 @@ export const ITEM_MAPS = {
   i_amulet: map(['k.....k', '.k...k.', '..k.k..', '...y...', '..yry..', '.yrrry.', '..yry..', '...y...']),
 };
 
+/** Hi-res painted icons from the art pipeline (scripts/import_art.py icons). */
+const HD_ICONS = new Set<string>(HD_ICON_LIST);
+
 const urlCache = new Map<string, string>();
 
 /** Item icon (by slot) as a data URL, for the gear screen. */
 export function itemIconUrl(slot: string, scale = 4): string {
+  if (HD_ICONS.has(`item_${slot}`)) return `assets/icons/item_${slot}.png`;
   const key = `item:${slot}:${scale}`;
   const hit = urlCache.get(key);
   if (hit) return hit;
@@ -96,6 +101,7 @@ export function itemIconUrl(slot: string, scale = 4): string {
 
 /** Spell icon as a crisp scaled PNG data URL. */
 export function iconUrl(id: string, scale = 4): string {
+  if (HD_ICONS.has(id)) return `assets/icons/${id}.png`;
   const key = `icon:${id}:${scale}`;
   const hit = urlCache.get(key);
   if (hit) return hit;

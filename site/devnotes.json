@@ -2,6 +2,25 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.4.1",
+      "date": "2026-12-07",
+      "title": "New icons, new faces",
+      "items": [
+        {
+          "tag": "new",
+          "text": "Every spell has a brand-new painted icon on the spell bar, the touch buttons and the skill tree, from Fireball to Arcane Singularity, plus new Dash and Unleash buttons."
+        },
+        {
+          "tag": "new",
+          "text": "The gear screen shows proper staff, hat, robe, ring and amulet icons."
+        },
+        {
+          "tag": "improved",
+          "text": "The website bestiary shows the new hi-res art for every monster, the farm animals, your wolf pack and all six bosses, including the Corrupted King."
+        }
+      ]
+    },
+    {
       "version": "0.4.0",
       "date": "2026-12-07",
       "title": "Over the top",

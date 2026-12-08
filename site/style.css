@@ -112,7 +112,7 @@ kbd { font-size: 9px; padding: 3px 5px; border: 2px solid var(--line); backgroun
 .disc { padding: 20px; border: 3px solid var(--line); background: var(--panel); }
 .disc p { font-size: 15px; color: #ddd2f2; margin: 0; }
 .disc-icons { display: flex; gap: 8px; margin-bottom: 14px; }
-.disc-icons img { width: 48px; height: auto; image-rendering: pixelated; padding: 6px; background: #000; border: 2px solid var(--line); }
+.disc-icons img { width: 60px; height: 60px; object-fit: contain; image-rendering: auto; padding: 2px; background: #000; border: 2px solid var(--line); border-radius: 4px; }
 .disc.fire { border-color: #8a3a10; } .disc.fire h3 { color: var(--orange); }
 .disc.frost { border-color: #1f5a7a; } .disc.frost h3 { color: #7fe6ff; }
 .disc.lightning { border-color: #7a6a10; } .disc.lightning h3 { color: #ffe66a; }
@@ -126,7 +126,9 @@ kbd { font-size: 9px; padding: 3px 5px; border: 2px solid var(--line); backgroun
 /* Bestiary */
 .beast-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; max-width: 1200px; margin: 0 auto; }
 .beast { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 18px 14px; border: 2px solid var(--line); background: var(--panel); }
-.beast img { height: 96px; width: auto; image-rendering: pixelated; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.5)); }
+.beast img { height: 104px; width: auto; max-width: 100%; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.5)); }
+.beast img.sm { height: 72px; margin-top: 16px; margin-bottom: 16px; }
+.beast img.lg { height: 120px; margin-top: -8px; margin-bottom: -8px; }
 .beast b { font-family: var(--pixel); font-weight: 400; font-size: 11px; color: var(--gold); }
 .beast span { font-size: 14px; color: var(--muted); }
 .beast.boss { border-color: #8a1c2c; background: linear-gradient(#2a0a1a, var(--panel)); }

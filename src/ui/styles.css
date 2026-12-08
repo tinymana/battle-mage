@@ -405,3 +405,7 @@ body.lvl-flash #hud .bars .xp { animation: lvlflash 0.6s steps(3); }
 body.lowhp::after { content: ''; position: fixed; inset: 0; z-index: 18; pointer-events: none; box-shadow: inset 0 0 12vmin 4vmin rgba(200, 0, 20, 0.55); animation: lowhpPulse 0.9s ease-in-out infinite; }
 @keyframes lowhpPulse { 50% { box-shadow: inset 0 0 18vmin 7vmin rgba(255, 0, 30, 0.75); } }
 #game-root::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 62%, rgba(0, 0, 0, 0.38) 100%); }
+/* Painted hi-res icons: scale smoothly, fill the slot. */
+img[src*="assets/icons/"] { image-rendering: auto; }
+.slot img[src*="assets/icons/"] { padding: calc(var(--u) * 1.2); border-radius: 2px; }
+.gear-card img[src*="assets/icons/"] { width: 44px; }

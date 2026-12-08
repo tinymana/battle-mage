@@ -284,6 +284,94 @@ if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'gore':
     gore_parts()
 
 
+# ───────── HUD / spell-bar / gear icons ─────────
+ICON_SHEETS = {
+    'icons_a': [['fireball', 'flame_wall', 'flamethrower', 'meteor_shower'],
+                ['ice_shards', 'frost_nova', 'blizzard', 'absolute_zero'],
+                ['lightning_bolt', 'ball_lightning', 'thunderstorm', 'magic_missile'],
+                ['arcane_orb', 'gravity_vortex', 'arcane_singularity', 'teleport']],
+    'icons_b': [['shadow_bolt', 'hex', 'poison_cloud', 'raise_skeletons'],
+                ['army_of_the_dead', 'thorn_shot', 'entangle', 'summon_wolves'],
+                ['wrath_of_nature', 'dash', 'unleash', 'mana_shield'],
+                ['item_staff', 'item_robe', None, None]],
+}
+# Extra gear icons from the items sheet (row, col) in a 6x8 grid.
+ITEM_PICKS = {'item_hat': (1, 5), 'item_ring': (4, 7), 'item_amulet': (5, 2)}
+ICON_PX = 96
+
+
+def fit_icon(img):
+    img = img.crop(bbox(img))
+    s = (ICON_PX - 4) / max(img.width, img.height)
+    img = scaled(img, s)
+    out = Image.new('RGBA', (ICON_PX, ICON_PX), (0, 0, 0, 0))
+    out.alpha_composite(img, ((ICON_PX - img.width) // 2, (ICON_PX - img.height) // 2))
+    return out
+
+
+def icons():
+    dest = os.path.join(ROOT, 'public', 'assets', 'icons')
+    site = os.path.join(ROOT, 'site', 'assets', 'portraits')
+    os.makedirs(dest, exist_ok=True)
+    done = []
+    for sheet, names in ICON_SHEETS.items():
+        a, rb, cb = grid(os.path.join(SRC, f'{sheet}.jpg'), 4, 4)
+        for r, row in enumerate(names):
+            for c, name in enumerate(row):
+                if not name:
+                    continue
+                img = fit_icon(cut(a, *rb[r], *cb[c], pad=2))
+                img.save(os.path.join(dest, f'{name}.png'), optimize=True)
+                if not name.startswith('item_'):
+                    img.save(os.path.join(site, f'icon_{name}.png'), optimize=True)
+                done.append(name)
+    a, rb, cb = grid(os.path.join(SRC, 'items.jpg'), 6, 8)
+    for name, (r, c) in ITEM_PICKS.items():
+        fit_icon(cut(a, *rb[r], *cb[c], pad=2)).save(os.path.join(dest, f'{name}.png'), optimize=True)
+        done.append(name)
+    with open(os.path.join(ROOT, 'src', 'art', 'hd-icons.json'), 'w') as f:
+        json.dump(sorted(done), f)
+    print('icons', len(done))
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'icons':
+    icons()
+
+
 if __name__ == '__main__' and len(sys.argv) == 1:
     main()
     gore_parts()
+    icons()
+
+
+# ───────── website bestiary portraits (three-quarter view, native resolution) ─────────
+def portraits():
+    dest = os.path.join(ROOT, 'site', 'assets', 'portraits')
+    a, rb, cb = grid(os.path.join(SRC, 'roster_turnaround.jpg'), 19, 8)
+    out = {}
+    for ri, key in enumerate(ROSTER):
+        y0, y1 = rb[ri]
+        x0, x1 = cb[1]
+        out[key] = cut(a, y0, y1, x0, x1)
+    for name in ('cow', 'chicken', 'wolf'):
+        a2, rb2, cb2 = grid(os.path.join(SRC, f'walk_{name}.jpg'), 8, 6)
+        y0, y1 = rb2[3]
+        x0, x1 = cb2[0]
+        out[name] = cut(a2, y0, y1, x0, x1)
+    a3, rb3, cb3 = grid(os.path.join(SRC, 'walk_king_corrupt.jpg'), 8, 6)
+    out['mad_king_corrupt'] = cut(a3, *rb3[3], *cb3[0])
+    for key, img in out.items():
+        img = img.crop(bbox(img))
+        s = min(1.0, 128 / img.height)
+        if s < 1:
+            img = scaled(img, s)
+        else:
+            arr = np.asarray(img).copy()
+            arr[..., 3] = np.where(arr[..., 3] >= 110, 255, 0)
+            img = Image.fromarray(arr, 'RGBA')
+        img.save(os.path.join(dest, f'{key}.png'), optimize=True)
+    print('portraits', len(out))
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'portraits':
+    portraits()
