@@ -438,11 +438,18 @@ export class GameScene extends Phaser.Scene implements World {
         if (this.over) return;
         this.announce('BOSS INCOMING!');
         this.sfx('boss_roar');
-        audio.playMusic('boss');
-        this.time_(1.5, () => this.voice(def.boss === 'goblin_king' ? 'goblin_king' : 'grand_witch'));
+        audio.playMusic(this.musicFor(def.wave, true));
+        if (def.boss === 'goblin_king' || def.boss === 'grand_witch') this.time_(1.5, () => this.voice(def.boss as 'goblin_king' | 'grand_witch'));
       });
-    } else audio.playMusic('battle');
+    } else audio.playMusic(this.musicFor(def.wave, false));
     if (def.wave === CAMPAIGN_FINAL_WAVE + 1) this.time_(0.6, () => this.voice('overtime'));
+  }
+
+  /** Soundtrack: the Mad King has his own theme, Eternal Chaos has its own, bosses get the boss track. */
+  private musicFor(wave: number, boss: boolean): 'battle' | 'boss' | 'king' | 'chaos' {
+    if (wave === KING_WAVE) return 'king';
+    if (wave > KING_WAVE) return 'chaos';
+    return boss ? 'boss' : 'battle';
   }
 
   // ───────── combo counter (Killer Instinct style) ─────────
@@ -593,7 +600,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.confetti();
     this.sfx('fanfare');
     ui.emit('banner', { title: `WAVE ${wave} CLEAR!`, subtitle: lv.total ? `RESCUED ${lv.rescued}/${lv.total}${lv.rescued === lv.total ? ' · FARM SAVED!' : ''}` : '', boss: false, party: true });
-    audio.playMusic('battle');
+    audio.playMusic(this.musicFor(wave + 1, false));
   }
 
   private onBossKilled(e: Enemy) {
@@ -1345,7 +1352,7 @@ export class GameScene extends Phaser.Scene implements World {
         bossState: self.enemies.boss?.state ?? null, bossPhase: self.enemies.boss?.phase ?? null, arena: self.arenaKey, allies: self.allies.count,
         gear: self.build.equipped().map((g) => g.key), bag: self.build.bag.length, souls: self.combat.souls, kingTime: self.kingTime,
         pickups: self.pickups.filter((pk) => pk.active).map((pk) => pk.kind), title: self.waves.def?.title ?? '',
-        gore: self.gore.stats(), streak: self.streak, comboTier: self.comboTier, lives: self.lives, nextLifeAt: self.nextLifeAt, rescued: self.livestock.rescued, lost: self.livestock.lost, herd: self.livestock.total,
+        music: audio.musicState(), gore: self.gore.stats(), streak: self.streak, comboTier: self.comboTier, lives: self.lives, nextLifeAt: self.nextLifeAt, rescued: self.livestock.rescued, lost: self.livestock.lost, herd: self.livestock.total,
         animals: self.livestock.list.filter((a) => a.active && a.leaving <= 0).map((a) => ({ kind: a.kind, x: a.x, y: a.y })),
       }),
     };

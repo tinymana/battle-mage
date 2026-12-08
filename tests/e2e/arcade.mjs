@@ -56,6 +56,18 @@ try {
   await waitFor(page, () => !!window.__BM && window.__BM.state().wave === 1);
   await page.evaluate(() => window.__BM.god(true));
 
+  // ── Soundtrack ──
+  const ok = await waitFor(page, () => window.__BM.state().music.playing.includes('battle'), null, 8000);
+  check('the battle track streams during a wave', ok, JSON.stringify((await state(page)).music));
+  await page.evaluate(() => window.__BM.skipTo(5));
+  const bossMusic = await waitFor(page, () => window.__BM.state().music.playing.includes('boss'), null, 8000);
+  check('boss waves switch to the boss track', bossMusic, JSON.stringify((await state(page)).music));
+  await page.evaluate(() => window.__BM.skipTo(256));
+  const king = await waitFor(page, () => window.__BM.state().music.playing.includes('king'), null, 8000);
+  check('wave 256 plays the Mad King theme', king, JSON.stringify((await state(page)).music));
+  await page.evaluate(() => window.__BM.skipTo(1));
+  await waitFor(page, () => window.__BM.state().animals.length > 0);
+
   // ── Herd + rescue bonus ──
   await waitFor(page, () => window.__BM.state().animals.length > 0);
   let s = await state(page);

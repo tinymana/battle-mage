@@ -2,6 +2,25 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.4.2",
+      "date": "2026-12-07",
+      "title": "The soundtrack",
+      "items": [
+        {
+          "tag": "new",
+          "text": "An original soundtrack replaces the chiptune placeholder: The Last Knight of Cypher on the title screen, Steel and Sprite for the waves, The Final Boss when a boss arrives."
+        },
+        {
+          "tag": "new",
+          "text": "The Mad King gets his own theme at wave 256, Coronation of the Void, and Eternal Chaos beyond it plays Glitching Through the Void."
+        },
+        {
+          "tag": "improved",
+          "text": "Every track loops seamlessly, and the battle music picks up where it left off after a boss fight."
+        }
+      ]
+    },
+    {
       "version": "0.4.1",
       "date": "2026-12-07",
       "title": "New icons, new faces",

@@ -51,6 +51,9 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 
 **Tested:** `tests/e2e/arcade.mjs` (herd spawn, 1000/2000/3000 rescue chain, orc trample, witch hex, wave-clear party banner, combo tiers + KI pop + combo breaker, extra life at a score milestone, 360° aim on a fake non-standard pad, D-pad 8-way, animated score DOM).
 
+## v0.4.2 — Soundtrack
+- Five Suno tracks (menu, battle, boss, Mad King, Eternal Chaos) streamed from assets/audio/music, loudness-matched, crossfade-baked loops; synth sequencer is the fallback.
+
 ## v0.4.0 — Over the top (Dec 7 2026)
 - [x] Render at 4x detail (`RENDER_SCALE`, camera zoom from the top-left; `?rs=1..4` pins it); automatic one-time drop to 2x if a device runs under 40 fps for 3 s
 - [x] Smash TV body parts from the creative director's gore sheet (`scripts/import_art.py` → `public/assets/hd/gore.png`): per-enemy heads, limbs, armour and weapons that fly, spin, bounce once and stay; hi-res blood pools and spurts; arterial fountains on elite/champion/boss kills

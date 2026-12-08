@@ -29,7 +29,13 @@ export type AnnouncerKey =
   | 'SUPER COMBO!' | 'HYPER COMBO!' | 'BRUTAL COMBO!' | 'MASTER COMBO!' | 'AWESOME COMBO!' | 'BLASTER COMBO!'
   | 'MONSTER COMBO!' | 'KING COMBO!' | 'KILLER COMBO!' | 'ULTRA COMBO!' | 'C-C-C-COMBO BREAKER!' | 'FARM SAVED!';
 
-export type MusicTrack = 'none' | 'menu' | 'battle' | 'boss';
+export type MusicTrack = 'none' | 'menu' | 'battle' | 'boss' | 'king' | 'chaos';
+
+/** Streamed soundtrack (Suno), looped with a baked-in crossfade. Missing files fall back to the synth sequencer. */
+const MUSIC_FILES: Partial<Record<MusicTrack, string>> = {
+  menu: 'assets/audio/music/menu.mp3', battle: 'assets/audio/music/battle.mp3', boss: 'assets/audio/music/boss.mp3',
+  king: 'assets/audio/music/king.mp3', chaos: 'assets/audio/music/chaos.mp3',
+};
 
 /**
  * Recorded voice lines (ElevenLabs). Put `<slug>.mp3` in public/assets/audio/announcer/
@@ -81,6 +87,8 @@ export class AudioSystem {
   ctx: AudioContext | null = null;
   private master!: GainNode;
   private musicBus!: GainNode;
+  private streamBus!: GainNode;
+  private streams = new Map<MusicTrack, { el: HTMLAudioElement; gain: GainNode; failed: boolean }>();
   private sfxBus!: GainNode;
   private annBus!: GainNode;
   private drive!: WaveShaperNode;
@@ -116,6 +124,8 @@ export class AudioSystem {
     this.sfxBus = ctx.createGain();
     this.annBus = ctx.createGain();
     this.musicBus.connect(this.master);
+    this.streamBus = ctx.createGain();
+    this.streamBus.connect(this.master);
     this.sfxBus.connect(this.master);
     this.annBus.connect(this.master);
     this.drive = ctx.createWaveShaper();
@@ -178,6 +188,7 @@ export class AudioSystem {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.musicBus.gain.setTargetAtTime(this.volumes.music * 0.5, t, 0.05);
+    this.streamBus?.gain.setTargetAtTime(this.volumes.music * 0.85, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(this.volumes.sfx * 0.6, t, 0.02);
     this.annBus.gain.setTargetAtTime(this.volumes.announcer, t, 0.02);
   }
@@ -326,16 +337,71 @@ export class AudioSystem {
   playMusic(track: MusicTrack): void {
     this.wantTrack = track;
     if (!this.ctx) return;
-    if (track === this.track) return;
+    if (track === this.track) {
+      // Same track: make sure a stream that was blocked before the first tap is actually playing.
+      const cur = this.streams.get(track);
+      if (cur && !cur.failed && cur.el.paused) void cur.el.play().catch(() => {});
+      return;
+    }
     this.track = track;
     if (this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
     }
+    // Fade out every other stream (they keep their place, so battle resumes where it left off).
+    const now = this.ctx.currentTime;
+    for (const [k, s] of this.streams) {
+      if (k === track) continue;
+      s.gain.gain.cancelScheduledValues(now);
+      s.gain.gain.setTargetAtTime(0, now, 0.25);
+      window.setTimeout(() => {
+        if (this.track !== k) s.el.pause();
+      }, 1400);
+    }
     if (track === 'none') return;
+    if (this.playStream(track)) return;
     this.step = 0;
     this.nextTime = this.ctx.currentTime + 0.08;
     this.timer = window.setInterval(() => this.schedule(), 25);
+  }
+
+  /** For tests: which track is wanted and which streams are actually playing. */
+  musicState(): { track: MusicTrack; playing: string[] } {
+    return { track: this.track, playing: [...this.streams].filter(([, s]) => !s.el.paused && !s.failed).map(([k]) => k) };
+  }
+
+  /** Start (or fade back in) a streamed track. Returns false if it has no file or failed to load. */
+  private playStream(track: MusicTrack): boolean {
+    const src = MUSIC_FILES[track];
+    if (!src || !this.ctx) return false;
+    let s = this.streams.get(track);
+    if (!s) {
+      const el = new Audio(src);
+      el.loop = true;
+      el.preload = 'auto';
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0;
+      this.ctx.createMediaElementSource(el).connect(gain).connect(this.streamBus);
+      s = { el, gain, failed: false };
+      const rec = s;
+      el.addEventListener('error', () => {
+        rec.failed = true;
+        // Fall back to the synth if this track is still wanted.
+        if (this.track === track) {
+          this.track = 'none';
+          this.playMusic(track);
+        }
+      });
+      this.streams.set(track, s);
+    }
+    if (s.failed) return false;
+    const now = this.ctx.currentTime;
+    s.gain.gain.cancelScheduledValues(now);
+    s.gain.gain.setTargetAtTime(1, now, 0.3);
+    void s.el.play().catch(() => {
+      /* blocked until the first tap; unlock() calls playMusic again */
+    });
+    return true;
   }
 
   private schedule() {
