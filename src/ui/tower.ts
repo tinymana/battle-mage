@@ -210,9 +210,10 @@ function page(tab: Tab, save: SaveData, rerender: () => void): (HTMLElement | st
       return [h('div', { class: 'tiny gold' }, `${save.achievements.length}/${ACHIEVEMENTS.length} EARNED`), list];
     }
     case 'posters': {
-      const grid = h('div', { class: 'poster-grid' });
+      const grids = { arcade: h('div', { class: 'poster-grid' }), legendary: h('div', { class: 'poster-grid' }) };
       let owned = 0;
       for (const p of POSTERS) {
+        const grid = p.legendary ? grids.legendary : grids.arcade;
         const got = posterOwned(p, save.achievements);
         if (got) owned++;
         const [done, of] = posterProgress(p, save.achievements);
@@ -223,7 +224,9 @@ function page(tab: Tab, save: SaveData, rerender: () => void): (HTMLElement | st
             got ? null : h('div', { class: 'tiny muted' }, p.hint),
             !got && of > 1 ? h('div', { class: 'tiny gold' }, `${done}/${of}`) : null)));
       }
-      return [h('div', { class: 'tiny gold' }, `${owned}/${POSTERS.length} COLLECTED`), h('div', { class: 'tiny muted' }, 'Earn achievements to collect posters. Tap one to see it full size.'), grid];
+      return [h('div', { class: 'tiny gold' }, `${owned}/${POSTERS.length} COLLECTED`), h('div', { class: 'tiny muted' }, 'Earn achievements to collect posters. Tap one to see it full size.'),
+        h('div', { class: 'small gold poster-head' }, 'ARCADE POSTERS'), grids.arcade,
+        h('div', { class: 'small gold poster-head' }, 'LEGENDARY'), h('div', { class: 'tiny muted' }, 'The rarest in the realm. Each one takes the hardest feats in the game.'), grids.legendary];
     }
     case 'career': {
       const c = save.career;
