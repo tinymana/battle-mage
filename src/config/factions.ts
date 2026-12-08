@@ -1,5 +1,5 @@
 import type { EnemyId } from './types';
-import { KING_WAVE } from './waves';
+import { KING_WAVE, MADNESS_START } from './waves';
 
 /**
  * The long march (waves 41–255): every 20 waves a new faction invades. Its monsters replace the regulars role for
@@ -75,7 +75,7 @@ export const FACTIONS: Faction[] = [
   },
 ];
 
-/** Eternal Chaos (257+): the thing that drove the King mad crawls out of him, and its brood follows. */
+/** Eternal Chaos (101+): the thing that drove the King mad crawls out of him, and its brood follows. */
 export const FLAYERS: Faction = {
   id: 'flayers', name: 'THE MIND FLAYERS EMERGE',
   skins: {
@@ -88,21 +88,29 @@ export const FLAYERS: Faction = {
 };
 
 export const FACTION_START = 41;
-export const FACTION_LAP = 20;
+/** Waves 41-89: seven invading factions, seven waves each. */
+export const FACTION_LAP = 7;
+/** THE MADNESS (90-99) is the Titans' stretch. */
+const MADNESS_FACTION = 'titans';
 
 /** The faction invading on this wave, if any (none in the hand-built acts or the King's fight and beyond). */
 export function factionFor(wave: number): Faction | null {
   if (wave > KING_WAVE) return FLAYERS;
   if (wave < FACTION_START || wave === KING_WAVE) return null;
+  if (wave >= MADNESS_START) return FACTIONS.find((f) => f.id === MADNESS_FACTION) ?? FACTIONS[FACTIONS.length - 1];
   return FACTIONS[Math.min(FACTIONS.length - 1, Math.floor((wave - FACTION_START) / FACTION_LAP))];
+}
+
+/** The Mothership (the "star" that fell) first comes down ten waves into Eternal Chaos, then every 50th wave. */
+export function isMothershipWave(wave: number): boolean {
+  return wave === KING_WAVE + 10 || (wave > KING_WAVE + 10 && wave % 50 === 0);
 }
 
 /** Hi-res skin for an enemy on this wave, or undefined to keep its own art. */
 export function skinFor(wave: number, id: EnemyId): string | undefined {
   const f = factionFor(wave);
   if (!f) return undefined;
-  // Every 50th wave of Eternal Chaos the ship itself comes down: the "star" that started it all.
-  if (BOSS_IDS.includes(id) && wave > KING_WAVE && wave % 50 === 0) return 'mothership';
+  if (BOSS_IDS.includes(id) && isMothershipWave(wave)) return 'mothership';
   if (BOSS_IDS.includes(id)) return f.bosses[Math.floor(wave / 5) % f.bosses.length];
   const s = f.skins[id];
   // Cosmetic only, so a plain random pick keeps seeded runs (daily challenge) identical.

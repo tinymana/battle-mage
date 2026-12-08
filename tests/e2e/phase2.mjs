@@ -1,6 +1,6 @@
 /**
  * Phase 2 playtest: new arenas + hazards, the Royal Army / Dragon Age
- * rosters, Black Knight, Ancient Dragon, the Mad King at wave 256, Eternal
+ * rosters, Black Knight, Ancient Dragon, the Mad King at wave 100, Eternal
  * Chaos, the 12 new spells, equipment drops and the gear screen.
  *
  *   npm run build && node tests/e2e/phase2.mjs
@@ -144,12 +144,12 @@ try {
     await page.screenshot({ path: `${OUT}p2-${boss}.png` });
   }
 
-  // ── The Mad King (wave 256) ──
-  await page.evaluate(() => window.__BM.skipTo(256));
+  // ── The Mad King (wave 100) ──
+  await page.evaluate(() => window.__BM.skipTo(100));
   await page.evaluate(() => { window.__BM.autopilot(false); window.__BM.speed(1); });
   const king = await waitFor(page, () => window.__BM.state().boss === 'mad_king', null, 15000);
   const s256 = await state(page);
-  check('wave 256: the Mad King in the throne room', king && s256.arena === 'kings_throne_room', `${s256.title} · ${s256.bossState}`);
+  check('wave 100: the Mad King in the throne room', king && s256.arena === 'kings_throne_room', `${s256.title} · ${s256.bossState}`);
   await wait(3000);
   await page.screenshot({ path: `${OUT}p2-king-throne.png` });
   // Chip the King down with debug kills, but let the transformation play out.
@@ -174,10 +174,10 @@ try {
   if (won) await page.click('#victory .px-btn.primary');
   await page.evaluate(() => window.__BM.killAll());
   await waitFor(page, () => window.__BM.state().phase === 'recovery', null, 10000);
-  await page.evaluate(() => window.__BM.skipTo(257));
+  await page.evaluate(() => window.__BM.skipTo(101));
   await wait(3000);
   const chaos = await state(page);
-  check('wave 257: Eternal Chaos in the void', chaos.arena === 'eternal_void' && chaos.required > 0, chaos.title);
+  check('wave 101: Eternal Chaos in the void', chaos.arena === 'eternal_void' && chaos.required > 0, chaos.title);
   await page.screenshot({ path: `${OUT}p2-chaos.png` });
   await page.evaluate(() => window.__BM.skipTo(260));
   await waitFor(page, () => !!window.__BM.state().boss, null, 12000);

@@ -7,6 +7,22 @@
       "title": "Polish pass",
       "items": [
         {
+          "tag": "new",
+          "text": "100 waves of madness: the campaign is now 100 waves. Forty hand-built waves, then seven invading armies (41-89), then THE MADNESS (90-99): ten brutal waves where enemies get far tougher, faster, deadlier and more numerous. The Mad King waits at wave 100."
+        },
+        {
+          "tag": "new",
+          "text": "ASCENSION: as the Madness begins you learn every remaining skill, so you face the last ten waves with every power. Clearing waves now also grants bonus skill points (+1 per wave from 21, +2 from 41), so the tree fills steadily on the way there. With the whole tree learned, each level-up adds +25 max health instead."
+        },
+        {
+          "tag": "new",
+          "text": "Beat the King and the game is yours; from there it is all about the high score, ridding Tetra of every alien beast in Eternal Chaos. The Mothership now comes down at wave 110, and you earn titles as you go: KINGSLAYER at 101, STAR BREAKER, ALIEN HUNTER, VOID WALKER... all the way to BADASS GIGA WIZ at wave 1000. Titles show on the leaderboards, the game-over screen and your Career tab."
+        },
+        {
+          "tag": "new",
+          "text": "Hero marker: a pulsing gold ring under your hero, an outline glow, and an arrow overhead when you are swarmed. When enemies pile on, your hero and the ring are drawn on top so you never lose yourself in the crowd. Toggle it in Options > PLAYER MARKER."
+        },
+        {
           "tag": "improved",
           "text": "Tougher, steeper difficulty curve: enemies now get much stronger as you go (about 2.3x health by wave 20 and 4.3x by wave 40, up from 1.5x), hit harder, arrive faster and in bigger numbers, and elite enemies start showing up from wave 5. Online co-op now scales with your crew: each extra hero adds 50% enemy health and 30% more enemies."
         },

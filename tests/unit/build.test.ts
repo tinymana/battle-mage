@@ -122,17 +122,19 @@ describe('Waves', () => {
       for (const o of def.opening) expect(ENEMIES[o.enemy]).toBeTruthy();
     }
   });
-  it('waves 41-255 loop rows 21-40 like Robotron, and the King is wave 256', () => {
+  it('waves 41-99 loop rows 21-40 like Robotron, the Madness is 90-99 and the King is wave 100', () => {
     expect(tableRow(1)).toBe(1);
     expect(tableRow(40)).toBe(40);
     expect(tableRow(41)).toBe(LOOP_START);
     expect(tableRow(60)).toBe(40);
     expect(tableRow(61)).toBe(LOOP_START);
-    expect(tableRow(255)).toBeGreaterThanOrEqual(LOOP_START);
-    expect(tableRow(255)).toBeLessThanOrEqual(TABLE_END);
+    expect(tableRow(99)).toBeGreaterThanOrEqual(LOOP_START);
+    expect(tableRow(99)).toBeLessThanOrEqual(TABLE_END);
+    expect(KING_WAVE).toBe(100);
+    expect(waveParams(95).hpMult).toBeGreaterThan(waveParams(89).hpMult * 1.5);
     expect(getWave(KING_WAVE, new Rng(1)).boss).toBe('mad_king');
     expect(getWave(KING_WAVE, new Rng(1)).arena).toBe('kings_throne_room');
-    expect(getWave(257, new Rng(1)).arena).toBe('eternal_void');
+    expect(getWave(101, new Rng(1)).arena).toBe('eternal_void');
   });
   it('parameter table scales difficulty monotonically and waves are deterministic', () => {
     expect(getWave(13, new Rng('seed').fork('wave-13'))).toEqual(getWave(13, new Rng('seed').fork('wave-13')));
@@ -160,6 +162,17 @@ describe('Waves', () => {
     expect(requiredCount(getWave(19, new Rng(1), 4))).toBeGreaterThan(requiredCount(getWave(19, new Rng(1), 1)) * 1.5);
     // Bosses take part of the ramp so they don't turn into sponges.
     expect(getWave(40, new Rng(1)).bossHp).toBeLessThan(waveParams(40).hpMult);
+  });
+  it('Ascension learns the whole tree, and level-ups after that add max health instead of points', () => {
+    const b = new Build('battle_mage');
+    expect(b.complete()).toBe(false);
+    b.ascend();
+    expect(b.complete()).toBe(true);
+    const hp = b.stats().maxHealth;
+    const pts = b.points;
+    expect(b.addLevel()).toBe(true);
+    expect(b.points).toBe(pts);
+    expect(b.stats().maxHealth).toBeGreaterThanOrEqual(hp + 25);
   });
   it('tier points rise', () => {
     for (let i = 1; i < TIER_POINTS.length; i++) expect(TIER_POINTS[i]).toBeGreaterThan(TIER_POINTS[i - 1]);

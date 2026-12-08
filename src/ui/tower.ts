@@ -7,6 +7,7 @@ import { iconUrl } from '../art/textures';
 import { ACHIEVEMENTS } from '../config/achievements';
 import { CLASSES, type WizardClass } from '../config/classes';
 import { ELEMENT_NAMES, FUSIONS } from '../config/fusions';
+import { titleFor, TITLES } from '../config/titles';
 import { POSTERS, posterOwned, posterProgress, postersCompletedBy } from '../config/posters';
 import { nextPerkCost, perkRank, perkSpent, PERKS } from '../config/perks';
 import { SPELLS } from '../config/spells';
@@ -230,7 +231,10 @@ function page(tab: Tab, save: SaveData, rerender: () => void): (HTMLElement | st
     }
     case 'career': {
       const c = save.career;
-      return [h('table', { class: 'rec' },
+      const best = Math.max(save.records.standard.bestWave, save.records.daily.bestWave);
+      const t = titleFor(best);
+      const next = TITLES.find((x) => x.wave > best);
+      return [h('div', { class: 'wiz-title' }, t ? `TITLE: ${t.title}` : 'NO TITLE YET'), h('div', { class: 'tiny muted' }, next ? `Next: ${next.title} at wave ${next.wave}${t ? '' : '. Titles start once the Mad King falls.'}` : 'You hold the highest title in the realm.'), h('table', { class: 'rec' },
         h('tr', {}, h('th', {}, 'Runs'), h('td', {}, fmtNum(c.runs))),
         h('tr', {}, h('th', {}, 'Enemies defeated'), h('td', {}, fmtNum(c.kills))),
         h('tr', {}, h('th', {}, 'Bosses defeated'), h('td', {}, fmtNum(c.bosses))),

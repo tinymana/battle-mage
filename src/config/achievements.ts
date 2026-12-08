@@ -4,6 +4,7 @@
  * get credit for what they already did (see ctxFromSave).
  */
 import { FUSIONS } from './fusions';
+import { KING_WAVE, MADNESS_START } from './waves';
 
 export interface AchCtx {
   bestWave: number;
@@ -53,9 +54,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'witch_hunt', name: 'Witch Hunt', desc: 'Defeat the Grand Witch (unlocks the Wizard)', tier: 'silver', essence: 60, test: boss('grand_witch'), hero: 'wizard' },
   { id: 'black_knight', name: 'None Shall Pass', desc: 'Defeat the Black Knight (unlocks the Knight)', tier: 'silver', essence: 120, test: boss('black_knight'), hero: 'knight' },
   { id: 'dragon_slayer', name: 'Dragon Slayer', desc: 'Defeat the Ancient Dragon (unlocks the Necromancer)', tier: 'gold', essence: 250, test: boss('ancient_dragon'), hero: 'necromancer' },
-  { id: 'wave_100', name: 'The Long March', desc: 'Reach wave 100', tier: 'gold', essence: 400, test: (c) => c.bestWave >= 100 },
-  { id: 'regicide', name: 'Regicide', desc: 'Defeat the Mad King at wave 256', tier: 'gold', essence: 1000, test: (c) => c.bosses.has('mad_king') },
-  { id: 'into_chaos', name: 'Into the Void', desc: 'Fight on into Eternal Chaos (wave 257)', tier: 'gold', essence: 300, test: (c) => c.bestWave >= 257 },
+  { id: 'madness', name: 'Into the Madness', desc: `Reach wave ${MADNESS_START}, where THE MADNESS begins`, tier: 'silver', essence: 250, test: (c) => c.bestWave >= MADNESS_START },
+  { id: 'wave_100', name: 'The Long March', desc: `Survive the Madness and reach the Mad King (wave ${KING_WAVE})`, tier: 'gold', essence: 400, test: (c) => c.bestWave >= KING_WAVE },
+  { id: 'regicide', name: 'Regicide', desc: `Defeat the Mad King at wave ${KING_WAVE}`, tier: 'gold', essence: 1000, test: (c) => c.bosses.has('mad_king') },
+  { id: 'into_chaos', name: 'Into the Void', desc: `Fight on into Eternal Chaos (wave ${KING_WAVE + 1})`, tier: 'gold', essence: 300, test: (c) => c.bestWave > KING_WAVE },
   { id: 'mothership', name: 'It Was Never a Star', desc: 'Bring down the Mothership', tier: 'gold', essence: 800, test: (c) => c.bosses.has('mothership') },
   // ── carnage ──
   { id: 'centurion', name: 'Centurion', desc: 'Defeat 100 enemies in one run', tier: 'bronze', essence: 30, test: (c) => c.runKills >= 100 },

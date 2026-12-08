@@ -12,6 +12,8 @@ import { iconUrl, portraitUrl } from '../art/textures';
 import { BACKGROUNDS } from '../art/manifest';
 import { ARENA } from '../config/balance';
 import { CLASSES } from '../config/classes';
+import { KING_WAVE } from '../config/waves';
+import { titleFor } from '../config/titles';
 import { ENEMIES } from '../config/enemies';
 import { SPELLS } from '../config/spells';
 import type { EnemyId, SlotId } from '../config/types';
@@ -139,6 +141,7 @@ export class App {
     if (scene?.fx) {
       scene.fx.shakeEnabled = s.screenShake;
       scene.fx.numbersEnabled = s.damageNumbers;
+      scene.marker?.setEnabled(s.playerMarker !== false);
       scene.gore?.setEnabled(s.gore);
       scene.hdArt = s.hdArt;
       scene.juice?.setEnabled(s.screenFx);
@@ -288,7 +291,7 @@ export class App {
       h('div', { class: 'mode-cards' },
         h('button', { class: 'mode-card', id: 'mode-standard', onclick: () => { scr.remove(); this.startGame({ mode: 'standard' }); } },
           h('h3', {}, 'CAMPAIGN'),
-          'Five acts, forty hand-built waves, then the long loop to wave 256 where the Mad King waits. Past him: Eternal Chaos. How far can your wizard go?',
+          'Forty hand-built waves, seven invading armies, then THE MADNESS at wave 90 and the Mad King at wave 100. Past him: Eternal Chaos. How far can your wizard go?',
           h('div', { class: 'gold', style: 'margin-top:6px' }, `BEST: ${fmtNum(save.records.standard.bestScore)} · WAVE ${save.records.standard.bestWave}`)),
         h('button', { class: 'mode-card', id: 'mode-daily', onclick: () => { scr.remove(); this.startGame({ mode: 'daily' }); } },
           h('h3', {}, 'DAILY CHALLENGE'),
@@ -806,7 +809,7 @@ export class App {
           loadSave().settings.hdArt ? h('img', { class: 'go-badge', src: 'assets/banners/victory.png', alt: 'VICTORY' }) : null,
           h('h2', { class: 'title' }, title),
           h('div', { class: 'small' }, subtitle),
-          h('div', { class: 'tiny muted' }, title.includes('KING') ? 'Your time is on the Fastest King board. Every wave from here counts toward TOP WIZ.' : 'The road goes on: the Royal Army, the Dragon Age and the Mad King at wave 256.'),
+          h('div', { class: 'tiny muted' }, title.includes('KING') ? 'YOU BEAT THE GAME. Your time is on the Fastest King board. From here it is all about the high score: purge the aliens from Tetra, wave after wave, for as long as you last.' : 'The road goes on: the Royal Army, the Dragon Age, seven invading armies, THE MADNESS and the Mad King at wave 100.'),
           h('button', { class: 'px-btn primary', onclick: () => { scr.remove(); commands.emit('pause', false); } }, 'FIGHT ON'),
         ),
       );
@@ -827,6 +830,7 @@ export class App {
       h('div', { class: 'tiny muted' }, d.mode === 'daily' ? `DAILY CHALLENGE ${dailyKey()}` : 'CAMPAIGN'),
       h('div', { class: 'go-big' }, fmtNum(d.score)),
       kv('Wave reached', String(d.wave), isPb('Wave')),
+      titleFor(d.wave) ? h('div', { class: 'wiz-title' }, `TITLE: ${titleFor(d.wave)!.title}`) : null,
       kv('Survival time', fmtTime(d.time), isPb('Survival time')),
       kv('Enemies defeated', fmtNum(d.kills), isPb('Kills')),
       kv('Bosses defeated', String(d.bosses), isPb('Bosses')),
@@ -989,6 +993,7 @@ export class App {
         toggle('CRT SCANLINES', 'crt'),
         toggle('SCREEN SHAKE', 'screenShake'),
         toggle('DAMAGE NUMBERS', 'damageNumbers'),
+        toggle('PLAYER MARKER', 'playerMarker'),
         toggle('HI-RES ART', 'hdArt'),
         toggle('BLOOD & GORE', 'gore'),
         toggle('SCREEN EFFECTS', 'screenFx'),
@@ -1087,10 +1092,10 @@ export class App {
       const t = h('table', { class: 'rec board' }, h('tr', {}, h('th', {}, '#'), h('th', {}, 'WIZARD'), h('th', {}, order === 'wave' ? 'WAVE' : 'SCORE'), h('th', {}, order === 'wave' ? 'SCORE' : 'WAVE'), h('th', {}, 'TIME')));
       for (const r of rows) {
         const mine = !!save.wizardName && r.name === save.wizardName;
-        const king = r.wave >= 256;
+        const king = r.wave > KING_WAVE;
         t.append(h('tr', { class: mine ? 'mine' : '' },
           h('td', {}, String(r.rank)),
-          h('td', {}, `${king ? '♛ ' : ''}${r.crew ?? r.name}`, !r.crew && r.class_id && r.class_id !== 'battle_mage' ? h('span', { class: 'muted' }, ` · ${(CLASSES.find((c) => c.id === r.class_id)?.name ?? '').toUpperCase()}`) : null),
+          h('td', {}, `${king ? '♛ ' : ''}${r.crew ?? r.name}`, titleFor(r.wave) ? h('span', { class: 'wiz-title-tag' }, ` ${titleFor(r.wave)!.title}`) : null, !r.crew && r.class_id && r.class_id !== 'battle_mage' ? h('span', { class: 'muted' }, ` · ${(CLASSES.find((c) => c.id === r.class_id)?.name ?? '').toUpperCase()}`) : null),
           h('td', {}, order === 'wave' ? String(r.wave) : fmtNum(r.score)),
           h('td', {}, order === 'wave' ? fmtNum(r.score) : String(r.wave)),
           h('td', {}, fmtTime(r.seconds))));
@@ -1108,7 +1113,7 @@ export class App {
       }
       const board: Board = k === 'daily' ? 'daily' : k === 'coop' ? 'coop' : 'standard';
       const order: Order = k === 'score' ? 'score' : 'wave';
-      const blurb = k === 'coop' ? 'Online co-op crews: the farthest any team of 2–4 heroes has fought together.' : k === 'wiz' ? 'The wizards who made it the farthest. Wave 256 is the Mad King; beyond lies Eternal Chaos.' : k === 'score' ? 'Highest scores of all time.' : `Today's seeded challenge (${dailyKey()}): same waves for everyone.`;
+      const blurb = k === 'coop' ? 'Online co-op crews: the farthest any team of 2–4 heroes has fought together.' : k === 'wiz' ? 'The wizards who made it the farthest. THE MADNESS starts at wave 90 and the Mad King waits at wave 100; beyond lies Eternal Chaos.' : k === 'score' ? 'Highest scores of all time.' : `Today's seeded challenge (${dailyKey()}): same waves for everyone.`;
       body.replaceChildren(tabs(k), h('div', { class: 'tiny muted' }, blurb), h('div', { class: 'tiny muted' }, 'LOADING...'));
       const rows = lb ? await lb.top(board, order, 50, dailyKey()) : null;
       if (!body.isConnected) return;

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { HeroMarker, MARKER_COLORS } from '../game/marker';
 import { applyHd, dir8, POSE_DODGE, POSE_HIT } from '../art/hd';
 import { drawAnimalBar } from '../game/livestock';
 import { HAZARD_TEX } from '../game/hazards';
@@ -58,6 +59,7 @@ export class GuestScene extends Phaser.Scene {
   private bg!: Phaser.GameObjects.Image;
   private arena = '';
   private enemies = new Map<number, Lerp>();
+  private marker!: HeroMarker;
   private heroes = new Map<string, Lerp>();
   private projs: Phaser.GameObjects.Image[] = [];
   private picks: Phaser.GameObjects.Image[] = [];
@@ -160,6 +162,8 @@ export class GuestScene extends Phaser.Scene {
     this.gore.enabled = loadSave().settings.gore;
     this.meShadow = this.add.image(this.me.x, this.me.y, 'shadow').setDepth(1).setAlpha(0.5);
     this.meSprite = this.add.sprite(this.me.x, this.me.y, 'wizard', 0).setOrigin(0.5, 0.92);
+    this.marker = new HeroMarker(this, this.meSprite, MARKER_COLORS.me, true);
+    this.marker.setEnabled(loadSave().settings.playerMarker !== false);
     this.reticle = this.add.image(0, 0, 'reticle').setDepth(9000).setAlpha(0.6);
     this.rings = this.add.graphics().setDepth(2);
 
@@ -378,6 +382,9 @@ export class GuestScene extends Phaser.Scene {
     if (m.down) this.meSprite.setAngle(90).setTint(0x777788);
     else this.meSprite.clearTint();
     this.meShadow.setPosition(Math.round(m.x), Math.round(m.y));
+    let crowd = 0;
+    for (const L of this.enemies.values()) if (L.sprite.visible && Math.abs(L.sprite.x - m.x) < 34 && Math.abs(L.sprite.y - m.y) < 34) crowd++;
+    this.marker.update(m.x, m.y, this.t, crowd, !m.down);
     this.reticle.setVisible(!m.down).setPosition(m.x + m.aimX * 22, m.y - 9 + m.aimY * 22).setRotation(Math.atan2(m.aimY, m.aimX));
   }
 

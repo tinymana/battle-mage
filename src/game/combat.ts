@@ -1,3 +1,4 @@
+import { KING_WAVE } from '../config/waves';
 import EXTRAS from '../../public/assets/hd/extras.json';
 import { dir8 } from '../art/hd';
 /**
@@ -343,7 +344,7 @@ export class Combat {
     p.hdRow = -1;
     p.ehd = -1;
     // Painted enemy magic: curses become orbs, bullet-hell shots become fireballs (arrows stay crisp pixel art).
-    const chaos = this.w.wave > 256;
+    const chaos = this.w.wave > KING_WAVE;
     const style = opts.style ?? (texture === 'p_curse' ? (chaos ? 'eye' : 'void') : texture === 'p_bullet' ? (chaos ? 'green' : 'fire') : '');
     const row = style ? EPROJ_ROW[style] : undefined;
     if (row !== undefined && this.w.hdArt && this.w.phaser.textures.exists('hdeproj')) {

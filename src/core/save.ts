@@ -14,6 +14,8 @@ export interface Settings {
   crt: boolean;
   screenShake: boolean;
   damageNumbers: boolean;
+  /** Ring, outline and crowd arrow on your hero. */
+  playerMarker: boolean;
   /** Smash TV-style blood, gibs and floor stains. */
   gore: boolean;
   /** Hi-res painted characters and arenas (off = the original pixel art). */
@@ -99,6 +101,7 @@ export const DEFAULT_SETTINGS: Settings = {
   crt: false,
   screenShake: true,
   damageNumbers: true,
+  playerMarker: true,
   gore: true,
   hdArt: true,
   screenFx: true,

@@ -6,10 +6,11 @@
  *     x6/x8 ranged & casters, x5 champion, x0 boss).
  *  2. A PARAMETER TABLE applied on top: enemies get tougher, faster, hit harder,
  *     attack more often and arrive quicker as the wave count rises.
- *  3. After wave 40 the table LOOPS rows 21–40 until wave 255, with the
- *     parameters still climbing on every loop (Robotron loops 21–40 to 255).
- *  4. Wave 256 is the Mad King — the wave Robotron never had (its counter rolls
- *     back to 1 after 255). Waves 257+ are ETERNAL CHAOS: procedural remixes.
+ *  3. After wave 40 the table LOOPS rows 21–40 (as Robotron loops 21–40), with
+ *     invading factions and the parameters climbing on every loop.
+ *  4. Waves 90–99 are THE MADNESS: a brutal last stretch where every parameter
+ *     spikes. Wave 100 is the Mad King. Waves 101+ are ETERNAL CHAOS: endless
+ *     procedural remixes for the leaderboards.
  *  5. Placement is procedural: part of each roster materialises at random spots
  *     outside a safe zone round the player; the rest pours in from the entrances.
  */
@@ -19,7 +20,9 @@ import { Rng } from '../core/rng';
 export type Cadence = 'standard' | 'heavy' | 'swarm' | 'ranged' | 'champion' | 'boss' | 'king' | 'chaos';
 export type ArenaKey = 'goblin_forest' | 'royal_courtyard' | 'haunted_graveyard' | 'dragons_lair' | 'kings_throne_room' | 'eternal_void';
 
-export const KING_WAVE = 256;
+export const KING_WAVE = 100;
+/** First wave of THE MADNESS (the last ten waves before the King). */
+export const MADNESS_START = 90;
 /** Last wave of the hand-built table; rows LOOP_START..TABLE_END repeat after it. */
 export const TABLE_END = 40;
 export const LOOP_START = 21;
@@ -95,9 +98,9 @@ export const WAVE_TABLE: WaveRow[] = [
   R(40, 'The Ancient Dragon', D, 'boss', { dragon: 2 }, { boss: 'ancient_dragon' }),
 ];
 
-export const KING_ROW: WaveRow = R(KING_WAVE, 'The Mad King', 'kings_throne_room', 'king', { royal_guard: 12 }, { boss: 'mad_king' });
+export const KING_ROW: WaveRow = R(KING_WAVE, 'The Mad King', 'kings_throne_room', 'king', { royal_guard: 12 }, { boss: 'mad_king', bossHp: 0.7 });
 
-/** Which table row a wave uses. 1–40 direct; 41–255 loop rows 21–40; 256 King; 257+ chaos (null). */
+/** Which table row a wave uses. 1–40 direct; 41–99 loop rows 21–40; 100 King; 101+ chaos (null). */
 export function tableRow(wave: number): number | null {
   if (wave <= TABLE_END) return wave;
   if (wave < KING_WAVE) return LOOP_START + ((wave - LOOP_START) % (TABLE_END - LOOP_START + 1));
@@ -135,20 +138,30 @@ const OPENING: Record<Cadence, number> = { standard: 0.4, heavy: 0.3, swarm: 0.5
  */
 export const CREW = { hpPerHero: 0.5, countPerHero: 0.3 };
 
+/** THE MADNESS (waves 90-99): on top of the normal curve, and rising through all ten waves. */
+export const MADNESS = { hpStart: 1.6, hpPerWave: 0.12, damage: 1.35, speed: 0.12, attackRate: 1.25, interval: 0.8, count: 1.3, elite: 0.6 };
+
+/** 0 outside the Madness, 1..10 through waves 90..99. */
+export function madnessLevel(wave: number): number {
+  return wave >= MADNESS_START && wave < KING_WAVE ? wave - MADNESS_START + 1 : 0;
+}
+
 export function waveParams(wave: number, cadence: Cadence = 'standard', crew = 1): WaveParams {
   const w = Math.max(1, wave);
   const L = loopIndex(w);
   const chaos = Math.max(0, w - KING_WAVE);
   const t = Math.min(w, TABLE_END) - 1;
   const extra = Math.max(0, Math.min(4, crew) - 1);
+  const m = madnessLevel(w);
+  const M = MADNESS;
   return {
-    hpMult: (1 + 0.05 * t + 0.0009 * t * t) * (1 + 0.3 * L) * (1 + 0.06 * chaos) * (1 + CREW.hpPerHero * extra),
-    speedMult: Math.min(1.6, 1 + 0.006 * (w - 1)),
-    damageMult: Math.min(4, 1 + 0.022 * (w - 1)),
-    attackRate: Math.min(2, 1 + 0.008 * (w - 1)),
-    intervalMult: Math.max(0.4, 1 - 0.006 * (w - 1)),
-    countMult: (1 + Math.min(0.4, 0.01 * (w - 1)) + Math.min(0.6, 0.03 * L) + Math.min(1, 0.02 * chaos)) * (1 + CREW.countPerHero * extra),
-    eliteChance: w <= 4 ? 0 : Math.min(0.45, 0.03 + 0.005 * (w - 5)),
+    hpMult: (1 + 0.05 * t + 0.0009 * t * t) * (1 + 0.3 * L) * (1 + 0.06 * chaos) * (1 + CREW.hpPerHero * extra) * (m ? M.hpStart + M.hpPerWave * (m - 1) : 1),
+    speedMult: Math.min(1.6, 1 + 0.006 * (w - 1)) + (m ? M.speed : 0),
+    damageMult: Math.min(4, 1 + 0.022 * (w - 1)) * (m ? M.damage : 1),
+    attackRate: Math.min(2, 1 + 0.008 * (w - 1)) * (m ? M.attackRate : 1),
+    intervalMult: Math.max(0.4, 1 - 0.006 * (w - 1)) * (m ? M.interval : 1),
+    countMult: (1 + Math.min(0.4, 0.01 * (w - 1)) + Math.min(0.6, 0.03 * L) + Math.min(1, 0.02 * chaos)) * (1 + CREW.countPerHero * extra) * (m ? M.count : 1),
+    eliteChance: m ? M.elite : w <= 4 ? 0 : Math.min(0.45, 0.03 + 0.005 * (w - 5)),
     opening: w === 1 ? 0.3 : OPENING[cadence],
   };
 }

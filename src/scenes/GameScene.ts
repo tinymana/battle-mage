@@ -2,6 +2,8 @@
  * The arena. Orchestrates player control, combat, enemies, waves, pickups,
  * the Panic Meter and scoring, and feeds the HTML HUD.
  */
+import { titleEarnedAt } from '../config/titles';
+import { HeroMarker, MARKER_COLORS } from '../game/marker';
 import Phaser from 'phaser';
 import { applyHd, dir8, Pose, POSE_DODGE, POSE_HIT } from '../art/hd';
 import { SpellFx } from '../game/spellfx';
@@ -19,7 +21,7 @@ import { ENEMIES } from '../config/enemies';
 import { DISCIPLINES, SKILL_NODES } from '../config/skills';
 import { SPELLS } from '../config/spells';
 import type { Element, EnemyId, SlotId, Stats } from '../config/types';
-import { CAMPAIGN_FINAL_WAVE, KING_WAVE, waveParams as baseParams, livestockFor, LIVESTOCK, type ArenaKey, type WaveDef, type WaveParams } from '../config/waves';
+import { CAMPAIGN_FINAL_WAVE, KING_WAVE, madnessLevel, MADNESS_START, waveParams as baseParams, livestockFor, LIVESTOCK, type ArenaKey, type WaveDef, type WaveParams } from '../config/waves';
 import { ARENA_NAMES } from '../art/arena2';
 import { AllySystem } from '../game/allies';
 import { HazardSystem } from '../game/hazards';
@@ -34,7 +36,7 @@ import { perkRank, perkStats } from '../config/perks';
 import { fusionsAvailable, type FusionDef } from '../config/fusions';
 import { CLASSES } from '../config/classes';
 import { ACH_BY_ID } from '../config/achievements';
-import { Build, SLOT_ORDER } from '../game/build';
+import { Build, SLOT_ORDER, HEALTH_PER_LEVEL_COMPLETE } from '../game/build';
 import { Combat } from '../game/combat';
 import { EnemySystem } from '../game/enemies';
 import { Fx } from '../game/fx';
@@ -102,6 +104,7 @@ export class GameScene extends Phaser.Scene implements World {
   private input2!: InputManager;
   private tele!: Phaser.GameObjects.Graphics;
   private playerSprite!: Phaser.GameObjects.Sprite;
+  marker!: HeroMarker;
   private playerShadow!: Phaser.GameObjects.Image;
   private reticle!: Phaser.GameObjects.Image;
   private aura!: Phaser.GameObjects.Image;
@@ -228,6 +231,8 @@ export class GameScene extends Phaser.Scene implements World {
     this.playerShadow = this.add.image(0, 0, 'shadow').setAlpha(0.5).setDepth(1);
     this.playerSprite = this.add.sprite(0, 0, 'wizard', 0).setOrigin(0.5, 0.92);
     this.reticle = this.add.image(0, 0, 'reticle').setDepth(8000).setAlpha(0.85);
+    this.marker = new HeroMarker(this, this.playerSprite, MARKER_COLORS.me, true);
+    this.marker.setEnabled(settings.playerMarker !== false);
 
     for (let i = 0; i < MAX_PICKUPS; i++) {
       const sprite = this.add.image(0, 0, 'crystal_blue').setVisible(false).setDepth(2);
@@ -539,7 +544,11 @@ export class GameScene extends Phaser.Scene implements World {
     const fac = factionFor(def.wave);
     const facBoss = fac && def.boss ? skinFor(def.wave, def.boss) : undefined;
     if (facBoss === 'mothership') ui.emit('cutscene', { id: 'mothership' });
-    const sub = def.wave === KING_WAVE + 1 && fac ? fac.name : def.wave > KING_WAVE && !facBoss ? 'ETERNAL CHAOS' : fac && def.wave < KING_WAVE && (def.wave - FACTION_START) % FACTION_LAP === 0 ? fac.name : facBoss ? (SKIN_NAMES[facBoss] ?? def.title) : def.wave === KING_WAVE ? 'THE MAD KING AWAITS' : def.wave > KING_WAVE ? 'ETERNAL CHAOS' : newArena ? `${ARENA_NAMES[def.arena]} · ${def.title}` : def.boss ? def.title : def.wave > CAMPAIGN_FINAL_WAVE ? `${def.title} · ${toKing} to the King` : def.title;
+    const mad = madnessLevel(def.wave);
+    const earned = titleEarnedAt(def.wave);
+    if (earned) this.time_(2.4, () => { ui.emit('callout', { text: `NEW TITLE: ${earned.title}`, kind: 'big' }); this.sfx('fanfare'); });
+    if (mad && !this.ascended) this.time_(0.4, () => this.ascend());
+    const sub = mad === 1 ? 'THE MADNESS BEGINS · 10 TO THE KING' : mad ? `THE MADNESS · ${toKing} TO THE KING` : def.wave === KING_WAVE + 1 ? 'RID TETRA OF EVERY ALIEN BEAST · HIGH SCORE TIME' : def.wave === KING_WAVE + 1 && fac ? fac.name : def.wave > KING_WAVE && !facBoss ? 'ETERNAL CHAOS' : fac && def.wave < KING_WAVE && (def.wave - FACTION_START) % FACTION_LAP === 0 ? fac.name : facBoss ? (SKIN_NAMES[facBoss] ?? def.title) : def.wave === KING_WAVE ? 'THE MAD KING AWAITS' : def.wave > KING_WAVE ? 'ETERNAL CHAOS' : newArena ? `${ARENA_NAMES[def.arena]} · ${def.title}` : def.boss ? def.title : def.wave > CAMPAIGN_FINAL_WAVE ? `${def.title} · ${toKing} to the King` : def.title;
     ui.emit('banner', { title: `WAVE ${def.wave}`, subtitle: sub, boss: !!def.boss, party: !def.boss, img: def.wave === KING_WAVE ? 'final_wave' : def.boss ? 'boss_incoming' : 'go' });
     this.king.setArena(def.arena);
     this.king.setHidden(def.wave >= KING_WAVE);
@@ -622,7 +631,7 @@ export class GameScene extends Phaser.Scene implements World {
   private musicFor(wave: number, boss: boolean): 'battle' | 'boss' | 'king' | 'chaos' {
     if (wave === KING_WAVE) return 'king';
     if (wave > KING_WAVE) return 'chaos';
-    return boss ? 'boss' : 'battle';
+    return boss || madnessLevel(wave) ? 'boss' : 'battle';
   }
 
   // ───────── combo counter (Killer Instinct style) ─────────
@@ -785,6 +794,14 @@ export class GameScene extends Phaser.Scene implements World {
     this.zoomBurst(this.player.x, this.player.y - 8);
     this.confetti();
     this.sfx('fanfare');
+    // Skill points for clearing waves (on top of levels), so the tree keeps filling all the way to the Madness.
+    const pts = wave >= KING_WAVE ? 0 : wave > 40 ? 2 : wave > 20 ? 1 : 0;
+    if (pts) {
+      this.build.points += pts;
+      this.time_(1.4, () => this.callout(`+${pts} SKILL POINT${pts > 1 ? 'S' : ''}`, 'big'));
+      this.emitHud(true);
+    }
+    if (wave === MADNESS_START - 1) this.time_(2.2, () => this.ascend());
     ui.emit('banner', { title: `WAVE ${wave} CLEAR!`, subtitle: lv.total ? `RESCUED ${lv.rescued}/${lv.total}${lv.rescued === lv.total ? ' · FARM SAVED!' : ''}` : '', boss: false, party: true, img: 'stage_clear' });
     audio.playMusic(this.musicFor(wave + 1, false));
   }
@@ -875,7 +892,7 @@ export class GameScene extends Phaser.Scene implements World {
       this.fx.flash(0xffc83d, 0.8, 600);
       for (let i = 0; i < 12; i++) this.time_(i * 0.15, () => this.fx.burst(e.x + (Math.random() - 0.5) * 60, e.y - 10 + (Math.random() - 0.5) * 40, i % 2 ? 0xffc83d : 0xb05aff, 40, 200, 0.9, 2));
       this.time_(0.4, () => this.announce('THE KING HAS FALLEN!'));
-      this.time_(3, () => ui.emit('victory', { cutscene: 'king', title: 'THE KING HAS FALLEN!', subtitle: `Magic is free again. You toppled the Mad King in ${Math.floor(this.runTime / 60)}m ${Math.floor(this.runTime % 60)}s at wave ${KING_WAVE}. But the star that fell was never a star. As his body falls, something pink and many-eyed slides off his skull: the alien host that drove the whole kingdom mad. Its brood pours out of the crash site. ETERNAL CHAOS begins.` }));
+      this.time_(3, () => ui.emit('victory', { cutscene: 'king', title: 'THE KING HAS FALLEN!', subtitle: `Magic is free again. You toppled the Mad King in ${Math.floor(this.runTime / 60)}m ${Math.floor(this.runTime % 60)}s at wave ${KING_WAVE}. But the star that fell was never a star. As his body falls, something pink and many-eyed slides off his skull: the alien host that drove the whole kingdom mad. Its brood pours out of the crash site. You beat the game. Now go for the high score while you rid Tetra of every last alien beast.` }));
       this.time_(4, () => this.announce('ETERNAL CHAOS!'));
       this.time_(5, () => this.callout('THE MIND FLAYERS EMERGE', 'warn'));
       return;
@@ -1112,6 +1129,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.playerSprite.setVisible(false);
     this.reticle.setVisible(false);
     this.aura.setVisible(false);
+    this.marker.update(0, 0, 0, 0, false);
     document.body.classList.remove('unleashed');
     this.input2.enabled = false;
   }
@@ -1328,10 +1346,11 @@ export class GameScene extends Phaser.Scene implements World {
     let need = xpToNext(this.build.level);
     while (this.xp >= need) {
       this.xp -= need;
-      this.build.addLevel();
+      const toHealth = this.build.addLevel();
       need = xpToNext(this.build.level);
       const st = this.stats();
-      this.player.hp = Math.min(st.maxHealth, this.player.hp + st.maxHealth * 0.1);
+      this.player.hp = Math.min(st.maxHealth, this.player.hp + (toHealth ? HEALTH_PER_LEVEL_COMPLETE : 0) + st.maxHealth * 0.1);
+      if (toHealth) this.time_(0.6, () => this.callout(`+${HEALTH_PER_LEVEL_COMPLETE} MAX HEALTH`, 'big'));
       this.sfx('level_up');
       this.fx.burst(this.player.x, this.player.y - 10, 0xffc83d, 30, 100, 0.6);
       this.fx.ring(this.player.x, this.player.y - 4, 24, 0xffc83d, 0.4);
@@ -1344,6 +1363,24 @@ export class GameScene extends Phaser.Scene implements World {
       this.juice.kick(0.25);
       ui.emit('levelup', { level: this.build.level, points: this.build.points });
     }
+  }
+
+  private ascended = false;
+
+  /** Before THE MADNESS: every remaining skill is learned at once. */
+  private ascend(): void {
+    if (this.ascended || this.over) return;
+    this.ascended = true;
+    const gained = this.build.ascend();
+    this.onBuildChanged();
+    this.sfx('level_up');
+    this.sfx('fusion');
+    this.juice.flash('gold', 0.3);
+    this.juice.kick(0.5);
+    this.fx.ring(this.player.x, this.player.y - 4, 60, 0xffc83d, 0.8);
+    this.fx.burst(this.player.x, this.player.y - 10, 0xffc83d, 60, 160, 0.9);
+    ui.emit('banner', { title: 'ASCENSION', subtitle: gained ? 'EVERY POWER IS YOURS · THE MADNESS AWAITS' : 'YOU ALREADY KNOW EVERY SPELL · THE MADNESS AWAITS', boss: true, party: true, img: 'final_wave' });
+    ui.emit('levelup', { level: this.build.level, points: this.build.points });
   }
 
   private onBuildChanged() {
@@ -1597,6 +1634,13 @@ export class GameScene extends Phaser.Scene implements World {
     return f;
   }
 
+  /** Enemies within 34 px of a point (drives the marker's crowd arrow). */
+  private crowdAround(x: number, y: number): number {
+    let n = 0;
+    for (const e of this.enemies.list) if (e.active && Math.abs(e.x - x) < 34 && Math.abs(e.y - y) < 34) n++;
+    return n;
+  }
+
   private renderPlayer(f: InputFrame, real: number) {
     const p = this.player;
     if (!p.alive) return;
@@ -1629,6 +1673,7 @@ export class GameScene extends Phaser.Scene implements World {
     else if (!hd && cls.tint) s.setTint(cls.tint);
     else s.clearTint();
     this.playerShadow.setPosition(Math.round(p.x), Math.round(p.y));
+    this.marker.update(p.x, p.y, this.runTime, this.crowdAround(p.x, p.y), !this.coop?.hostDown);
     this.aura.setPosition(p.x, p.y - 8).setAlpha(this.panicActive ? 0.5 + Math.sin(this.runTime * 12) * 0.15 : 0.18).setTint(this.panicActive ? 0xffc83d : 0x9b5cff);
     const showReticle = f.hasAim || f.source !== 'keyboard' || f.firing;
     this.reticle

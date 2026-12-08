@@ -137,3 +137,16 @@ describe('posters', () => {
     expect(postersOwned(all)).toHaveLength(POSTERS.length);
   });
 });
+
+describe('titles past the King', () => {
+  it('start at the King, climb in order and top out as BADASS GIGA WIZ at 1000', async () => {
+    const { TITLES, titleFor, titleEarnedAt } = await import('../../src/config/titles');
+    expect(titleFor(100)).toBeNull();
+    expect(titleFor(101)?.title).toBe('KINGSLAYER');
+    expect(titleFor(999)?.title).toBe('MYTHIC WIZ');
+    expect(titleFor(1000)?.title).toBe('BADASS GIGA WIZ');
+    expect(titleFor(5000)?.title).toBe('BADASS GIGA WIZ');
+    expect(titleEarnedAt(150)?.title).toBe('ALIEN HUNTER');
+    for (let i = 1; i < TITLES.length; i++) expect(TITLES[i].wave).toBeGreaterThan(TITLES[i - 1].wave);
+  });
+});

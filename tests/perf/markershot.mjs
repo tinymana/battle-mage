@@ -1,0 +1,21 @@
+// The hero marker (ground ring, outline, crowd arrow) with the hero buried in a crowd.
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright-core';
+const server = spawn('npx', ['vite', 'preview', '--port', '4250', '--strictPort'], { stdio: 'ignore' });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await wait(1500);
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 640 } });
+await page.goto('http://localhost:4250/?debug=1&rs=4');
+await page.waitForSelector('#btn-play');
+await page.click('#btn-play');
+await page.click('#mode-standard');
+await page.waitForFunction(() => window.__BM && window.__BM.state().wave === 1, null, { timeout: 30000 });
+await wait(3500);
+await page.evaluate(() => { window.__BM.god(true); const s = window.__BM.state(); for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2; const r = 8 + (i % 3) * 9; window.__BM.spawnAt(i % 2 ? 'orc' : 'skeleton', s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.7); } });
+await wait(900);
+const st = await page.evaluate(() => window.__BM.state());
+const cam = await page.evaluate(() => { const c = window.__BM.scene.cameras.main; return { zoom: c.zoom }; });
+await page.screenshot({ path: '/tmp/shots/marker-crowd.png' });
+console.log(JSON.stringify({ x: st.x, y: st.y, cam }));
+await browser.close(); server.kill();

@@ -80,9 +80,9 @@ try {
   await page.evaluate(() => window.__BM.skipTo(5));
   const bossMusic = await waitFor(page, () => window.__BM.state().music.playing.includes('boss'), null, 8000);
   check('boss waves switch to the boss track', bossMusic, JSON.stringify((await state(page)).music));
-  await page.evaluate(() => window.__BM.skipTo(256));
+  await page.evaluate(() => window.__BM.skipTo(100));
   const king = await waitFor(page, () => window.__BM.state().music.playing.includes('king'), null, 8000);
-  check('wave 256 plays the Mad King theme', king, JSON.stringify((await state(page)).music));
+  check('wave 100 plays the Mad King theme', king, JSON.stringify((await state(page)).music));
   await page.evaluate(() => window.__BM.skipTo(1));
   await waitFor(page, () => window.__BM.state().animals.length > 0);
 

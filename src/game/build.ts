@@ -11,6 +11,9 @@ import { GEAR_SLOTS, type GearSlot, type Item } from './items';
 
 export const SLOT_ORDER: SlotId[] = ['primary', 'secondary', 'q', 'e', 'ult'];
 
+/** Once every skill is learned, each level-up adds this much max health instead of a skill point. */
+export const HEALTH_PER_LEVEL_COMPLETE = 25;
+
 export class Build {
   level = 1;
   points = 0;
@@ -159,10 +162,40 @@ export class Build {
     return out;
   }
 
-  addLevel(): void {
-    this.level++;
-    this.points++;
+  /**
+   * ASCENSION (wave 90): learn every skill at full rank, so the last ten waves are fought with every
+   * power. New spells fill empty slots; leftover points have nothing left to buy. Returns nodes gained.
+   */
+  ascend(): number {
+    let gained = 0;
+    for (const node of SKILL_NODES) {
+      const had = this.rank(node.id);
+      if (had >= node.maxRank) continue;
+      gained += node.maxRank - had;
+      this.ranks[node.id] = node.maxRank;
+      if (node.spell && had === 0) this.autoEquip(node.spell);
+    }
+    this.points = 0;
     this.invalidate();
+    return gained;
+  }
+
+  /** Every skill at full rank? */
+  complete(): boolean {
+    return SKILL_NODES.every((n) => this.rank(n.id) >= n.maxRank);
+  }
+
+  /** Max health earned from level-ups after the tree is complete (each one adds HEALTH_PER_LEVEL_COMPLETE). */
+  bonusHealth = 0;
+
+  /** Returns true when the level-up went into max health (skill tree already complete). */
+  addLevel(): boolean {
+    this.level++;
+    const complete = this.complete();
+    if (complete) this.bonusHealth += HEALTH_PER_LEVEL_COMPLETE;
+    else this.points++;
+    this.invalidate();
+    return complete;
   }
 
   invalidate(): void {
@@ -179,6 +212,7 @@ export class Build {
     add(this.cls.statBonus);
     add(this.perks);
     add(LEVEL_GROWTH, this.level - 1);
+    s.maxHealth += this.bonusHealth;
     for (const node of SKILL_NODES) {
       const r = this.rank(node.id);
       if (r && node.stats) add(node.stats, r);
