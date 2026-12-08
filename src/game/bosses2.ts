@@ -223,6 +223,7 @@ function ancientDragon(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: num
       if (Math.random() < dt * 40) w.fx.spawn(e.x + Math.cos(e.tx) * 16, e.y - 20, 0, -20, 0xffd060, 0.3);
       if (e.stateT > 0.9) {
         set(e, 'breath');
+        w.sfx('breath');
         w.sfx('cast_fire');
         e.timer3 = 0;
       }

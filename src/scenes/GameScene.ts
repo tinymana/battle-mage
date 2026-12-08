@@ -391,6 +391,7 @@ export class GameScene extends Phaser.Scene implements World {
     const sub = def.wave === KING_WAVE ? 'THE MAD KING AWAITS' : def.wave > KING_WAVE ? 'ETERNAL CHAOS' : newArena ? `${ARENA_NAMES[def.arena]} · ${def.title}` : def.boss ? def.title : def.wave > CAMPAIGN_FINAL_WAVE ? `${def.title} · ${toKing} to the King` : def.title;
     ui.emit('banner', { title: `WAVE ${def.wave}`, subtitle: sub, boss: !!def.boss, party: !def.boss });
     this.rescueChain = 0;
+    if (def.wave > 1) this.sfx('wave_start');
     const herd = livestockFor(def.wave, def.cadence);
     this.livestock.spawnWave(herd.cows, herd.chickens);
     this.zoomBurst(this.player.x, this.player.y - 8);
@@ -626,7 +627,7 @@ export class GameScene extends Phaser.Scene implements World {
       this.fx.burst(p.x, p.y - 8, 0xff7ad8, 24, 90, 0.4);
       this.fx.ring(p.x, p.y - 4, 30, 0xff7ad8, 0.25);
       for (const e of this.enemies.inCircle(p.x, p.y, 32, []).slice()) this.combat.hit(e, 20 * tp, 'arcane', null);
-      this.sfx('cast_arcane', 0.5);
+      this.sfx('teleport');
     } else if (f.pressed.has('dash') && p.dashCd <= 0) {
       const ml = Math.hypot(f.moveX, f.moveY);
       const dx = ml > 0.2 ? f.moveX / ml : p.aimX;
@@ -741,7 +742,7 @@ export class GameScene extends Phaser.Scene implements World {
       this.fx.text(p.x, p.y - 34, '1UP!', '#7aff6a', true);
       this.fx.burst(p.x, p.y - 10, 0x7aff6a, 30, 110, 0.6, 1.5);
       this.callout('EXTRA LIFE!', 'big');
-      this.sfx('fanfare');
+      this.sfx('extra_life');
     }
   }
 
@@ -881,7 +882,10 @@ export class GameScene extends Phaser.Scene implements World {
     pk.sprite.setTexture(tex).setVisible(true).setAlpha(1).setPosition(x, y).clearTint();
     if (kind === 'item' && item) {
       this.fx.burst(x, y, RARITY[item.rarity].tint, 20, 80, 0.6);
-      if (item.rarity === 'legendary' || item.rarity === 'mythic') this.callout(`${RARITY[item.rarity].name.toUpperCase()} DROP!`, 'big');
+      if (item.rarity === 'legendary' || item.rarity === 'mythic') {
+        this.callout(`${RARITY[item.rarity].name.toUpperCase()} DROP!`, 'big');
+        this.sfx('legendary');
+      }
     }
   }
 
@@ -947,7 +951,7 @@ export class GameScene extends Phaser.Scene implements World {
         this.fx.text(p.x, p.y - 30, `+ ${RARITY[it.rarity].name.toUpperCase()} ${SLOT_NAME[it.slot].toUpperCase()}`, col, true);
       }
       this.callout(it.name, 'info');
-      this.sfx('skill_learn');
+      this.sfx('equip');
       ui.emit('loot', { name: it.name, rarity: it.rarity });
     } else if (pk.kind === 'gold') {
       this.gold += pk.value;

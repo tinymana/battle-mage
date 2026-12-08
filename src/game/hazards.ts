@@ -131,7 +131,7 @@ export class HazardSystem {
           r.state = 'idle';
           r.t = 2.6 + Math.random() * 1.6;
           this.w.fx.burst(r.x, r.y, 0xff5a8a, 24, 120, 0.4, 1.5);
-          this.w.sfx('zap');
+          this.w.sfx('trap');
           const dx = (p.x - r.x) / 23;
           const dy = (p.y - r.y) / 14;
           if (dx * dx + dy * dy <= 1) this.w.damagePlayer(16, r.x, r.y);

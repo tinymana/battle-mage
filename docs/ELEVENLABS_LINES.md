@@ -79,3 +79,6 @@ Recorded by the same script; the game falls back to a synth stinger until they e
 | farm_saved | FARM SAVED! |
 | cow_rescued | MOOOO-VELOUS! |
 | chicken_rescued | WINNER WINNER! |
+
+## Sound effects (v0.3.3)
+`scripts/battle_mage_sfx.command` records all 50 effects with ElevenLabs Sound Effects (model `eleven_text_to_sound_v3`, falls back to v2). Run it with `zsh ~/Downloads/battle_mage_sfx.command`; it tests the key on one sound first and explains permission/credit errors. Finished files live in `public/assets/audio/sfx/` with `manifest.json`; the game plays them in place of the synth voices (anything missing keeps its synth fallback). Processing: leading/trailing silence trimmed, mono 96 kbps, leveled by role (frequent sounds about -21 dB mean, big moments about -16 dB, the rest about -18 dB), limiter at -1 dBFS.

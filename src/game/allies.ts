@@ -45,6 +45,7 @@ export class AllySystem {
   }
 
   spawn(kind: Ally['kind'], x: number, y: number, n: number, dmg: number, life: number): void {
+    this.w.sfx(kind === 'wolf' ? 'howl' : 'raise');
     for (let i = 0; i < n; i++) {
       let a = this.list.find((al) => !al.active);
       if (!a) a = this.list.reduce((m, al) => (al.life < m.life ? al : m));

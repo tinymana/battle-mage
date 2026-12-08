@@ -342,6 +342,7 @@ export function behave2(sys: EnemySystem, w: World, e: Enemy, dt: number, dtc: n
           drawCone(g, mx, my + 14, ang, 0.42, P.range, 0xff8a1c, 0.08 + Math.min(1, e.stateT / P.windup) * 0.18);
           if (e.stateT >= P.windup) {
             set(e, 'breath');
+            w.sfx('breath');
             e.tx = ang;
             w.sfx('cast_fire');
           }

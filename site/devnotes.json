@@ -2,6 +2,25 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.3.3",
+      "date": "2026-12-07",
+      "title": "Real sound effects",
+      "items": [
+        {
+          "tag": "new",
+          "text": "Every sound in the game is now a real recorded effect instead of a synth beep: fireballs roar, lightning cracks, shields clang, monsters splat, cows moo and the Ancient Dragon actually breathes fire."
+        },
+        {
+          "tag": "new",
+          "text": "New sounds for teleporting, wolf packs howling, skeletons clawing out of the ground, legendary drops, equipping gear, rune traps, extra lives and the arena gates opening at the start of each wave."
+        },
+        {
+          "tag": "improved",
+          "text": "Sounds are trimmed to fire on the exact frame and leveled so hits and pickups stay out of the way while big moments hit hard."
+        }
+      ]
+    },
+    {
       "version": "0.3.2",
       "date": "2026-12-07",
       "title": "Smash TV mode",

@@ -179,7 +179,7 @@ export class EnemySystem {
       if (Math.abs(d) < 1.15) {
         amount *= 1 - e.def.shield;
         if (Math.random() < 0.5) this.w.fx.burst(e.x + Math.cos(e.faceA) * e.radius, e.y - e.radius, 0xfff2b0, 3, 50, 0.2);
-        this.w.sfx('hit', 2);
+        this.w.sfx('block');
       }
     }
     if (e.hexT > 0) amount *= 1.25;

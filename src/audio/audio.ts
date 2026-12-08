@@ -11,7 +11,17 @@ export type SfxName =
   | 'player_hurt' | 'pickup' | 'coin' | 'heal' | 'level_up' | 'dash' | 'telegraph'
   | 'boss_roar' | 'panic' | 'wave_clear' | 'ui_click' | 'ui_back' | 'curse' | 'arrow'
   | 'smash' | 'summon' | 'nova' | 'meteor' | 'thunder' | 'death' | 'skill_learn'
-  | 'moo' | 'cluck' | 'rescue' | 'combo' | 'combo_break' | 'fanfare';
+  | 'moo' | 'cluck' | 'rescue' | 'combo' | 'combo_break' | 'fanfare'
+  | 'splat' | 'block' | 'teleport' | 'howl' | 'raise' | 'legendary' | 'equip' | 'extra_life' | 'trap' | 'breath' | 'wave_start';
+
+/** New sounds fall back to an existing synth voice until their recording exists. */
+const SYNTH_ALIAS: Partial<Record<SfxName, SfxName>> = {
+  splat: 'hit', block: 'hit', teleport: 'cast_arcane', howl: 'summon', raise: 'summon', legendary: 'skill_learn',
+  equip: 'pickup', extra_life: 'fanfare', trap: 'zap', breath: 'cast_fire', wave_start: 'telegraph',
+};
+
+/** Recorded sound effects present on disk (scripts/battle_mage_sfx.command → public/assets/audio/sfx/). */
+const SFX_MANIFEST = 'assets/audio/sfx/manifest.json';
 
 export type AnnouncerKey =
   | 'DOUBLE KILL!' | 'TRIPLE KILL!' | 'SPELL FUSION!' | 'MASSACRE!' | 'BOSS INCOMING!'
@@ -60,7 +70,7 @@ const ANNOUNCER_SLUG: Record<AnnouncerKey, VoiceSlug> = {
 export const AUDIO_FILES: Partial<Record<SfxName | MusicTrack | AnnouncerKey, string>> = {};
 
 const THROTTLE_MS: Partial<Record<SfxName, number>> = {
-  hit: 35, crit: 60, enemy_die: 28, bone: 60, pickup: 30, coin: 50, zap: 40, burn: 120,
+  hit: 35, crit: 60, splat: 45, block: 70, enemy_die: 28, bone: 60, pickup: 30, coin: 50, zap: 40, burn: 120,
   cast_arcane: 60, cast_fire: 70, cast_frost: 70, cast_lightning: 60, explosion: 60, freeze: 90,
   arrow: 80, telegraph: 120, curse: 150, smash: 100,
 };
@@ -136,7 +146,15 @@ export class AudioSystem {
     } catch {
       /* no recordings yet */
     }
+    let sounds: string[] = [];
+    try {
+      const res = await fetch(SFX_MANIFEST, { cache: 'no-cache' });
+      if (res.ok) sounds = ((await res.json()) as { sounds?: string[] }).sounds ?? [];
+    } catch {
+      /* no recorded sfx yet */
+    }
     const entries: [string, string][] = [
+      ...sounds.map((n) => [n, `assets/audio/sfx/${n}.mp3`] as [string, string]),
       ...(Object.entries(AUDIO_FILES) as [string, string][]),
       ...voiced.filter((slug) => slug in VOICE_LINES).map((slug) => [`voice:${slug}`, `assets/audio/announcer/${slug}.mp3`] as [string, string]),
     ];
@@ -199,11 +217,12 @@ export class AudioSystem {
     src.stop(t + dur + 0.02);
   }
 
-  private playBuffer(key: string, bus: AudioNode): boolean {
+  private playBuffer(key: string, bus: AudioNode, rate = 1): boolean {
     const buf = this.files.get(key);
     if (!buf || !this.ctx) return false;
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
+    if (rate !== 1) src.playbackRate.value = rate;
     src.connect(bus);
     src.start();
     return true;
@@ -215,7 +234,17 @@ export class AudioSystem {
     const gap = THROTTLE_MS[name];
     if (gap && now - (this.last[name] ?? 0) < gap) return;
     this.last[name] = now;
-    if (this.playBuffer(name, this.sfxBus)) return;
+    // Recorded files: pitch follows the caller, plus a little variety so repeats don't machine-gun.
+    if (this.playBuffer(name, this.sfxBus, pitch * (0.94 + Math.random() * 0.12))) return;
+    const alias = SYNTH_ALIAS[name];
+    if (alias) {
+      this.last[name] = now;
+      return this.synth(alias, pitch);
+    }
+    this.synth(name, pitch);
+  }
+
+  private synth(name: SfxName, pitch: number): void {
     const b = this.sfxBus;
     switch (name) {
       case 'cast_arcane': this.tone('square', 900 * pitch, 1400 * pitch, 0.06, 0.05, b); break;

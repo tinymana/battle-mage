@@ -558,7 +558,7 @@ export class App {
       const bag = h('div', { class: 'gear-grid' });
       for (const it of b.bag) {
         bag.append(this.itemCard(it, [
-          h('button', { class: 'px-btn small primary', onclick: () => { b.equipItem(it); commands.emit('buildChanged', undefined); audio.sfx('skill_learn'); render(); } }, 'EQUIP'),
+          h('button', { class: 'px-btn small primary', onclick: () => { b.equipItem(it); commands.emit('buildChanged', undefined); audio.sfx('equip'); render(); } }, 'EQUIP'),
           h('button', { class: 'px-btn small danger', onclick: () => { b.discard(it); audio.sfx('ui_back'); render(); } }, 'DROP'),
         ], b.gear[it.slot]));
       }

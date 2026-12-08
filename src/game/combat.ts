@@ -1024,6 +1024,7 @@ export class Combat {
   /** Dragon breath (Heart of the Dragon). */
   dragonBreath() {
     const pl = this.w.player;
+    this.w.sfx('breath');
     const ang = Math.atan2(pl.aimY, pl.aimX);
     const z = this.addZone({ kind: 'cone', x: pl.x, y: pl.y - 8, r: 80, dur: 0.5, a: 0.45, angle: ang });
     void z;

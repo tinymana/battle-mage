@@ -129,6 +129,7 @@ export class GoreSystem {
       return;
     }
     // The full Smash TV: big splat, gibs, a fountain of droplets.
+    this.w.sfx('splat', overkill ? 0.85 : 1);
     const cols = FLUID_COLORS[fluid];
     this.decal('splat', e.x + dx * 3, e.y + dy * 2, size * (overkill ? 1.4 : 1.1), 0.95, false, cols[0]);
     const gibs = Math.round((overkill ? 9 : 5) * size);

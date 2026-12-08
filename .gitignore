@@ -3,3 +3,5 @@ dist
 .DS_Store
 *.log
 tests/e2e/out
+art-src/
+scripts/__pycache__/
