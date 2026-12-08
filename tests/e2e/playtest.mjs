@@ -185,7 +185,9 @@ try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const page = await ctx.newPage();
     await page.goto(`http://localhost:${PORT}/`);
-    await page.waitForSelector('#btn-play');
+    await page.waitForSelector('#menu.title-mode', { timeout: 15000 });
+    await page.keyboard.press('Enter'); // past the start screen
+    await page.waitForTimeout(500);
     await page.click('#btn-play');
     await page.click('#mode-standard');
     // A first-time player sees the intro cutscene first.
@@ -201,7 +203,9 @@ try {
     // Stand still until the horde wins (records only save for runs without debug cheats).
     await page.waitForSelector('#gameover', { timeout: 180000 });
     await page.reload();
-    await page.waitForSelector('#btn-play');
+    await page.waitForSelector('#menu.title-mode', { timeout: 15000 });
+    await page.keyboard.press('Enter'); // past the start screen
+    await page.waitForTimeout(500);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('battle-mage.save') ?? '{}'));
     check('save: intro marked watched', (saved.story ?? []).includes('intro'), JSON.stringify(saved.story));
     check('save: run recorded and survives reload', saved.version === 1 && saved.career.runs === 1 && saved.records.standard.bestScore >= score, `best ${saved.records?.standard?.bestScore}, runs ${saved.career?.runs}`);

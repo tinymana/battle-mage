@@ -152,6 +152,8 @@ export class App {
   }
 
   // ───────── main menu ─────────
+  private fitMenuArt: (() => void) | null = null;
+
   private buildMenu() {
     const bg = h('div', { class: 'bg' });
     bg.style.backgroundImage = `url(${BACKGROUNDS.title})`;
@@ -166,16 +168,85 @@ export class App {
       h('button', { class: 'px-btn', onclick: () => this.openOptions() }, 'OPTIONS'),
     );
     for (const b of col.querySelectorAll('button')) b.addEventListener('click', () => audio.sfx('ui_click'));
-    const menu = h('div', { id: 'menu', class: 'screen' },
+    // Start screen first: the full key art and PRESS START. Any tap, click, key or pad button opens the
+    // menu. Skipped for invite links, and in ?debug runs unless ?title is given (tests start at the menu).
+    const q = new URLSearchParams(location.search);
+    const titleFirst = !q.has('join') && (!this.debug || q.has('title'));
+    const press = h('div', { class: 'press-start' }, this.touchMode ? 'TAP TO START' : 'PRESS START');
+    const menu = h('div', { id: 'menu', class: `screen ${titleFirst ? 'title-mode' : ''}` },
       bg,
       h('div', { class: 'shade' }),
       col,
+      press,
       h('div', { class: 'tagline' }, 'SURVIVE THE HORDES', h('br'), 'LEVEL YOUR MAGIC', h('br'), 'DEFEAT THE KING'),
       h('div', { class: 'studio' }, 'TINY MANA STUDIOS'),
       h('div', { class: 'version' }, `v${__APP_VERSION__} · STARFALL`),
     );
     document.body.append(menu);
     this.screens.menu = menu;
+    const fit = (this.fitMenuArt = () => this.fitTitleArt(menu, bg, col));
+    window.addEventListener('resize', fit);
+    window.visualViewport?.addEventListener('resize', fit);
+    requestAnimationFrame(fit);
+    if (titleFirst) this.waitForStart(menu, fit);
+  }
+
+  /** Leave the start screen on the first tap, click, key or fresh pad button press. */
+  private waitForStart(menu: HTMLElement, fit: () => void) {
+    let raf = 0;
+    const held = new Set<string>();
+    for (const g of navigator.getGamepads?.() ?? []) g?.buttons.forEach((b, i) => { if (b.pressed) held.add(`${g.index}:${i}`); });
+    const go = (e?: Event) => {
+      if (!menu.classList.contains('title-mode')) return;
+      e?.preventDefault();
+      e?.stopPropagation();
+      menu.classList.remove('title-mode');
+      // Swallow the click that follows this tap so it can't land on a menu button underneath.
+      const swallow = (ev: Event) => { ev.preventDefault(); ev.stopPropagation(); };
+      window.addEventListener('click', swallow, true);
+      setTimeout(() => window.removeEventListener('click', swallow, true), 450);
+      menu.removeEventListener('pointerdown', go, true);
+      window.removeEventListener('keydown', go, true);
+      cancelAnimationFrame(raf);
+      audio.unlock();
+      audio.sfx('ui_click');
+      fit();
+      (menu.querySelector('#btn-play') as HTMLElement | null)?.focus({ preventScroll: true });
+    };
+    menu.addEventListener('pointerdown', go, true);
+    window.addEventListener('keydown', go, true);
+    const poll = () => {
+      for (const g of navigator.getGamepads?.() ?? []) {
+        if (!g) continue;
+        for (let i = 0; i < g.buttons.length; i++) {
+          const id = `${g.index}:${i}`;
+          if (g.buttons[i].pressed) { if (!held.has(id)) return go(); } else held.delete(id);
+        }
+      }
+      raf = requestAnimationFrame(poll);
+    };
+    raf = requestAnimationFrame(poll);
+  }
+
+  /**
+   * Behind the menu, place the key art so its logo sits centred in the open space right of the
+   * button column (on any screen shape), while still covering the whole screen. On the start
+   * screen the plain CSS cover/centre-top framing is used.
+   */
+  private fitTitleArt(menu: HTMLElement, bg: HTMLElement, col: HTMLElement) {
+    if (menu.classList.contains('title-mode') || menu.classList.contains('hidden')) {
+      bg.style.backgroundSize = '';
+      bg.style.backgroundPosition = '';
+      return;
+    }
+    const LOGO_X = 0.505; // logo centre, as a fraction of the art's width
+    const AR = 1.5; // title_scene.jpg is 3:2
+    const vw = menu.clientWidth, vh = menu.clientHeight;
+    const mr = col.getBoundingClientRect().right - menu.getBoundingClientRect().left + 12;
+    const tx = mr + (vw - mr) / 2;
+    const w = Math.max(vw, vh * AR, tx / LOGO_X, (vw - tx) / (1 - LOGO_X));
+    bg.style.backgroundSize = `${Math.round(w)}px auto`;
+    bg.style.backgroundPosition = `${Math.round(tx - LOGO_X * w)}px 0px`;
   }
 
   showMenu(): void {
@@ -185,6 +256,7 @@ export class App {
     this.hudEl.classList.add('hidden');
     this.hidePause();
     this.screens.menu.classList.remove('hidden');
+    requestAnimationFrame(() => this.fitMenuArt?.());
     audio.playMusic('menu');
     audio.line('title');
     document.body.classList.remove('unleashed');

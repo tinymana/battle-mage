@@ -177,6 +177,22 @@ try {
   const saved = await p3.evaluate(() => JSON.parse(localStorage.getItem('battle-mage.save')).settings.graphics);
   check('...saved as the graphics setting', saved === 'performance', saved);
   await p3.close();
+
+  // ── start screen ──
+  const p4 = await ctx.newPage();
+  p4.on('pageerror', (e) => errors.push(e.message));
+  await p4.goto(`${GAME}&title=1`);
+  await p4.waitForSelector('#menu .press-start', { timeout: 15000 });
+  const t0 = await p4.evaluate(() => ({ title: document.querySelector('#menu').classList.contains('title-mode'), press: getComputedStyle(document.querySelector('#menu .press-start')).display !== 'none', colHidden: getComputedStyle(document.querySelector('#menu .menu-col')).pointerEvents === 'none' }));
+  check('the game opens on a start screen (PRESS START, menu hidden)', t0.title && t0.press && t0.colHidden, JSON.stringify(t0));
+  // Tap where PLAY will appear: it should open the menu, not start a run.
+  const pb = await p4.locator('#btn-play').boundingBox();
+  await p4.mouse.click(pb.x + pb.width / 2, pb.y + pb.height / 2);
+  await p4.waitForTimeout(600);
+  const t1 = await p4.evaluate(() => ({ title: document.querySelector('#menu').classList.contains('title-mode'), modes: !!document.querySelector('#mode-standard'), bgPos: document.querySelector('#menu .bg').style.backgroundPosition }));
+  check('a tap opens the menu without pressing the button under it', !t1.title && !t1.modes, JSON.stringify(t1));
+  check('...and the key art shifts so the logo clears the menu', /px/.test(t1.bgPos), t1.bgPos);
+  await p4.close();
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
 } catch (e) {
