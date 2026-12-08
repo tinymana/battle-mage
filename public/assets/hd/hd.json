@@ -1232,5 +1232,41 @@
   "originY": 0.9917355371900827,
   "scale": 0.25,
   "ext": "webp"
+ },
+ "ufo": {
+  "cols": 2,
+  "rows": 8,
+  "cw": 100,
+  "ch": 55,
+  "frames": 2,
+  "poses": 0,
+  "originY": 0.9636363636363636,
+  "scale": 0.25,
+  "attack": 1,
+  "ext": "webp"
+ },
+ "drone": {
+  "cols": 2,
+  "rows": 8,
+  "cw": 118,
+  "ch": 61,
+  "frames": 2,
+  "poses": 0,
+  "originY": 0.9672131147540983,
+  "scale": 0.25,
+  "attack": 1,
+  "ext": "webp"
+ },
+ "orb_drone": {
+  "cols": 2,
+  "rows": 8,
+  "cw": 122,
+  "ch": 72,
+  "frames": 2,
+  "poses": 0,
+  "originY": 0.9722222222222222,
+  "scale": 0.25,
+  "attack": 1,
+  "ext": "webp"
  }
 }

@@ -608,6 +608,8 @@ MONSTER_SHEETS = {
     'flayer_mages': [('fl_acolyte', 18), ('fl_pyromancer', 19), ('fl_lich', 20), ('fl_elder', 22)],
     'monsters_aliens': [('xeno', 16), ('grey_gunner', 18), ('brain', 16), ('crab_brute', 22)],
     'flayer_spawn': [('brainling', 11), ('larva', 10), ('void_fly', 11), ('void_scorpion', 11)],
+    # Row pair 3 (the jet fighter) left out on purpose.
+    'monsters_aircraft': [('ufo', 12), ('drone', 13), None, ('orb_drone', 14)],
 }
 BACK_FIRST_COLS = [0, 3, 2, 1, 4, 5, 6, 7]
 

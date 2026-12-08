@@ -79,10 +79,10 @@ export const FACTIONS: Faction[] = [
 export const FLAYERS: Faction = {
   id: 'flayers', name: 'THE MIND FLAYERS EMERGE',
   skins: {
-    goblin: ['xeno', 'brainling', 'larva'], imp: ['void_fly', 'brainling'], skeleton: ['fk2_sword', 'fk2_mace'],
+    goblin: ['xeno', 'brainling', 'larva'], imp: ['void_fly', 'ufo', 'drone'], skeleton: ['fk2_sword', 'fk2_mace'],
     orc: 'crab_brute', troll: ['fk_greatsword', 'fk2_greatsword'], knight: ['fk_sword', 'fk2_sword'], royal_guard: ['fk_mace', 'fk2_mace'],
     king_captain: ['fk_halberd', 'fk2_halberd'], goblin_archer: ['fl_hunter', 'grey_gunner'], royal_archer: ['fl_crossbow', 'fl_ranger', 'fl_archer_elite'],
-    witch: ['fl_acolyte', 'fl_pyromancer'], necromancer: ['fl_lich', 'fl_elder'], assassin: 'void_scorpion', dragon: 'brain',
+    witch: ['fl_acolyte', 'fl_pyromancer'], necromancer: ['fl_lich', 'fl_elder'], assassin: 'void_scorpion', dragon: ['brain', 'orb_drone'],
   },
   bosses: ['flayer_king', 'xeno_queen', 'elder_brain', 'brain_spider'],
 };
@@ -130,5 +130,6 @@ export const SKIN_NAMES: Record<string, string> = {
   fl_hunter: 'Thrall Hunter', fl_crossbow: 'Thrall Crossbow', fl_ranger: 'Flayed Ranger', fl_archer_elite: 'Flayer Archer',
   fl_acolyte: 'Flayer Acolyte', fl_pyromancer: 'Flayer Pyromancer', fl_lich: 'Flayer Lich', fl_elder: 'Elder Brain',
   xeno: 'Void Stalker', grey_gunner: 'Grey Gunner', brain: 'Floating Brain', crab_brute: 'Void Crab',
+  ufo: 'Saucer', drone: 'Probe Drone', orb_drone: 'Tesla Orb',
   brainling: 'Brainling', larva: 'Void Larva', void_fly: 'Void Fly', void_scorpion: 'Void Scorpion',
 };
