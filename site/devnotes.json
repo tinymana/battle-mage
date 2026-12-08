@@ -29,6 +29,10 @@
         {
           "tag": "improved",
           "text": "Co-op friends earn essence and co-op achievements too, and the TOP WIZ board shows which hero set each record."
+        },
+        {
+          "tag": "new",
+          "text": "The Wizard, Knight, Ranger and Necromancer now have their own dodge and hit animations in all 8 directions, in solo and in co-op."
         }
       ]
     },

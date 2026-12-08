@@ -121,10 +121,12 @@ class Char:
         self.key = key
         self.dirs = [[] for _ in range(8)]  # list of (img, cx, bottom) per dir
         self.poses = []
+        # Only the first N frames of each facing set the scale (extra action frames don't shrink the hero).
+        self.ref_count = None
 
     def build(self):
         # Scale from the tallest front-facing (S) frame so every frame shares one scale.
-        ref = max((bbox(f[0])[3] - bbox(f[0])[1]) for f in self.dirs[4])
+        ref = max((bbox(f[0])[3] - bbox(f[0])[1]) for f in self.dirs[4][:self.ref_count])
         s = HEIGHT[self.key] * RS / ref
         frames_per_dir = max(len(d) for d in self.dirs)
         cols = max(frames_per_dir, len(self.poses) or 1)
@@ -852,3 +854,45 @@ def hero_portraits():
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'hero_portraits':
     hero_portraits()
+
+
+def hero_actions():
+    """Hero atlases with 4 columns per facing: idle, attack (classes_base) + dodge, hit (classes_action).
+    The action sheet is drawn at its own size, so it is matched to the base sheet on the standing front pose."""
+    path = os.path.join(OUT, 'hd.json')
+    meta = json.load(open(path))
+    heroes = MONSTER_SHEETS['classes_base']
+    a, rb, cb = grid(os.path.join(SRC, 'classes_base.jpg'), 8, 8)
+    b, rb2, cb2 = grid(os.path.join(SRC, 'classes_action.jpg'), 8, 8)
+    def h(img):
+        bb = bbox(img)
+        return bb[3] - bb[1]
+    for i, (name, height) in enumerate(heroes):
+        HEIGHT[name] = height
+        c = Char(name)
+        c.ref_count = 2
+        base_front = cut(a, *rb[i * 2], *cb[MONSTER_COLS[4]])
+        act_front = cut(b, *rb2[i * 2], *cb2[MONSTER_COLS[4]])
+        k = h(base_front) / h(act_front)
+        for d, col in enumerate(MONSTER_COLS):
+            idle = cut(a, *rb[i * 2], *cb[col])
+            atk = cut(a, *rb[i * 2 + 1], *cb[col])
+            frames = [(idle, *anchor(idle)), (atk, *anchor(atk))]
+            for r in (i * 2, i * 2 + 1):
+                img = cut(b, *rb2[r], *cb2[col])
+                img = scaled(img, k)
+                frames.append((img, *anchor(img)))
+            c.dirs[d] = frames
+        m = c.build()
+        png = os.path.join(OUT, f'{name}.png')
+        Image.open(png).save(os.path.join(OUT, f'{name}.webp'), quality=88, method=6)
+        os.remove(png)
+        m.update({'attack': 1, 'dodge': 2, 'hit': 3, 'ext': 'webp'})
+        meta[name] = m
+        print(f"{name:14s} k={k:.2f} {m['cols']}x{m['rows']} cells {m['cw']}x{m['ch']}  {os.path.getsize(os.path.join(OUT, name + '.webp')) // 1024} KB")
+    with open(path, 'w') as f:
+        json.dump(meta, f, indent=1)
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'hero_actions':
+    hero_actions()

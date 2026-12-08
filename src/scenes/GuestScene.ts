@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { applyHd, dir8 } from '../art/hd';
+import { applyHd, dir8, POSE_DODGE, POSE_HIT } from '../art/hd';
 import { audio, type AnnouncerKey, type MusicTrack, type SfxName } from '../audio/audio';
 import { ARENA, RENDER_SCALE } from '../config/balance';
 import { ENEMIES } from '../config/enemies';
@@ -62,6 +62,7 @@ export class GuestScene extends Phaser.Scene {
   private fx!: Fx;
   private comic!: ComicFx;
   private gore!: GoreSystem;
+  private meHitT = 0;
   private me = { x: W / 2 + 20, y: H / 2 + 14, vx: 0, vy: 0, aimX: 1, aimY: 0, dashT: 0, dashCd: 0, dir: 4, hp: 100, maxHp: 100, down: false, firing: false, moving: false };
   private meSprite!: Phaser.GameObjects.Sprite;
   private meShadow!: Phaser.GameObjects.Image;
@@ -153,6 +154,7 @@ export class GuestScene extends Phaser.Scene {
     for (const ev of s.ev) this.playEvent(ev);
     const mine = s.h.find((h) => h[0] === this.session.id);
     if (mine) {
+      if (mine[3] < this.me.hp - 0.5 && !this.me.down) this.meHitT = 0.28;
       this.me.hp = mine[3];
       this.me.maxHp = mine[4];
       const wasDown = this.me.down;
@@ -289,7 +291,8 @@ export class GuestScene extends Phaser.Scene {
     m.y = Phaser.Math.Clamp(m.y + m.vy * dt, WT + 14, H - WB - 2);
     m.moving = Math.hypot(m.vx, m.vy) > 12;
     m.dir = m.firing || !m.moving ? dir8(m.aimX, m.aimY) : dir8(m.vx, m.vy);
-    const res = applyHd(this.meSprite, this.kit.atlas, { dir: m.dir, moving: m.moving, t: this.t, pose: m.firing ? 0 : -1, west: m.aimX < 0 }, 1, true);
+    this.meHitT = Math.max(0, this.meHitT - dt);
+    const res = applyHd(this.meSprite, this.kit.atlas, { dir: m.dir, moving: m.moving, t: this.t, pose: m.dashT > 0 ? POSE_DODGE : this.meHitT > 0 ? POSE_HIT : m.firing ? 0 : -1, west: m.aimX < 0 }, 1, true);
     this.meSprite.setPosition(Math.round(m.x), Math.round(m.y - (res?.bob ?? 0))).setDepth(m.y).setAlpha(m.dashT > 0 ? 0.6 : 1);
     if (m.down) this.meSprite.setAngle(90).setTint(0x777788);
     else this.meSprite.clearTint();
@@ -392,7 +395,7 @@ export class GuestScene extends Phaser.Scene {
       const x = p0[1] + (r[1] - p0[1]) * k;
       const y = p0[2] + (r[2] - p0[2]) * k;
       const moving = Math.abs(r[1] - p0[1]) + Math.abs(r[2] - p0[2]) > 0.5;
-      const res = applyHd(L.sprite, kit.atlas, { dir: r[6], moving, t: now, pose: r[7] ? 0 : -1, west: r[6] >= 5 && r[6] <= 7 }, 1, true);
+      const res = applyHd(L.sprite, kit.atlas, { dir: r[6], moving, t: now, pose: r[7] === 2 ? POSE_DODGE : r[7] === 3 ? POSE_HIT : r[7] ? 0 : -1, west: r[6] >= 5 && r[6] <= 7 }, 1, true);
       L.sprite.setPosition(Math.round(x), Math.round(y - (res?.bob ?? 0))).setDepth(y).setAngle(r[5] ? 90 : L.sprite.angle);
       if (r[5]) L.sprite.setTint(0x777788);
       else L.sprite.clearTint();

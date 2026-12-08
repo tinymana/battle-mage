@@ -22,6 +22,8 @@ export interface PlayerState {
   mana: number;
   invulnT: number;
   dashT: number;
+  /** Seconds left on the hit-reaction pose. */
+  hitT?: number;
   dashCd: number;
   dashVx: number;
   dashVy: number;

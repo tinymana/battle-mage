@@ -61,7 +61,8 @@ export interface Peer {
 }
 
 /** Hero state in snapshots: [id, x, y, hp, maxHp, down, dir, firing, heroIdx, name]. */
-export type HeroRow = [string, number, number, number, number, 0 | 1, number, 0 | 1, number, string];
+/** id, x, y, hp, maxHp, down, dir, pose (0 idle, 1 firing, 2 dodge, 3 hit), hero index, name */
+export type HeroRow = [string, number, number, number, number, 0 | 1, number, number, number, string];
 
 export interface Snapshot {
   /** Host clock (ms) when sent. */

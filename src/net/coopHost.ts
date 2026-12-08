@@ -6,7 +6,7 @@
  *  - ~12 times a second the whole arena is packed into a snapshot for the guests.
  */
 import Phaser from 'phaser';
-import { applyHd, dir8 } from '../art/hd';
+import { applyHd, dir8, POSE_DODGE, POSE_HIT } from '../art/hd';
 import { ui } from '../ui/bus';
 import { audio } from '../audio/audio';
 import type { Enemy } from '../game/types';
@@ -163,6 +163,7 @@ export class CoopHost {
     if (!h || h.down || st.invulnT > 0 || h.dashing) return false;
     st.hp -= amount;
     st.invulnT = 0.7;
+    st.hitT = 0.28;
     this.s.gore.playerHit(st.x, st.y, fromX, fromY, amount);
     if (st.hp <= 0) this.drop(h);
     return true;
@@ -302,7 +303,8 @@ export class CoopHost {
 
   private drawHero(h: RemoteHero, t: number) {
     const st = h.st;
-    const res = applyHd(h.sprite, h.kit.atlas, { dir: h.dir, moving: h.moving, t, pose: h.firing ? 0 : -1, west: h.aimX < 0 }, 1, this.s.hdArt || true);
+    if (st.hitT) st.hitT = Math.max(0, st.hitT - this.s.game.loop.delta / 1000);
+    const res = applyHd(h.sprite, h.kit.atlas, { dir: h.dir, moving: h.moving, t, pose: heroPose(h.dashing, st.hitT ?? 0, h.firing), west: h.aimX < 0 }, 1, this.s.hdArt || true);
     h.sprite.setPosition(Math.round(st.x), Math.round(st.y - (res?.bob ?? 0))).setDepth(st.y);
     h.sprite.setAlpha(st.invulnT > 0 && Math.floor(st.invulnT * 20) % 2 === 0 ? 0.4 : 1).setAngle(h.down ? 90 : h.sprite.angle);
     if (h.down) h.sprite.setTint(0x777788);
@@ -361,8 +363,8 @@ export class CoopHost {
     for (const an of s.livestock.list) if (an.active) a.push(Math.round(an.x), Math.round(an.y), (an.kind === 'cow' ? 0 : 1) + 2 * (an.dir ?? 4));
     const host = this.hostSt;
     const hh = this.session.players[0];
-    const h: HeroRow[] = [[this.session.id, Math.round(host.x), Math.round(host.y), Math.round(host.hp), Math.round(s.stats().maxHealth), this.hostDown ? 1 : 0, s.playerDir, s.lastFrame?.firing ? 1 : 0, 0, hh?.name ?? 'HOST']];
-    for (const r of this.heroes) h.push([r.peer.id, Math.round(r.st.x), Math.round(r.st.y), Math.round(r.st.hp), r.kit.maxHp, r.down ? 1 : 0, r.dir, r.firing ? 1 : 0, HERO_IDS.indexOf(r.kit.id), r.peer.name]);
+    const h: HeroRow[] = [[this.session.id, Math.round(host.x), Math.round(host.y), Math.round(host.hp), Math.round(s.stats().maxHealth), this.hostDown ? 1 : 0, s.playerDir, poseCode(host.dashT > 0, host.hitT ?? 0, !!s.lastFrame?.firing), 0, hh?.name ?? 'HOST']];
+    for (const r of this.heroes) h.push([r.peer.id, Math.round(r.st.x), Math.round(r.st.y), Math.round(r.st.hp), r.kit.maxHp, r.down ? 1 : 0, r.dir, poseCode(r.dashing, r.st.hitT ?? 0, r.firing), HERO_IDS.indexOf(r.kit.id), r.peer.name]);
     const hud = { ...(s.lastHud ?? {}), slots: undefined, mu: audio.musicState().track } as Record<string, unknown>;
     for (const n of this.sfxThisSnap) this.events.push({ k: 'sfx', n });
     this.sfxThisSnap.clear();
@@ -387,4 +389,13 @@ export class CoopHost {
     this.hostRing.destroy();
     this.s.player = this.hostSt;
   }
+}
+
+/** Snapshot pose code: 0 idle/walk, 1 firing, 2 dodging, 3 hit. */
+function poseCode(dashing: boolean, hitT: number, firing: boolean): number {
+  return dashing ? 2 : hitT > 0 ? 3 : firing ? 1 : 0;
+}
+
+function heroPose(dashing: boolean, hitT: number, firing: boolean): number {
+  return dashing ? POSE_DODGE : hitT > 0 ? POSE_HIT : firing ? 0 : -1;
 }

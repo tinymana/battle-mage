@@ -3,7 +3,7 @@
  * the Panic Meter and scoring, and feeds the HTML HUD.
  */
 import Phaser from 'phaser';
-import { applyHd, dir8, Pose } from '../art/hd';
+import { applyHd, dir8, Pose, POSE_DODGE, POSE_HIT } from '../art/hd';
 import { SpellFx } from '../game/spellfx';
 import { ComicFx, type ComicWord } from '../game/bursts';
 import PICKUPS_META from '../../public/assets/hd/pickups.json';
@@ -386,6 +386,7 @@ export class GameScene extends Phaser.Scene implements World {
     p.damageTakenThisWave += dmg;
     if (this.streak > 0) this.comboEnd(true);
     p.invulnT = PLAYER.hurtInvulnerability;
+    p.hitT = 0.28;
     const dx = p.x - fromX;
     const dy = p.y - fromY;
     const d = Math.hypot(dx, dy) || 1;
@@ -1595,7 +1596,8 @@ export class GameScene extends Phaser.Scene implements World {
     this.playerDir = dir;
     const pose = p.dashT > 0 ? Pose.Special2 : p.castAnimT > 0 ? p.castPose : -1;
     const cls = this.build.cls;
-    const heroPose = cls.sprite === 'wizard' ? pose : p.castAnimT > 0 || (f.firing && p.boltTimers.primary > 0) ? 0 : -1;
+    if (p.hitT) p.hitT = Math.max(0, p.hitT - this.game.loop.delta / 1000);
+    const heroPose = cls.sprite === 'wizard' ? pose : p.dashT > 0 ? POSE_DODGE : (p.hitT ?? 0) > 0 ? POSE_HIT : p.castAnimT > 0 || (f.firing && p.boltTimers.primary > 0) ? 0 : -1;
     const hd = applyHd(s, cls.sprite, { dir, moving, t: this.runTime, pose: heroPose, west: p.facing < 0 }, 1, this.hdArt);
     if (!hd) {
       const frame = p.castAnimT > 0 ? 2 : moving ? (Math.floor(this.runTime * 8) % 2) : 0;
@@ -1678,7 +1680,7 @@ export class GameScene extends Phaser.Scene implements World {
         gear: self.build.equipped().map((g) => g.key), bag: self.build.bag.length, souls: self.combat.souls, kingTime: self.kingTime,
         pickups: self.pickups.filter((pk) => pk.active).map((pk) => pk.kind), title: self.waves.def?.title ?? '',
         coop: self.coop ? { heroes: self.coop.heroes.map((h) => ({ name: h.peer.name, hero: h.kit.id, x: Math.round(h.st.x), y: Math.round(h.st.y), hp: Math.round(h.st.hp), down: h.down })), hostDown: self.coop.hostDown, players: self.coop.session.players.length } : null,
-        hd: { arena: self.bg.texture.key, player: self.playerSprite.texture.key, enemies: self.enemies.list.filter((e) => e.active).map((e) => e.sprite.texture.key), animals: self.livestock.list.filter((a) => a.active).map((a) => a.sprite.texture.key) },
+        hd: { arena: self.bg.texture.key, player: self.playerSprite.texture.key, playerFrame: Number(self.playerSprite.frame.name), enemies: self.enemies.list.filter((e) => e.active).map((e) => e.sprite.texture.key), animals: self.livestock.list.filter((a) => a.active).map((a) => a.sprite.texture.key) },
         music: audio.musicState(), gore: self.gore.stats(), streak: self.streak, comboTier: self.comboTier, lives: self.lives, nextLifeAt: self.nextLifeAt, rescued: self.livestock.rescued, lost: self.livestock.lost, herd: self.livestock.total,
         animals: self.livestock.list.filter((a) => a.active && a.leaving <= 0).map((a) => ({ kind: a.kind, x: a.x, y: a.y })),
         cls: self.build.cls.id, maxHp: self.stats().maxHealth, fusionsFired: self.combat.fusionsFired, awards: [...self.awards], cheated: self.cheated,

@@ -18,6 +18,9 @@ export interface HdMeta {
   scale: number;
   /** 8-way attack art: column 1 of each facing is the attack frame (any pose shows it). */
   attack?: number;
+  /** Hero atlases: columns holding the dodge and hit frames. */
+  dodge?: number;
+  hit?: number;
   /** File extension (faction monsters ship as WebP). */
   ext?: string;
 }
@@ -104,6 +107,10 @@ const NO_BOB: HdResult = { bob: 0 };
  * Returns null when the caller should keep drawing pixel art. `baseScale` is the world scale the
  * pixel sprite would have had; the atlas factor is applied on top.
  */
+/** Special poses for hero atlases (fall back to idle when an atlas has no such column). */
+export const POSE_DODGE = 100;
+export const POSE_HIT = 101;
+
 export function applyHd(s: Phaser.GameObjects.Sprite, key: string, st: HdState, baseScale: number, enabled: boolean): HdResult | null {
   const m = HD_META[key];
   const tex = `hd_${key}`;
@@ -121,13 +128,15 @@ export function applyHd(s: Phaser.GameObjects.Sprite, key: string, st: HdState, 
   let res = NO_BOB;
   if (m.attack) {
     // Idle or attack, facing any of 8 ways; walking gets the procedural hop.
-    frame = st.dir * m.cols + (st.pose >= 0 ? 1 : 0);
+    const special = st.pose === POSE_DODGE ? m.dodge : st.pose === POSE_HIT ? m.hit : undefined;
+    const col = special ?? (st.pose >= 0 && st.pose < POSE_DODGE ? 1 : 0);
+    frame = st.dir * m.cols + col;
     if (st.moving && st.pose < 0) {
       const ph = st.t * 13;
       res = { bob: Math.abs(Math.sin(ph)) * 1.6 };
       s.setAngle(Math.sin(ph) * 5);
     } else s.setAngle(0);
-  } else if (st.pose >= 0 && m.poses > 0) {
+  } else if (st.pose >= 0 && st.pose < POSE_DODGE && m.poses > 0) {
     frame = 8 * m.cols + Math.min(st.pose, m.poses - 1);
     flip = st.west;
     s.setAngle(0);

@@ -77,6 +77,25 @@ try {
   const hdHero = await waitFor(page, () => window.__BM.state().hd.player === 'hd_hero_wizard', null, 15000);
   check('the Wizard is drawn with the hero art', hdHero, (await page.evaluate(() => window.__BM.state().hd.player)));
 
+  // ── dodge + hit poses (columns 2 and 3 of the hero atlas) ──
+  const col = () => page.evaluate(() => window.__BM.state().hd.playerFrame % 4);
+  await page.keyboard.down('d');
+  await page.keyboard.press('Space');
+  let dodgeSeen = false;
+  for (let i = 0; i < 12 && !dodgeSeen; i++) { dodgeSeen = (await col()) === 2; await wait(25); }
+  await page.keyboard.up('d');
+  check('dashing shows the hero dodge frame', dodgeSeen);
+  await wait(900);
+  await page.evaluate(() => window.__BM.hurt(1));
+  let hitSeen = false;
+  for (let i = 0; i < 12 && !hitSeen; i++) { hitSeen = (await col()) === 3; await wait(25); }
+  check('taking a hit shows the hero hit frame', hitSeen);
+  await page.reload();
+  await page.waitForSelector('#btn-play', { timeout: 15000 });
+  await page.click('#btn-play');
+  await page.click('#mode-standard');
+  await waitFor(page, () => !!window.__BM && window.__BM.state().wave === 1 && window.__BM.state().hd.player === 'hd_hero_wizard', null, 15000);
+
   // ── a real achievement, no cheats ──
   await page.keyboard.down('ArrowRight');
   const fan = await waitFor(page, () => window.__BM.state().projectiles >= 3, null, 3000);
