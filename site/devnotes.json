@@ -2,6 +2,41 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.11.0",
+      "date": "2026-12-08",
+      "title": "Polish pass",
+      "items": [
+        {
+          "tag": "new",
+          "text": "Painted HUD: an ornate health and mana frame, a bat-winged boss bar, gold spell slots and a coin for gold, all from the new UI art."
+        },
+        {
+          "tag": "improved",
+          "text": "Peek-a-boo HUD: every piece of the HUD fades almost out of sight when your hero gets close, so it never hides the action. The HUD is also smaller overall."
+        },
+        {
+          "tag": "new",
+          "text": "Painted spawn markers: swirling floor vortexes in each arena's color, dirt holes (clawed ones for nastier things), lightning rifts and graves with a hand clawing out."
+        },
+        {
+          "tag": "new",
+          "text": "New sounds: the Wizard's crystal chime, the Knight's sword whoosh, the Ranger's bow twang, the Necromancer's skull shriek, a crackle for spell fusions and a whoomp when portals open."
+        },
+        {
+          "tag": "new",
+          "text": "Co-op specials on Q (X on a controller): the Wizard's Arcane Nova, the Knight's Shield Slam, the Ranger's Arrow Volley and the Necromancer's Raise Dead."
+        },
+        {
+          "tag": "fix",
+          "text": "Co-op: ground slams, curse pools, burning ground, beams, barrels, lava and traps now hurt friends too, and friends see the barrels, props and trap warnings. When the host pauses, friends see HOST PAUSED instead of a frozen screen."
+        },
+        {
+          "tag": "improved",
+          "text": "New screenshots across the website, plus sections for the heroes, spell fusions, co-op, the Wizard Tower and the alien endgame."
+        }
+      ]
+    },
+    {
       "version": "0.10.0",
       "date": "2026-12-08",
       "title": "The Wizard Tower",

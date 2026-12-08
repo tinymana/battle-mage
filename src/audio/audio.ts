@@ -12,7 +12,8 @@ export type SfxName =
   | 'boss_roar' | 'panic' | 'wave_clear' | 'ui_click' | 'ui_back' | 'curse' | 'arrow'
   | 'smash' | 'summon' | 'nova' | 'meteor' | 'thunder' | 'death' | 'skill_learn'
   | 'moo' | 'cluck' | 'rescue' | 'combo' | 'combo_break' | 'fanfare'
-  | 'splat' | 'block' | 'teleport' | 'howl' | 'raise' | 'legendary' | 'equip' | 'extra_life' | 'trap' | 'breath' | 'wave_start';
+  | 'splat' | 'block' | 'teleport' | 'howl' | 'raise' | 'legendary' | 'equip' | 'extra_life' | 'trap' | 'breath' | 'wave_start'
+  | 'crystal' | 'sword' | 'bow' | 'skull' | 'fusion' | 'portal';
 
 /** New sounds fall back to an existing synth voice until their recording exists. */
 const SYNTH_ALIAS: Partial<Record<SfxName, SfxName>> = {
@@ -78,7 +79,7 @@ export const AUDIO_FILES: Partial<Record<SfxName | MusicTrack | AnnouncerKey, st
 const THROTTLE_MS: Partial<Record<SfxName, number>> = {
   hit: 35, crit: 60, splat: 45, block: 70, enemy_die: 28, bone: 60, pickup: 30, coin: 50, zap: 40, burn: 120,
   cast_arcane: 60, cast_fire: 70, cast_frost: 70, cast_lightning: 60, explosion: 60, freeze: 90,
-  arrow: 80, telegraph: 120, curse: 150, smash: 100,
+  arrow: 80, telegraph: 120, curse: 150, smash: 100, crystal: 70, sword: 90, bow: 60, skull: 140, fusion: 180, portal: 220,
 };
 
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
@@ -291,6 +292,12 @@ export class AudioSystem {
       case 'ui_back': this.tone('square', 440, 330, 0.05, 0.05, b); break;
       case 'curse': this.tone('sawtooth', 300, 120, 0.3, 0.08, b); this.tone('sawtooth', 310, 118, 0.3, 0.06, b); break;
       case 'arrow': this.noise(0.08, 0.06, 'highpass', 3000, 1500, b); break;
+      case 'crystal': [1760, 2349, 2794].forEach((f, i) => this.tone('triangle', f * pitch, f * 1.15 * pitch, 0.09, 0.035, b, i * 0.025)); this.noise(0.08, 0.04, 'highpass', 6000, 3500, b); break;
+      case 'sword': this.noise(0.14, 0.1, 'bandpass', 600, 3200, b, 0, 1.4); this.tone('triangle', 1568, 1480, 0.22, 0.04, b, 0.05); break;
+      case 'bow': this.tone('triangle', 196, 150, 0.09, 0.08, b); this.noise(0.07, 0.06, 'highpass', 4000, 1800, b, 0.02); break;
+      case 'skull': this.tone('sawtooth', 900 * pitch, 260 * pitch, 0.38, 0.05, b); this.tone('square', 870 * pitch, 240 * pitch, 0.38, 0.03, b); this.noise(0.3, 0.05, 'bandpass', 1200, 400, b, 0, 4); break;
+      case 'fusion': this.noise(0.4, 0.16, 'bandpass', 2400, 600, b, 0, 1.2); [523, 784, 1046, 1568].forEach((f, i) => this.tone('square', f, f * 1.02, 0.18, 0.045, b, 0.05 + i * 0.04)); break;
+      case 'portal': this.tone('sine', 90, 180, 0.5, 0.12, b); this.noise(0.5, 0.07, 'bandpass', 300, 900, b, 0, 3); break;
       case 'smash': this.noise(0.3, 0.25, 'lowpass', 500, 60, b); this.tone('sine', 90, 35, 0.3, 0.3, b); break;
       case 'summon': this.tone('triangle', 200, 800, 0.4, 0.07, b); this.tone('triangle', 300, 1200, 0.4, 0.05, b, 0.05); break;
       case 'nova': this.noise(0.35, 0.18, 'highpass', 6000, 1200, b); this.tone('triangle', 1600, 400, 0.3, 0.07, b); break;

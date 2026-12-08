@@ -10,10 +10,11 @@ import { applyHd, dir8, POSE_DODGE, POSE_HIT } from '../art/hd';
 import { ui } from '../ui/bus';
 import { audio } from '../audio/audio';
 import type { Enemy } from '../game/types';
+import type { Element } from '../config/types';
 import type { PlayerState } from '../game/world';
 import type { GameScene } from '../scenes/GameScene';
 import {
-  ENEMY_IDS, EV_UI, HERO_IDS, HEROES, PLAYER_COLORS, PLAYER_CSS, SKIN_KEYS, SNAP_HZ, TEX_KEYS,
+  ENEMY_IDS, EV_UI, HERO_IDS, HEROES, PLAYER_COLORS, PLAYER_CSS, SKIN_KEYS, SNAP_HZ, SPECIALS, TEX_KEYS,
   type CoopEvent, type CoopSession, type HeroKit, type HeroRow, type Peer,
 } from './coop';
 import type { NetMsg } from './room';
@@ -37,6 +38,9 @@ interface RemoteHero {
   aimY: number;
   firing: boolean;
   dashing: boolean;
+  /** Special move: last press count seen, and when it's ready again (ms). */
+  spSeen: number;
+  spReady: number;
   fireT: number;
   down: boolean;
   reviveT: number;
@@ -47,6 +51,7 @@ interface RemoteHero {
 
 export class CoopHost {
   heroes: RemoteHero[] = [];
+  private snapN = 0;
   hostDown = false;
   private hostReviveT = 0;
   readonly hostSt: PlayerState;
@@ -82,7 +87,7 @@ export class CoopHost {
     const label = s.add.text(st.x, st.y - 30, peer.name, { fontFamily: '"Press Start 2P"', fontSize: '16px', color: PLAYER_CSS[slot % 4], stroke: '#1a0e30', strokeThickness: 4 })
       .setOrigin(0.5, 1).setScale(0.25).setDepth(9500);
     const ring = s.add.graphics().setDepth(2);
-    this.heroes.push({ peer, kit, st, sprite, shadow, label, ring, tx: st.x, ty: st.y, aimX: 1, aimY: 0, firing: false, dashing: false, fireT: 0, down: false, reviveT: 0, dir: 4, heard: Date.now(), moving: false });
+    this.heroes.push({ peer, kit, st, sprite, shadow, label, ring, tx: st.x, ty: st.y, aimX: 1, aimY: 0, firing: false, dashing: false, fireT: 0, down: false, reviveT: 0, dir: 4, heard: Date.now(), moving: false, spSeen: 0, spReady: 0 });
   }
 
   private removeHero(h: RemoteHero) {
@@ -113,6 +118,56 @@ export class CoopHost {
     }
     h.firing = !!m.fi;
     h.dashing = !!m.da;
+    // Special: the guest counts presses; a higher count than last seen is a new press.
+    const sp = Number(m.sp) || 0;
+    if (sp > h.spSeen) {
+      h.spSeen = sp;
+      if (!h.down && h.st.alive && Date.now() >= h.spReady) this.special(h);
+    }
+  }
+
+  /** A guest hero's special move, run on the host. */
+  private special(h: RemoteHero) {
+    const s = this.s;
+    const st = h.st;
+    const def = SPECIALS[h.kit.id];
+    if (!def) return;
+    h.spReady = Date.now() + def.cd * 1000 - 150;
+    const power = s.stats().spellPower * (1 + 0.06 * (s.build.level - 1));
+    const blast = (r: number, dmg: number, el: Element, push: number, color: number) => {
+      s.fx.ring(st.x, st.y - 4, r, color, 0.35);
+      s.fx.burst(st.x, st.y - 6, color, 26, 120, 0.5, 2);
+      for (const e of s.enemies.inCircle(st.x, st.y, r, []).slice()) {
+        const d = Math.hypot(e.x - st.x, e.y - st.y) || 1;
+        s.combat.hit(e, dmg * power, el, null, ((e.x - st.x) / d) * push, ((e.y - st.y) / d) * push);
+      }
+    };
+    switch (h.kit.id) {
+      case 'wizard':
+        blast(54, 38, 'arcane', 260, 0xb98bff);
+        s.sfx('nova');
+        break;
+      case 'knight':
+        blast(46, 30, 'physical', 520, 0xffe08a);
+        for (const e of s.enemies.inCircle(st.x, st.y, 46, []).slice()) if (!e.def.boss) s.enemies.freeze(e, 0.6);
+        s.fx.shake(4);
+        s.sfx('smash');
+        break;
+      case 'ranger': {
+        const b = h.kit.bolt;
+        for (let i = 0; i < 12; i++) {
+          const ang = (i / 12) * Math.PI * 2;
+          s.combat.firePlayer('magic_missile', st.x, st.y - 9, ang, { speed: b.speed, dmg: b.dmg * 1.4 * power, r: b.r, life: b.life, pierce: 2, homing: 0, texture: 'p_missile', element: b.element, hd: [b.row, b.scale] });
+        }
+        s.sfx('bow');
+        break;
+      }
+      case 'necro':
+        s.summon('skeleton', st.x, st.y, 3, 12 * power, 12);
+        s.sfx('raise');
+        break;
+    }
+    s.fx.text(st.x, st.y - 30, def.name, PLAYER_CSS[Math.max(1, this.session.players.findIndex((p) => p.id === h.peer.id)) % 4], true);
   }
 
   /** Every hero still standing, host included. */
@@ -368,7 +423,11 @@ export class CoopHost {
     const hud = { ...(s.lastHud ?? {}), slots: undefined, mu: audio.musicState().track } as Record<string, unknown>;
     for (const n of this.sfxThisSnap) this.events.push({ k: 'sfx', n });
     this.sfxThisSnap.clear();
-    this.session.send('snap', { s: { ts: Date.now(), wave: s.wave, arena: s.arenaKey, hud, e, p, k, a, h, ev: this.events } });
+    // Props and barrels barely change: refresh them a few times a second. Trap states go every time.
+    this.snapN = (this.snapN + 1) % 3;
+    const z = this.snapN === 0 ? s.hazards.mirror() : undefined;
+    const r = s.hazards.runeStates();
+    this.session.send('snap', { s: { ts: Date.now(), wave: s.wave, arena: s.arenaKey, hud, e, p, k, a, h, ev: this.events, z, r: r.length ? r : undefined } });
     this.events = [];
   }
 

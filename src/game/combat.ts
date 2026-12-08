@@ -15,7 +15,7 @@ import type { Element, EnemyId, EntryKind, SlotId, SpellId } from '../config/typ
 import type { EnemySystem } from './enemies';
 import { drawCone, inCone } from './behaviors2';
 import type { Enemy, Proj, Zone, ZoneKind } from './types';
-import type { World } from './world';
+import type { PlayerState, World } from './world';
 
 const W = ARENA.width;
 const H = ARENA.height;
@@ -262,6 +262,7 @@ export class Combat {
         break;
       }
     }
+    this.w.sfx('fusion');
     this.w.onFusion?.(f);
   }
 
@@ -408,6 +409,73 @@ export class Combat {
     return zone;
   }
 
+  /** Co-op: run fn for every standing hero except the host (with `player` pointed at each). */
+  private forOthers(fn: (p: PlayerState) => void) {
+    if (!this.w.eachHero) return;
+    const host = this.w.player;
+    this.w.eachHero((p) => {
+      if (p !== host) fn(p);
+    });
+  }
+
+  /** Every standing hero (just the player in solo). */
+  private forAll(fn: (p: PlayerState) => void) {
+    if (this.w.eachHero) this.w.eachHero(fn);
+    else fn(this.w.player);
+  }
+
+  // ───────── painted spawn markers (hdportals) ─────────
+  private portalPool: Phaser.GameObjects.Image[] = [];
+  private fading: { img: Phaser.GameObjects.Image; t: number; s: number }[] = [];
+
+  /** Portal colour per arena: frames 0 purple, 1 blue, 2 orange, 3 red, 4 green, 5 violet. */
+  private static PORTAL_BY_ARENA: Record<string, number> = { goblin_forest: 4, royal_courtyard: 1, haunted_graveyard: 5, dragons_lair: 2, kings_throne_room: 3, eternal_void: 0 };
+
+  /** Draw a spawn zone with painted art; false if hi-res art is off or not loaded yet. */
+  private paintSpawn(z: Zone, f: number): boolean {
+    const sc = this.w.phaser;
+    if (!this.w.hdArt || !sc.textures.exists('hdportals')) return false;
+    if (!z.sprite) {
+      const img = this.portalPool.pop() ?? sc.add.image(0, 0, 'hdportals', 0);
+      let frame: number;
+      if (z.a === 1) frame = z.spawn && (z.spawn.elite || z.spawn.champion || z.spawn.enemy === 'assassin') ? 7 : 6;
+      else if (z.a === 2) frame = 8;
+      else if (z.a === 3) frame = Math.random() < 0.5 ? 9 : 10;
+      else frame = Combat.PORTAL_BY_ARENA[this.w.arenaKey ?? ''] ?? 0;
+      const standing = z.a === 2 || z.a === 3;
+      img.setTexture('hdportals', frame).setVisible(true).setAlpha(0).setAngle(0)
+        .setOrigin(0.5, standing ? 0.85 : 0.5).setDepth(standing ? z.y - 1 : 0.55);
+      z.sprite = img;
+      if (z.a === 0 || z.a === 2) this.w.sfx('portal', 0.9 + Math.random() * 0.2);
+    }
+    const ease = 1 - (1 - Math.min(1, f * 1.4)) ** 3;
+    const base = z.a === 0 ? 0.2 : z.a === 2 ? 0.17 : 0.16;
+    // Swirls breathe; holes and graves just open up.
+    const pulse = z.a === 0 ? 1 + Math.sin(z.t * 9) * 0.05 : 1;
+    z.sprite.setPosition(z.x, z.y).setAlpha(Math.min(1, f * 3)).setScale(base * (0.35 + 0.65 * ease) * pulse, base * (0.35 + 0.65 * ease) * pulse);
+    return true;
+  }
+
+  private fadePortal(img: Phaser.GameObjects.Image) {
+    this.fading.push({ img, t: 0, s: img.scaleX });
+  }
+
+  /** Called every frame: shrink and fade used portals back into the pool. */
+  private updatePortals(dt: number) {
+    for (let i = this.fading.length - 1; i >= 0; i--) {
+      const p = this.fading[i];
+      p.t += dt;
+      const k = p.t / 0.45;
+      if (k >= 1) {
+        p.img.setVisible(false);
+        this.portalPool.push(p.img);
+        this.fading.splice(i, 1);
+        continue;
+      }
+      p.img.setAlpha(1 - k).setScale(p.s * (1 - k * 0.6));
+    }
+  }
+
   /** Telegraphed spawn (portal / burrow) that produces an enemy when it completes. */
   spawnZone(enemy: EnemyId, x: number, y: number, entry: EntryKind, elite: EliteMod | null, required: boolean, hpScale: number, dur = 0.85, raise = false, champion = false): void {
     const z = this.addZone({ kind: 'spawn', x: Math.max(WX + 10, Math.min(W - WX - 10, x)), y: Math.max(WT + 12, Math.min(H - WB - 6, y)), r: 10, dur });
@@ -420,8 +488,18 @@ export class Combat {
       p.active = false;
       p.sprite.setVisible(false);
     }
-    for (const z of this.zones) z.sprite?.destroy();
+    for (const z of this.zones) {
+      if (z.kind === 'spawn' && z.sprite) {
+        z.sprite.setVisible(false);
+        this.portalPool.push(z.sprite);
+      } else z.sprite?.destroy();
+    }
     this.zones.length = 0;
+    for (const p of this.fading) {
+      p.img.setVisible(false);
+      this.portalPool.push(p.img);
+    }
+    this.fading.length = 0;
   }
 
   clearEnemyProjectiles(): void {
@@ -664,24 +742,24 @@ export class Combat {
         const n = Math.min(7, (def.count ?? 3) + Math.floor((rank - 1) / 2));
         const spread = ((def.spreadDeg ?? 30) * Math.PI) / 180;
         for (let i = 0; i < n; i++) this.firePlayer(spell, ox, oy, ang + (i - (n - 1) / 2) * (spread / (n - 1)), { ...common, homing: 3.6, texture: 'p_missile', hd: [8, 0.2] });
-        this.w.sfx('cast_arcane');
+        this.w.sfx('crystal');
         break;
       }
       case 'holy_wave': {
         const n = rank >= 5 ? 3 : rank >= 3 ? 2 : 1;
         for (let i = 0; i < n; i++) this.firePlayer(spell, ox, oy, ang + (i - (n - 1) / 2) * 0.32, { ...common, pierce: def.pierce ?? 5, texture: 'p_missile', hd: [9, 0.32] });
-        this.w.sfx('cast_arcane', 0.7);
+        this.w.sfx('sword');
         break;
       }
       case 'hunter_arrow': {
         const n = rank >= 4 ? 2 : 1;
         for (let i = 0; i < n; i++) this.firePlayer(spell, ox, oy, ang + (n === 1 ? (Math.random() - 0.5) * 0.04 : (i - 0.5) * 0.12), { ...common, pierce: (def.pierce ?? 1) + Math.floor(rank / 3), texture: 'p_thorn', hd: [10, 0.21] });
-        this.w.sfx('arrow');
+        this.w.sfx('bow');
         break;
       }
       case 'soul_skull':
         this.firePlayer(spell, ox, oy, ang, { ...common, homing: 1.2 + rank * 0.1, explode: rank >= 3 ? 1 : 0, texture: 'p_dark', hd: [11, 0.24] });
-        this.w.sfx('curse');
+        this.w.sfx('skull');
         break;
       case 'shadow_bolt':
         this.firePlayer(spell, ox, oy, ang, { ...common, homing: 1.6, texture: 'p_dark' });
@@ -747,6 +825,7 @@ export class Combat {
   update(dt: number): void {
     const pl = this.w.player;
     this.healBudget = Math.min(10, this.healBudget + dt * 8);
+    this.updatePortals(dt);
     for (const p of this.projs) {
       if (!p.active) continue;
       p.life -= dt;
@@ -892,6 +971,12 @@ export class Combat {
               const dx = (pl.x - z.x) / z.r;
               const dy = (pl.y - z.y) / (z.r * 0.8);
               const inside = dx * dx + dy * dy <= 1;
+              // Co-op: everyone standing in it gets hit (the host is handled right below).
+              this.forOthers((o) => {
+                const ox = (o.x - z.x) / z.r;
+                const oy = (o.y - z.y) / (z.r * 0.8);
+                if (ox * ox + oy * oy <= 1) this.w.damagePlayer(z.dmg, z.x, z.y, { curse: z.kind === 'curse_zone' });
+              });
               if (inside) this.w.damagePlayer(z.dmg, z.x, z.y, { curse: z.kind === 'curse_zone' });
               else if (dx * dx + dy * dy <= 1.8 && pl.alive) {
                 this.w.addPanic(PANIC.fill.meleeNearMiss);
@@ -912,7 +997,11 @@ export class Combat {
         case 'spawn': {
           const burrow = z.a === 1;
           const col = burrow ? 0x8a5a2e : z.a === 3 ? 0x7aff8a : z.a === 2 ? 0xe8fbff : 0xb05aff;
-          if (z.a === 3) {
+          const painted = this.paintSpawn(z, f);
+          if (painted) {
+            // Painted marker grows in; a few particles keep it alive.
+            if (Math.random() < dt * (burrow ? 30 : 20)) this.w.fx.spawn(z.x + (Math.random() - 0.5) * 16, z.y - 2, (Math.random() - 0.5) * (burrow ? 40 : 10), burrow ? -40 - Math.random() * 30 : -18, burrow ? col : 0xffffff, 0.4, 1, 1, burrow ? 160 : 0);
+          } else if (z.a === 3) {
             g.lineStyle(2, 0x7aff8a, 0.4 + f * 0.6);
             g.strokeEllipse(z.x, z.y, 10 + f * 12, 6 + f * 8);
             if (Math.random() < dt * 25) this.w.fx.spawn(z.x + (Math.random() - 0.5) * 14, z.y, 0, -25, 0x7aff8a, 0.4);
@@ -937,7 +1026,11 @@ export class Combat {
             e.inside = true;
             this.w.fx.burst(z.x, z.y - 4, col, 10, 60, 0.35);
           }
-          if (z.done) this.zones.splice(i, 1);
+          if (z.done) {
+            if (z.sprite) this.fadePortal(z.sprite);
+            z.sprite = undefined;
+            this.zones.splice(i, 1);
+          }
           continue;
         }
         case 'flame_wall': {
@@ -1192,9 +1285,11 @@ export class Combat {
           z.tick -= dt;
           if (z.tick <= 0) {
             z.tick = 0.5;
-            const dx = (pl.x - z.x) / z.r;
-            const dy = (pl.y - z.y) / (z.r * 0.7);
-            if (dx * dx + dy * dy <= 1) this.w.damagePlayer(z.dmg, z.x, z.y);
+            this.forAll((o) => {
+              const dx = (o.x - z.x) / z.r;
+              const dy = (o.y - z.y) / (z.r * 0.7);
+              if (dx * dx + dy * dy <= 1) this.w.damagePlayer(z.dmg, z.x, z.y);
+            });
           }
           break;
         }
@@ -1214,6 +1309,12 @@ export class Combat {
             g.lineStyle(3, 0xffffff, 0.9);
             g.lineBetween(z.x, z.y, x2, y2);
             if (!z.done) {
+              this.forOthers((o) => {
+                const ox = o.x - z.x;
+                const oy = o.y - 7 - z.y;
+                const al = ox * Math.cos(ang) + oy * Math.sin(ang);
+                if (al > 0 && Math.abs(-ox * Math.sin(ang) + oy * Math.cos(ang)) < z.r + o.radius) this.w.damagePlayer(z.dmg, z.x, z.y);
+              });
               const px = pl.x - z.x;
               const py = pl.y - 7 - z.y;
               const along = px * Math.cos(ang) + py * Math.sin(ang);

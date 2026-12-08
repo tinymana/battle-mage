@@ -294,6 +294,20 @@ export class GameScene extends Phaser.Scene implements World {
     this.coop?.focus(e);
   }
 
+  eachHero(fn: (p: PlayerState) => void): void {
+    const host = this.coop ? this.coop.hostSt : this.player;
+    if (!this.coop?.hostDown) fn(host);
+    if (!this.coop) return;
+    for (const st of this.coop.others()) {
+      this.player = st;
+      try {
+        fn(st);
+      } finally {
+        this.player = host;
+      }
+    }
+  }
+
   otherHeroes(): PlayerState[] {
     return this.coop ? this.coop.others() : [];
   }
@@ -1342,6 +1356,8 @@ export class GameScene extends Phaser.Scene implements World {
     this.paused = p;
     this.input2.reset();
     ui.emit('pause', p);
+    // Co-op: tell friends why their screen stopped.
+    this.coopSession?.send('paused', { p });
   }
 
   private timers: { t: number; fn: () => void }[] = [];

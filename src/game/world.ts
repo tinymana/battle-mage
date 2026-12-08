@@ -47,7 +47,11 @@ export interface World {
   /** Co-op: point `player` at the hero this enemy is hunting while it updates (null restores the local hero). */
   /** Elements of the spells known this run (spell fusions need one of each). */
   knownElements(): ReadonlySet<Element>;
+  /** Current arena (portal colours). */
+  readonly arenaKey?: string;
   onFusion?(f: FusionDef): void;
+  /** Run fn once per standing hero with `player` pointed at it (co-op: zones and hazards hit everyone). */
+  eachHero?(fn: (p: PlayerState) => void): void;
   focus?(e: Enemy | null): void;
   /** Co-op: other heroes in the arena (for enemy shots and pickups). */
   otherHeroes?(): PlayerState[];

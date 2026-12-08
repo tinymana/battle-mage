@@ -61,7 +61,8 @@ export function loadHd(scene: Phaser.Scene): void {
     scene.load.spritesheet('hdgibs', 'assets/hd/gore_flayer.webp', { frameWidth: 64, frameHeight: 64 });
     scene.load.spritesheet('hdeproj', 'assets/hd/proj_enemy.webp', { frameWidth: 64, frameHeight: 64 });
     scene.load.spritesheet('hdtraps', 'assets/hd/traps.webp', { frameWidth: 128, frameHeight: 96 });
-    queued += 12;
+    scene.load.spritesheet('hdportals', 'assets/hd/portals.webp', { frameWidth: 160, frameHeight: 128 });
+    queued += 13;
   }
   // Painted arenas (1920x960, shown at 1/4): floors fitted to ARENA.wallX/wallTop/wallBottom by scripts.
   for (const a of ARENA_ART) {

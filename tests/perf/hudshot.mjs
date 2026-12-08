@@ -1,0 +1,16 @@
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright-core';
+const server = spawn('npx', ['vite', 'preview', '--port', '4245', '--strictPort'], { stdio: 'ignore' });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await wait(1500);
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: Number(process.argv[2] ?? 1280), height: Number(process.argv[3] ?? 640) } });
+await page.goto('http://localhost:4245/?debug=1&rs=2');
+await page.waitForSelector('#btn-play');
+await page.click('#btn-play');
+await page.click('#mode-standard');
+await page.waitForFunction(() => window.__BM && window.__BM.state().wave === 1, null, { timeout: 30000 });
+await page.evaluate(() => { window.__BM.god(true); window.__BM.grant('fireball'); window.__BM.grant('frost_nova'); window.__BM.skipTo(5); });
+await wait(6000);
+await page.screenshot({ path: '/tmp/shots/hud.png' });
+await browser.close(); server.kill();

@@ -976,3 +976,100 @@ def hero_proj():
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'hero_proj':
     hero_proj()
+
+
+# ───────── HUD pieces (ui_frames_full / ui_frames_empty: 6 rows x 8 cols) ─────────
+UI_NAMES = {
+    (0, 0): 'plaque_ornate', (0, 1): 'bar_dragon', (0, 2): 'bar_bat', (0, 3): 'bar_gem', (0, 4): 'bar_simple', (0, 5): 'bar_winged', (0, 6): 'bars_double', (0, 7): 'bars_portrait',
+    (1, 0): 'orb_claw', (1, 1): 'orb_spiked', (1, 2): 'orb_dragon', (1, 3): 'orb_gold', (1, 4): 'orb_split', (1, 5): 'gauge', (1, 6): 'thermo', (1, 7): 'shield',
+    (2, 0): 'coin_skull', (2, 1): 'heart_wings', (2, 2): 'potion', (2, 3): 'coin_star', (2, 4): 'coins', (2, 5): 'crown', (2, 6): 'laurel_star', (2, 7): 'key',
+    (3, 0): 'slot', (3, 1): 'slots_4', (3, 2): 'slot_active', (3, 3): 'slot_cooldown', (3, 4): 'slot_locked', (3, 5): 'hex_wings', (3, 6): 'slot_corner', (3, 7): 'slot_ornate',
+    (4, 0): 'panel_stone', (4, 1): 'ring_bat', (4, 2): 'compass', (4, 3): 'markers', (4, 4): 'corners', (4, 5): 'divider', (4, 6): 'ornament', (4, 7): 'arrows',
+    (5, 0): 'ribbon', (5, 1): 'sun_badge', (5, 2): 'scroll', (5, 3): 'skull_flame', (5, 4): 'medal_wings', (5, 5): 'plaque', (5, 6): 'trophy', (5, 7): 'burst',
+}
+
+
+def row_segments(fg, y0, y1, n):
+    """Pieces in one row: runs of foreground columns, closest gaps merged until there are n."""
+    prof = fg[y0:y1].sum(0)
+    segs = bands(prof, 0, 2, gap=6)
+    while len(segs) > n:
+        gaps = [segs[i + 1][0] - segs[i][1] for i in range(len(segs) - 1)]
+        i = int(np.argmin(gaps))
+        segs[i:i + 2] = [(segs[i][0], segs[i + 1][1])]
+    return segs
+
+
+def ui_frames():
+    out_dir = os.path.join(ROOT, 'public', 'assets', 'ui')
+    os.makedirs(out_dir, exist_ok=True)
+    for f in os.listdir(out_dir):
+        os.remove(os.path.join(out_dir, f))
+    for sheet, suffix in (('ui_frames_full', ''), ('ui_frames_empty', '_empty')):
+        a, rb, cb = grid(os.path.join(SRC, f'{sheet}.jpg'), 6, 8)
+        fg = key_magenta(a)[..., 3] > 128
+        cols = [row_segments(fg, y0, y1, 8) for (y0, y1) in rb]
+        for (r, c), name in UI_NAMES.items():
+            if len(cols[r]) != 8:
+                print('row', r, 'found', len(cols[r]), 'pieces')
+                continue
+            img = cut(a, *rb[r], *cols[r][c], pad=4)
+            bb = img.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox()
+            if bb:
+                img = img.crop(bb)
+            # HUD pieces are shown around 1/3 of sheet size; keep 2x of that for sharp phones.
+            s = min(1.0, 220 / max(img.width, img.height))
+            if s < 1:
+                img = soft(img, (max(1, round(img.width * s)), max(1, round(img.height * s))))
+            arr = np.asarray(img).astype(np.float32)
+            # Soft edges blended into the magenta come out purple: fade them.
+            mt = np.minimum(arr[..., 0], arr[..., 2]) - arr[..., 1]
+            edge = arr[..., 3] < 250
+            arr[..., 3] = np.where(edge, arr[..., 3] * np.clip(1 - (mt - 20) / 50, 0, 1), arr[..., 3])
+            img = Image.fromarray(arr.astype(np.uint8), 'RGBA')
+            img.save(os.path.join(out_dir, f'{name}{suffix}.png'), optimize=True)
+    # Health + mana frame: the empty tracks, with the heart and drop icon boxes from the full sheet.
+    empty = Image.open(os.path.join(out_dir, 'bars_double_empty.png')).convert('RGBA')
+    full = Image.open(os.path.join(out_dir, 'bars_double.png')).convert('RGBA').resize(empty.size, Image.LANCZOS)
+    hud = empty.copy()
+    hud.paste(full.crop((0, 0, 49, empty.height)), (0, 0))
+    hud.save(os.path.join(out_dir, 'hud_hpmp.png'), optimize=True)
+    print('ui pieces ->', out_dir, len(os.listdir(out_dir)))
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'ui_frames':
+    ui_frames()
+
+
+# Spawn markers: (sheet, row, col) per frame, in the order src/game/combat.ts expects.
+PORTAL_FRAMES = [
+    ('spawn_portals_a', 5, 4), ('spawn_portals_a', 5, 5), ('spawn_portals_a', 5, 6),  # purple, blue, orange swirls
+    ('spawn_portals_b', 5, 3), ('spawn_portals_b', 5, 4), ('spawn_portals_b', 5, 5),  # red, green, violet swirls (the two floor tiles before them touch, so they count as one piece)
+    ('spawn_portals_b', 2, 3), ('spawn_portals_b', 2, 4),  # dirt hole, clawed hole
+    ('spawn_portals_a', 5, 2),  # lightning rift (warp)
+    ('spawn_portals_a', 2, 2), ('spawn_portals_a', 2, 4),  # grave with hand, green bone pile (raise)
+]
+
+
+def portals():
+    cw, ch = 160, 128
+    sheets = {}
+    out = Image.new('RGBA', (cw * len(PORTAL_FRAMES), ch), (0, 0, 0, 0))
+    for i, (sheet, r, c) in enumerate(PORTAL_FRAMES):
+        if sheet not in sheets:
+            a, rb, _ = grid(os.path.join(SRC, f'{sheet}.jpg'), 6, 8)
+            fg = key_magenta(a)[..., 3] > 128
+            sheets[sheet] = (a, rb, [row_segments(fg, y0, y1, 8) for (y0, y1) in rb])
+        a, rb, cols = sheets[sheet]
+        img = cut(a, *rb[r], *cols[r][c], pad=4)
+        bb = img.getchannel('A').point(lambda v: 255 if v > 30 else 0).getbbox()
+        img = img.crop(bb)
+        s = min(cw / img.width, ch / img.height)
+        img = soft(img, (max(1, round(img.width * s)), max(1, round(img.height * s))))
+        out.alpha_composite(img, (i * cw + (cw - img.width) // 2, (ch - img.height) // 2))
+    out.save(os.path.join(OUT, 'portals.webp'), quality=88, method=6)
+    print('portals', out.size)
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'portals':
+    portals()

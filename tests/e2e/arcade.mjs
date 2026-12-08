@@ -67,6 +67,13 @@ try {
   check('enemies and livestock draw hi-res', hd2.enemies.length > 0 && hd2.enemies.every((k) => k.startsWith('hd_')) && hd2.animals.every((k) => k.startsWith('hd_')), JSON.stringify(hd2));
   await page.screenshot({ path: `${OUT}arcade-hd.png` });
 
+  // ── Peek-a-boo HUD: pieces fade out when the hero walks under them ──
+  await page.evaluate(() => window.__BM.tp(40, 46));
+  const faded = await waitFor(page, () => Number(getComputedStyle(document.querySelector('.hud-tl')).opacity) < 0.35, null, 3000);
+  await page.evaluate(() => window.__BM.tp(240, 130));
+  const back = await waitFor(page, () => Number(getComputedStyle(document.querySelector('.hud-tl')).opacity) > 0.95, null, 3000);
+  check('HUD peeks away when the hero is under it, and comes back', faded && back);
+
   // ── Soundtrack ──
   const ok = await waitFor(page, () => window.__BM.state().music.playing.includes('battle'), null, 8000);
   check('the battle track streams during a wave', ok, JSON.stringify((await state(page)).music));

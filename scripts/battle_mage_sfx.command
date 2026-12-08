@@ -48,6 +48,13 @@ SFX_LIST=(
   "raise|1.2|skeletons clawing up out of the earth, bones rattling and dirt crumbling"
   "howl|1.2|wolf pack howl, two wolves howling together"
   "breath|1.5|dragon breathing a cone of fire, roaring flamethrower blast"
+  # ── hero bolts & spell fusions (v0.10) ──
+  "crystal|0.5|volley of small magic crystal shards launched, glassy shimmering chime whoosh"
+  "sword|0.5|knight sword swing releasing a wave of holy light, steel whoosh with a bright ring"
+  "bow|0.4|bow string twang and arrow thwip, quick and sharp"
+  "skull|0.7|ghostly screaming skull launched, eerie descending shriek with a hollow whoosh"
+  "fusion|1.0|two elements colliding in a magic reaction, crackling burst with a rising sparkle chord"
+  "portal|0.8|magic portal swirling open on the ground, low whoomp and swirling hum"
   # ── combat ──
   "hit|0.5|meaty punch impact on a monster, crunchy thwack"
   "crit|0.5|critical hit, heavy crunchy impact with a bright metallic ring"

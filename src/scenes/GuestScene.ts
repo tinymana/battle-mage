@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { applyHd, dir8, POSE_DODGE, POSE_HIT } from '../art/hd';
 import { drawAnimalBar } from '../game/livestock';
+import { HAZARD_TEX } from '../game/hazards';
 import { audio, type AnnouncerKey, type MusicTrack, type SfxName } from '../audio/audio';
 import { ARENA } from '../config/balance';
 import { renderScale } from '../core/quality';
@@ -17,7 +18,7 @@ import { grantAchievements } from '../core/progress';
 import { ESSENCE } from '../config/balance';
 import { CLASSES } from '../config/classes';
 import {
-  ENEMY_IDS, HERO_IDS, HEROES, INPUT_HZ, PLAYER_COLORS, PLAYER_CSS, SKIN_KEYS, TEX_KEYS,
+  ENEMY_IDS, HERO_IDS, HEROES, INPUT_HZ, PLAYER_COLORS, PLAYER_CSS, SKIN_KEYS, SPECIALS, TEX_KEYS,
   type CoopEvent, type CoopSession, type HeroKit, type Snapshot,
 } from '../net/coop';
 import type { NetMsg } from '../net/room';
@@ -62,6 +63,47 @@ export class GuestScene extends Phaser.Scene {
   private picks: Phaser.GameObjects.Image[] = [];
   private animals: Phaser.GameObjects.Sprite[] = [];
   private animalBars!: Phaser.GameObjects.Graphics;
+  private statics: Phaser.GameObjects.Image[] = [];
+  private hostPaused = false;
+  /** Special move presses (sent to the host) and the local cooldown for the HUD. */
+  private spSeq = 0;
+  private spCd = 0;
+  private notice: HTMLElement | null = null;
+  private runeGfx!: Phaser.GameObjects.Graphics;
+
+  /** Barrels, breakable props and trap plates mirrored from the host. */
+  private drawStatics(z: number[]) {
+    let n = 0;
+    for (let i = 0; i + 6 < z.length; i += 7, n++) {
+      const key = HAZARD_TEX[z[i]];
+      if (!key || !this.textures.exists(key)) continue;
+      let img = this.statics[n];
+      if (!img) {
+        img = this.add.image(0, 0, key);
+        this.statics.push(img);
+      }
+      const frame = z[i + 1] % 1000;
+      const trap = key === 'hdtraps';
+      img.setTexture(key, frame).setFlipX(z[i + 1] >= 1000).setPosition(z[i + 2], z[i + 3]).setScale(z[i + 4] / 1000)
+        .setAlpha(z[i + 5] / 100).setOrigin(0.5, z[i + 6] / 100).setDepth(trap ? -88 : z[i + 3]).setVisible(true);
+    }
+    for (; n < this.statics.length; n++) this.statics[n].setVisible(false);
+  }
+
+  /** Trap warnings: a pulsing red ring while a plate arms, so friends can get off it. */
+  private drawRunes(r: number[]) {
+    const g = this.runeGfx;
+    g.clear();
+    for (let i = 0; i + 2 < r.length; i += 3) {
+      const st = r[i + 2];
+      if (st <= 0 || st > 100) continue;
+      const f = st / 100;
+      g.lineStyle(1, 0xff3a5a, 0.4 + f * 0.6);
+      g.strokeEllipse(r[i], r[i + 1], 46 - f * 6, 28 - f * 4);
+      g.fillStyle(0xff3a5a, 0.12 + f * 0.25);
+      g.fillEllipse(r[i], r[i + 1], 46 * f, 28 * f);
+    }
+  }
   private fx!: Fx;
   private comic!: ComicFx;
   private gore!: GoreSystem;
@@ -93,6 +135,8 @@ export class GuestScene extends Phaser.Scene {
     this.picks = [];
     this.animals = [];
     this.animalBars = this.add.graphics().setDepth(4000);
+    this.statics = [];
+    this.runeGfx = this.add.graphics().setDepth(-87);
     this.ended = false;
     this.music = '';
     this.arena = '';
@@ -130,6 +174,9 @@ export class GuestScene extends Phaser.Scene {
 
     this.session.on('snap', (m: NetMsg) => this.onSnap(m.s as Snapshot));
     this.session.on('end', (m: NetMsg) => this.onEnd(m.d as Record<string, unknown>));
+    this.session.on('paused', (m: NetMsg) => {
+      this.hostPaused = !!m.p;
+    });
     this.session.onError = (why) => {
       if (why === 'host-left' && !this.ended) {
         this.ended = true;
@@ -141,10 +188,12 @@ export class GuestScene extends Phaser.Scene {
     const offPause = commands.on('pause', (p) => ui.emit('pause', p));
     this.events.once('shutdown', () => {
       offPause();
+      this.notice?.remove();
+      this.notice = null;
       this.session.leave();
     });
     (window as unknown as { __BMG: unknown }).__BMG = {
-      state: () => ({ x: this.me.x, y: this.me.y, hp: this.me.hp, down: this.me.down, snaps: this.snaps.length, enemies: this.enemies.size, heroes: [...this.heroes.keys()], wave: this.snaps[this.snaps.length - 1]?.wave ?? 0, arena: this.arena, hero: this.kit.id }),
+      state: () => ({ x: this.me.x, y: this.me.y, hp: this.me.hp, down: this.me.down, snaps: this.snaps.length, enemies: this.enemies.size, heroes: [...this.heroes.keys()], wave: this.snaps[this.snaps.length - 1]?.wave ?? 0, arena: this.arena, hero: this.kit.id, statics: this.statics.filter((i) => i.visible).length, spSeq: this.spSeq }),
     };
   }
 
@@ -154,7 +203,10 @@ export class GuestScene extends Phaser.Scene {
     this.lastSnapAt = performance.now();
     (s as Snapshot & { at: number }).at = this.lastSnapAt;
     this.snaps.push(s);
+
     if (this.snaps.length > 4) this.snaps.shift();
+    if (s.z) this.drawStatics(s.z);
+    this.drawRunes(s.r ?? []);
     for (const ev of s.ev) this.playEvent(ev);
     const mine = s.h.find((h) => h[0] === this.session.id);
     if (mine) {
@@ -233,7 +285,10 @@ export class GuestScene extends Phaser.Scene {
       ...h,
       hp: Math.max(0, this.me.hp), maxHp: this.me.maxHp, mana: 100, maxMana: 100,
       dashCd: Math.max(0, this.me.dashCd), dashMax: 1.2, cursed: false, px: this.me.x / W, py: this.me.y / H, souls: 0, bag: 0,
-      slots: [{ slot: 'primary', spell: (KIT_SPELL[this.kit.id] ?? 'magic_missile') as never, cd: 0, cdMax: 1, affordable: true }],
+      slots: [
+        { slot: 'primary', spell: (KIT_SPELL[this.kit.id] ?? 'magic_missile') as never, cd: 0, cdMax: 1, affordable: true },
+        ...(SPECIALS[this.kit.id] ? [{ slot: 'q' as const, spell: SPECIALS[this.kit.id].icon as never, cd: this.spCd, cdMax: SPECIALS[this.kit.id].cd, affordable: this.spCd <= 0 }] : []),
+      ],
     };
     ui.emit('hud', hud);
   }
@@ -251,13 +306,27 @@ export class GuestScene extends Phaser.Scene {
     if (this.arena && !this.bg.texture.key.startsWith('arenahd_') && this.hdArt && this.textures.exists(`arenahd_${this.arena}`)) this.syncArena();
     this.updateMe(dt);
     this.drawWorld();
+    // Host paused, or snapshots stopped coming: say so instead of just freezing.
+    const stalled = this.lastSnapAt > 0 && performance.now() - this.lastSnapAt > 2500;
+    const msg = this.hostPaused ? 'HOST PAUSED' : stalled ? 'WAITING FOR HOST...' : '';
+    if (msg && !this.notice) {
+      this.notice = document.createElement('div');
+      this.notice.id = 'coop-notice';
+      document.body.append(this.notice);
+    }
+    if (this.notice) {
+      if (!msg) {
+        this.notice.remove();
+        this.notice = null;
+      } else if (this.notice.textContent !== msg) this.notice.textContent = msg;
+    }
     this.fx.update(dt);
     this.gore.update(dt);
     this.comic.update(dt);
     this.sendT -= dt;
     if (this.sendT <= 0 && !this.ended) {
       this.sendT = 1 / INPUT_HZ;
-      this.session.send('in', { x: Math.round(this.me.x * 10) / 10, y: Math.round(this.me.y * 10) / 10, ax: Math.round(this.me.aimX * 100) / 100, ay: Math.round(this.me.aimY * 100) / 100, fi: this.me.firing ? 1 : 0, da: this.me.dashT > 0 ? 1 : 0 });
+      this.session.send('in', { x: Math.round(this.me.x * 10) / 10, y: Math.round(this.me.y * 10) / 10, ax: Math.round(this.me.aimX * 100) / 100, ay: Math.round(this.me.aimY * 100) / 100, fi: this.me.firing ? 1 : 0, da: this.me.dashT > 0 ? 1 : 0, sp: this.spSeq });
     }
   }
 
@@ -266,6 +335,14 @@ export class GuestScene extends Phaser.Scene {
     if (f.pressed.has('pause')) commands.emit('pause', true);
     if (this.input2.enabled === false) return;
     const m = this.me;
+    // Hero special (Q / X / touch Q): counted here, run by the host.
+    this.spCd = Math.max(0, this.spCd - dt);
+    const sp = SPECIALS[this.kit.id];
+    if (sp && f.pressed.has('q') && this.spCd <= 0 && !m.down && !this.ended) {
+      this.spSeq++;
+      this.spCd = sp.cd;
+      this.sendT = 0;
+    }
     m.dashCd -= dt;
     m.dashT -= dt;
     if (f.hasAim) {

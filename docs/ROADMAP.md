@@ -51,6 +51,14 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 
 **Tested:** `tests/e2e/arcade.mjs` (herd spawn, 1000/2000/3000 rescue chain, orc trample, witch hex, wave-clear party banner, combo tiers + KI pop + combo breaker, extra life at a score milestone, 360° aim on a fake non-standard pad, D-pad 8-way, animated score DOM).
 
+## v0.11.0 — Polish pass
+- Painted HUD from ui_frames (public/assets/ui via scripts/import_art.py ui_frames; CSS vars set by setUiArt in app.ts): hud_hpmp frame, bat boss bar, slot frames, coin. Peek-a-boo: each HUD piece fades to ~10% by hero distance (app.ts updateHud peek()).
+- Painted spawn markers (hd/portals.webp, Combat.paintSpawn): arena-coloured vortexes, holes, rift, graves; fade-out pool.
+- SFX: crystal, sword, bow, skull, fusion, portal (synth now; listed in scripts/battle_mage_sfx.command for recording).
+- Co-op: World.eachHero runs zone/hazard damage for every hero; hazard images + trap states mirrored in snapshots (z every 3rd, r every); HOST PAUSED / WAITING FOR HOST notice; guest specials (SPECIALS in coop.ts, run by CoopHost.special).
+- Perf (from 0.10.x): graphics setting + stepwise AUTO (src/core/quality.ts), bitmap combat text.
+- Website: all screenshots retaken at 4x (tests/perf/site_shots.mjs), new feature sections.
+
 ## v0.10.0 — Phase 3: The Wizard Tower
 - Heroes (src/config/classes.ts): Battle Mage + Wizard / Ranger / Knight / Necromancer with signature bolts (arcane_barrage, hunter_arrow, holy_wave, soul_skull — rank with level), stat bonuses + class mods, hero atlases. Unlock by achievement or essence; picker in CHOOSE YOUR TRIAL; save.hero. Heroes keep their bolt on primary. Co-op host stays the Battle Mage.
 - Spell fusions (src/config/fusions.ts, Combat.react/fuse): element marks (fire/frost/dark/nature, 2.5 s) + a second element = 8 reactions; needs a known spell of each element; per-enemy 0.7 s cooldown; first discovery saved to spellbook.fusions with a banner.

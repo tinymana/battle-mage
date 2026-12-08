@@ -1,0 +1,25 @@
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright-core';
+const server = spawn('npx', ['vite', 'preview', '--port', '4246', '--strictPort'], { stdio: 'ignore' });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await wait(1500);
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 640 } });
+await page.goto('http://localhost:4246/?debug=1&rs=2');
+await page.waitForSelector('#btn-play');
+await page.click('#btn-play');
+await page.click('#mode-standard');
+await page.waitForFunction(() => window.__BM && window.__BM.state().wave === 1 && window.__BM.state().hd.player === 'hd_wizard', null, { timeout: 30000 });
+await page.evaluate(() => { window.__BM.god(true); window.__BM.killAll(); });
+await wait(2500);
+await page.evaluate(() => {
+  const c = window.__BM.scene.combat;
+  c.spawnZone('goblin', 150, 110, 'portal', null, false, 1, 6);
+  c.spawnZone('goblin', 210, 150, 'burrow', null, false, 1, 6);
+  c.spawnZone('assassin', 270, 110, 'burrow', null, false, 1, 6, false, true);
+  c.spawnZone('imp', 330, 150, 'warp', null, false, 1, 6);
+  c.spawnZone('skeleton', 380, 100, 'portal', null, false, 1, 6, true);
+});
+await wait(2500);
+await page.screenshot({ path: '/tmp/shots/portals.png' });
+await browser.close(); server.kill();

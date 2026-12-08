@@ -77,15 +77,31 @@ try {
   await B.keyboard.up('ArrowUp');
   check('the guest\'s arrows are fired in the host game', fired);
 
+  // Hero special: the Ranger's Arrow Volley (Q) fires a ring of 12 arrows in the host's game.
+  await wait(400);
+  await B.keyboard.press('q');
+  const volley = await waitFor(A, () => window.__BM.state().projectiles >= 10, null, 3000);
+  check('the guest\'s special (Arrow Volley) fires in the host game', volley, `${await A.evaluate(() => window.__BM.state().projectiles)} arrows`);
+  const statics = await waitFor(B, () => window.__BMG.state().statics > 0, null, 3000);
+  check('the guest sees the arena props mirrored from the host', statics, String(await B.evaluate(() => window.__BMG.state().statics)));
+
   // Down + revive: no lives left, the ranger drops, the host stands over her.
   await A.evaluate(() => window.__BM.coopHurt(0, 999));
   const down = await waitFor(A, () => window.__BM.state().coop.heroes[0].down, null, 2000);
   const guestDown = await waitFor(B, () => window.__BMG.state().down, null, 3000);
   check('with no lives left a hero goes DOWN (host and guest agree)', down && guestDown);
+  await A.bringToFront();
   const r = await A.evaluate(() => window.__BM.state().coop.heroes[0]);
   await A.evaluate(({ x, y }) => window.__BM.tp(x, y), r);
   const revived = await waitFor(A, () => !window.__BM.state().coop.heroes[0].down, null, 12000);
   check('standing over a downed teammate revives them', revived);
+  await A.bringToFront();
+  await A.evaluate(() => window.__BM.scene.setPaused(true));
+  const notice = await waitFor(B, () => document.querySelector('#coop-notice')?.textContent === 'HOST PAUSED', null, 3000);
+  check('pausing the host shows HOST PAUSED on the guest', notice);
+  await A.evaluate(() => window.__BM.scene.setPaused(false));
+  const gone = await waitFor(B, () => !document.querySelector('#coop-notice'), null, 3000);
+  check('...and it clears when the host resumes', gone);
   await B.screenshot({ path: new URL('./out/coop-guest.png', import.meta.url).pathname });
   await A.screenshot({ path: new URL('./out/coop-host.png', import.meta.url).pathname });
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));

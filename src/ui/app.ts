@@ -48,6 +48,7 @@ export class App {
   constructor(private game: Phaser.Game, private input: InputManager) {
     this.touch = new TouchControls(input);
     document.body.append(this.touch.root, this.skills.el);
+    setUiArt();
     this.buildHud();
     this.buildCallouts();
     this.buildMenu();
@@ -315,7 +316,7 @@ export class App {
     r.skillBadge = h('button', { class: 'skill-badge hidden', onclick: () => this.openRunSkills() }, '+1 SKILL');
     r.curse = h('span', { class: 'cursed-tag hidden' }, 'CURSED');
     r.lives = h('span', { class: 'lives', title: 'Spare lives' }, '');
-    r.tl = h('div', { class: 'hud-tl' }, r.pause, h('div', { class: 'bars' }, bar('hp'), bar('mp'), bar('xp'), h('div', { class: 'lvl-row' }, r.level, r.lives, r.skillBadge, r.curse)));
+    r.tl = h('div', { class: 'hud-tl' }, r.pause, h('div', { class: 'bars' }, h('div', { class: 'hpmp' }, bar('hp'), bar('mp')), bar('xp'), h('div', { class: 'lvl-row' }, r.level, r.lives, r.skillBadge, r.curse)));
     r.wave = h('div', { class: 'wave-line' }, 'WAVE 1');
     r.sub = h('div', { class: 'sub-line' }, '');
     r.panic = h('div', { class: 'panic', role: 'button', 'aria-label': 'Panic meter — tap to unleash when full', onpointerdown: () => this.input.press('unleash') }, h('i'), h('span', {}, 'PANIC'));
@@ -338,7 +339,7 @@ export class App {
     r.herdChick = h('span', {}, '');
     r.herd = h('div', { class: 'herd' }, h('img', { src: portraitUrl('cow', 1), alt: 'cows' }), r.herdCow, h('img', { src: portraitUrl('chicken', 1), alt: 'chickens' }), r.herdChick);
     r.bossName = h('div', { class: 'name' }, '');
-    r.bossBar = h('div', { class: 'bar' }, h('i'));
+    r.bossBar = h('div', { class: 'bar' }, h('div', { class: 'track' }, h('i')));
     r.boss = h('div', { class: 'boss-bar hidden' }, r.bossName, r.bossBar);
     r.spellbar = h('div', { class: 'spellbar' });
     for (const s of ['primary', 'secondary', 'q', 'e', 'ult'] as SlotId[]) {
@@ -373,7 +374,7 @@ export class App {
 
   private setBar(el: HTMLElement, v: number, max: number, label?: string) {
     const pct = `${Math.max(0, Math.min(100, (v / Math.max(1, max)) * 100))}%`;
-    const i = el.firstElementChild as HTMLElement;
+    const i = el.querySelector('i') as HTMLElement;
     if (i.style.width !== pct) i.style.width = pct;
     if (label !== undefined) {
       const s = el.querySelector('span');
@@ -440,7 +441,7 @@ export class App {
       if (img.getAttribute('src') !== want) {
         if (want) img.src = want;
         else img.removeAttribute('src');
-        el.title = sl.spell ? SPELLS[sl.spell].name : 'Empty';
+        el.title = sl.spell ? SPELLS[sl.spell]?.name ?? '' : 'Empty';
       }
       el.classList.toggle('empty', !sl.spell);
       el.classList.toggle('nomana', !!sl.spell && !sl.affordable);
@@ -450,13 +451,27 @@ export class App {
     if (s.recovery !== null) {
       this.text(r.recSkills, s.points > 0 ? `SKILL TREE (+${s.points})` : 'SKILL TREE');
     }
-    // Fade whichever HUD corner the wizard is standing under.
-    const top = s.py < 0.27;
-    r.tl.classList.toggle('fade', top && s.px < 0.34);
-    r.tc.classList.toggle('fade', top && s.px >= 0.3 && s.px <= 0.7);
-    r.tr.classList.toggle('fade', top && s.px > 0.7);
-    r.combo.classList.toggle('fade', s.px > 0.72 && s.py > 0.2 && s.py < 0.62);
-    r.herd.classList.toggle('fade', s.py > 0.8 && s.px < 0.3);
+    // Peek-a-boo HUD: each piece fades out as the hero gets close to it, so the field stays clear.
+    const peek = (el: HTMLElement, x0: number, x1: number, y0: number, y1: number) => {
+      if (el.classList.contains('hidden')) {
+        if (el.style.opacity) el.style.opacity = '';
+        return;
+      }
+      // Distance (in screen fractions) from the hero to the piece's box, plus a margin around it.
+      const dx = Math.max(x0 - s.px, 0, s.px - x1);
+      const dy = Math.max(y0 - s.py, 0, s.py - y1);
+      const d = Math.hypot(dx * 2, dy);
+      const o = d >= 0.16 ? 1 : 0.1 + (d / 0.16) * 0.9;
+      const v = o.toFixed(2);
+      if (el.style.opacity !== v) el.style.opacity = v;
+    };
+    peek(r.tl, 0, 0.27, 0, 0.3);
+    peek(r.tc, 0.34, 0.66, 0, 0.16);
+    peek(r.tr, 0.78, 1, 0, 0.18);
+    peek(r.combo, 0.82, 1, 0.2, 0.55);
+    peek(r.herd, 0, 0.16, 0.86, 1);
+    peek(r.spellbar, 0.33, 0.67, 0.84, 1);
+    peek(r.boss, 0.36, 0.64, 0.66, 0.86);
     this.touch.update(s);
   }
 
@@ -1171,3 +1186,14 @@ function makeBloodSplats(): string[] {
   }
   return urls;
 }
+
+/** Painted HUD pieces (public/assets/ui) handed to the stylesheet as CSS variables, resolved against the page. */
+function setUiArt() {
+  const art: Record<string, string> = {
+    hpmp: 'hud_hpmp', boss: 'bar_bat_empty', slot: 'slot_empty', 'slot-locked': 'slot_locked', 'slot-active': 'slot_active',
+    coin: 'coin_star', medal: 'medal_wings', laurel: 'laurel_star', trophy: 'trophy', heart: 'heart_wings', skull: 'coin_skull',
+  };
+  const root = document.documentElement.style;
+  for (const [k, file] of Object.entries(art)) root.setProperty(`--ui-${k}`, `url("${new URL(`assets/ui/${file}.png`, location.href).href}")`);
+}
+

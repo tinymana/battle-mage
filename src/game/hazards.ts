@@ -13,7 +13,7 @@ import { arenaLayout, type ArenaLayout } from '../art/arena2';
 import type { ArenaKey } from '../config/waves';
 import type { Combat } from './combat';
 import type { EnemySystem } from './enemies';
-import type { World } from './world';
+import type { PlayerState, World } from './world';
 
 interface Rune {
   x: number;
@@ -25,6 +25,9 @@ interface Rune {
   /** Seconds the spikes / flames stay up after firing. */
   up: number;
 }
+
+/** Textures a hazard image can use (co-op mirroring sends the index). */
+export const HAZARD_TEX = ['barrel', 'hdbarrel', 'hdprops', 'hdtraps', 'barrel_wreck'];
 
 /** Spike plates in the castle, fire grates in the void. Frames in assets/hd/traps.webp. */
 const TRAP_FRAMES: Partial<Record<ArenaKey, [number, number]>> = { royal_courtyard: [0, 1], kings_throne_room: [0, 1], eternal_void: [2, 3] };
@@ -197,9 +200,36 @@ export class HazardSystem {
     this.w.fx.shake(4);
     this.w.sfx('explosion');
     for (const e of this.enemies.inCircle(b.x, b.y, 38, []).slice()) this.combat.hit(e, 50, 'fire', null, (e.x - b.x) * 3, (e.y - b.y) * 3);
-    const p = this.w.player;
-    if (Math.hypot(p.x - b.x, p.y - b.y) < 26) this.w.damagePlayer(10, b.x, b.y);
+    const each = (fn: (p: PlayerState) => void) => (this.w.eachHero ? this.w.eachHero(fn) : fn(this.w.player));
+    each((p) => {
+      if (Math.hypot(p.x - b.x, p.y - b.y) < 26) this.w.damagePlayer(10, b.x, b.y);
+    });
     for (const o of this.barrels) if (o.alive && Math.hypot(o.x - b.x, o.y - b.y) < 40) this.w.phaser.time.delayedCall(120, () => o.alive && this.explode(o));
+  }
+
+  /**
+   * Co-op: every visible hazard / prop image, stride 7: texture index (HAZARD_TEX), frame (+1000 if flipped),
+   * x, y, scale*1000, alpha*100, originY*100. Depth is the y (or floor) on the guest.
+   */
+  mirror(): number[] {
+    const out: number[] = [];
+    const add = (img: Phaser.GameObjects.Image | null | undefined) => {
+      if (!img || !img.visible || img.alpha < 0.02) return;
+      const t = HAZARD_TEX.indexOf(img.texture.key);
+      if (t < 0) return;
+      out.push(t, (Number(img.frame.name) || 0) + (img.flipX ? 1000 : 0), Math.round(img.x), Math.round(img.y), Math.round(img.scaleX * 1000), Math.round(img.alpha * 100), Math.round(img.originY * 100));
+    };
+    for (const b of this.barrels) add(b.sprite);
+    for (const p of this.props) add(p.sprite);
+    for (const r of this.runes) add(r.tile);
+    return out;
+  }
+
+  /** Co-op: trap plates, stride 3: x, y, state (0 idle, 1-100 arming progress, 101 fired). */
+  runeStates(): number[] {
+    const out: number[] = [];
+    for (const r of this.runes) out.push(Math.round(r.x), Math.round(r.y), r.up > 0 ? 101 : r.state === 'arming' ? Math.max(1, Math.round((1 - r.t / 1.1) * 100)) : 0);
+    return out;
   }
 
   update(dt: number): void {
@@ -221,9 +251,13 @@ export class HazardSystem {
       g.lineStyle(1, lava ? 0xffd060 : 0xb0ff60, 0.25 + Math.sin(this.w.runTime * 4 + pool.x) * 0.1);
       g.strokeEllipse(pool.x, pool.y, pool.rx * 2 + 4, pool.ry * 2 + 4);
       if (!doTick) continue;
-      const dx = (p.x - pool.x) / pool.rx;
-      const dy = (p.y - pool.y) / pool.ry;
-      if (p.alive && p.dashT <= 0 && dx * dx + dy * dy <= 1) this.w.damagePlayer(lava ? 12 : 6, pool.x, pool.y);
+      const hurtIn = (h: PlayerState) => {
+        const dx = (h.x - pool.x) / pool.rx;
+        const dy = (h.y - pool.y) / pool.ry;
+        if (h.alive && h.dashT <= 0 && dx * dx + dy * dy <= 1) this.w.damagePlayer(lava ? 12 : 6, pool.x, pool.y);
+      };
+      if (this.w.eachHero) this.w.eachHero(hurtIn);
+      else hurtIn(p);
       for (const e of this.enemies.inCircle(pool.x, pool.y, pool.rx, [])) {
         if (e.def.flying || e.def.boss) continue;
         if ((e.y - pool.y) ** 2 / pool.ry ** 2 + (e.x - pool.x) ** 2 / pool.rx ** 2 > 1) continue;
@@ -274,6 +308,15 @@ export class HazardSystem {
           const dy = (p.y - r.y) / 14;
           if (dx * dx + dy * dy <= 1) this.w.damagePlayer(16, r.x, r.y);
           else if (dx * dx + dy * dy <= 2) this.w.addPanic(6);
+          if (this.w.eachHero) {
+            const host = p;
+            this.w.eachHero((o) => {
+              if (o === host) return;
+              const ox = (o.x - r.x) / 23;
+              const oy = (o.y - r.y) / 14;
+              if (ox * ox + oy * oy <= 1) this.w.damagePlayer(16, r.x, r.y);
+            });
+          }
           for (const e of this.enemies.inCircle(r.x, r.y, 23, []).slice()) this.enemies.damage(e, 40, 'arcane');
         }
       }

@@ -27,17 +27,25 @@ export interface HeroKit {
   bolt: { row: number; scale: number; speed: number; dmg: number; rate: number; r: number; life: number; pierce: number; homing: number; element: 'arcane' | 'physical' | 'nature' | 'dark' };
 }
 
+/** Each guest hero's special (Q / X / touch Q): name, cooldown seconds, spell icon. */
+export const SPECIALS: Record<string, { name: string; cd: number; icon: string }> = {
+  wizard: { name: 'ARCANE NOVA', cd: 8, icon: 'arcane_orb' },
+  knight: { name: 'SHIELD SLAM', cd: 7, icon: 'mana_shield' }, // icon only (not a spell)
+  ranger: { name: 'ARROW VOLLEY', cd: 8, icon: 'hunter_arrow' },
+  necro: { name: 'RAISE DEAD', cd: 12, icon: 'raise_skeletons' },
+};
+
 /** The Battle Mage is the host's hero; guests pick one of the other four. */
 export const HEROES: Record<HeroId, HeroKit> = {
   mage: { id: 'mage', name: 'BATTLE MAGE', atlas: 'wizard', maxHp: 100, speed: 96, blurb: 'The last free Battle Mage. Full spellbook.',
     bolt: { row: 1, scale: 0.22, speed: 220, dmg: 10, rate: 4, r: 3, life: 1.1, pierce: 0, homing: 0.2, element: 'arcane' } },
-  wizard: { id: 'wizard', name: 'WIZARD', atlas: 'hero_wizard', maxHp: 90, speed: 96, blurb: 'Seeking arcane missiles. Glass cannon.',
+  wizard: { id: 'wizard', name: 'WIZARD', atlas: 'hero_wizard', maxHp: 90, speed: 96, blurb: 'Seeking arcane missiles. Glass cannon. Q: Arcane Nova.',
     bolt: { row: 8, scale: 0.2, speed: 210, dmg: 12, rate: 4.2, r: 3, life: 1.2, pierce: 0, homing: 0.35, element: 'arcane' } },
-  knight: { id: 'knight', name: 'KNIGHT', atlas: 'hero_knight', maxHp: 170, speed: 86, blurb: 'Short-range holy sword waves that cut through crowds. Built like a wall.',
+  knight: { id: 'knight', name: 'KNIGHT', atlas: 'hero_knight', maxHp: 170, speed: 86, blurb: 'Holy sword waves that cut through crowds. Built like a wall. Q: Shield Slam.',
     bolt: { row: 9, scale: 0.32, speed: 175, dmg: 22, rate: 2.6, r: 7, life: 0.34, pierce: 4, homing: 0, element: 'physical' } },
-  ranger: { id: 'ranger', name: 'RANGER', atlas: 'hero_ranger', maxHp: 100, speed: 106, blurb: 'Fastest feet, fastest arrows. Each one goes through a goblin.',
+  ranger: { id: 'ranger', name: 'RANGER', atlas: 'hero_ranger', maxHp: 100, speed: 106, blurb: 'Fastest feet, fastest arrows. Each one goes through a goblin. Q: Arrow Volley.',
     bolt: { row: 10, scale: 0.21, speed: 330, dmg: 9, rate: 5.6, r: 2.5, life: 0.9, pierce: 1, homing: 0, element: 'nature' } },
-  necro: { id: 'necro', name: 'NECROMANCER', atlas: 'hero_necro', maxHp: 115, speed: 94, blurb: 'Slow skulls that hunt their prey and hit like a hammer.',
+  necro: { id: 'necro', name: 'NECROMANCER', atlas: 'hero_necro', maxHp: 115, speed: 94, blurb: 'Slow skulls that hunt their prey and hit like a hammer. Q: Raise Dead.',
     bolt: { row: 11, scale: 0.24, speed: 135, dmg: 17, rate: 2.4, r: 4, life: 1.7, pierce: 0, homing: 0.9, element: 'dark' } },
 };
 /** Smash TV-style player colours: P1 gold, P2 cyan, P3 pink, P4 lime. */
@@ -76,8 +84,12 @@ export interface Snapshot {
   p: number[];
   /** Pickups, stride 3: x, y, pickupIdx. */
   k: number[];
-  /** Livestock, stride 3: x, y, kind (0 cow, 1 chicken) + 2*dir. */
+  /** Livestock, stride 3: x, y, kind (0 cow, 1 chicken) + 2*dir + 16*health tenths. */
   a: number[];
+  /** Hazard / prop images (stride 7, see HazardSystem.mirror), sent every few snapshots. */
+  z?: number[];
+  /** Trap plates, stride 3: x, y, state. */
+  r?: number[];
   h: HeroRow[];
   /** One-shot events since the last snapshot. */
   ev: CoopEvent[];
