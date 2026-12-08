@@ -56,6 +56,16 @@ try {
   await waitFor(page, () => !!window.__BM && window.__BM.state().wave === 1);
   await page.evaluate(() => window.__BM.god(true));
 
+  // ── Hi-res characters ──
+  const hdOk = await waitFor(page, () => window.__BM.state().hd.player === 'hd_wizard', null, 15000);
+  const hd = (await state(page)).hd;
+  check('hi-res atlases stream in and replace the pixel wizard', hdOk, hd.player);
+  await page.evaluate(() => { for (const id of ['goblin', 'orc', 'skeleton', 'witch', 'knight']) window.__BM.spawnAt(id, 200 + Math.random() * 120, 80 + Math.random() * 80); });
+  await page.waitForTimeout(600);
+  const hd2 = (await state(page)).hd;
+  check('enemies and livestock draw hi-res', hd2.enemies.length > 0 && hd2.enemies.every((k) => k.startsWith('hd_')) && hd2.animals.every((k) => k.startsWith('hd_')), JSON.stringify(hd2));
+  await page.screenshot({ path: `${OUT}arcade-hd.png` });
+
   // ── Soundtrack ──
   const ok = await waitFor(page, () => window.__BM.state().music.playing.includes('battle'), null, 8000);
   check('the battle track streams during a wave', ok, JSON.stringify((await state(page)).music));

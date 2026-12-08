@@ -1,3 +1,4 @@
+import { applyHd, dir8 } from '../art/hd';
 /**
  * Summoned allies: raised skeletons and forest wolves. They hunt the nearest
  * enemy, bite on contact and crumble when their time runs out. Enemies ignore
@@ -106,10 +107,10 @@ export class AllySystem {
       a.x = Phaser.Math.Clamp(a.x + a.vx * dt, WALL + 6, W - WALL - 6);
       a.y = Phaser.Math.Clamp(a.y + a.vy * dt, WALL + 10, H - WALL - 2);
       const moving = Math.abs(a.vx) + Math.abs(a.vy) > 8;
+      const hd = applyHd(a.sprite, a.kind === 'wolf' ? 'wolf' : 'skeleton', { dir: moving ? dir8(a.vx, a.vy) : 4, moving, t: a.anim, pose: -1, west: a.vx < 0 }, 1, this.w.hdArt);
+      if (!hd) a.sprite.setFrame(moving ? Math.floor(a.anim * 9) % 2 : 0).setFlipX(a.vx < 0).setScale(1);
       a.sprite
-        .setFrame(moving ? Math.floor(a.anim * 9) % 2 : 0)
-        .setFlipX(a.vx < 0)
-        .setPosition(Math.round(a.x), Math.round(a.y))
+        .setPosition(Math.round(a.x), Math.round(a.y - (hd?.bob ?? 0)))
         .setDepth(a.y)
         .setAlpha(a.life < 1.5 && Math.floor(a.life * 10) % 2 === 0 ? 0.4 : 1);
       a.shadow.setPosition(Math.round(a.x), Math.round(a.y));

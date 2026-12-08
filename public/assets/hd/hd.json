@@ -1,0 +1,242 @@
+{
+ "ancient_dragon": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 342,
+  "ch": 176,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9886363636363636,
+  "scale": 0.25
+ },
+ "assassin": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 142,
+  "ch": 73,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9726027397260274,
+  "scale": 0.25
+ },
+ "black_knight": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 288,
+  "ch": 135,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9851851851851852,
+  "scale": 0.25
+ },
+ "chicken": {
+  "cols": 6,
+  "rows": 8,
+  "cw": 44,
+  "ch": 42,
+  "frames": 6,
+  "poses": 0,
+  "originY": 0.9523809523809523,
+  "scale": 0.25
+ },
+ "cow": {
+  "cols": 6,
+  "rows": 8,
+  "cw": 102,
+  "ch": 65,
+  "frames": 6,
+  "poses": 0,
+  "originY": 0.9692307692307692,
+  "scale": 0.25
+ },
+ "dragon": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 174,
+  "ch": 90,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9777777777777777,
+  "scale": 0.25
+ },
+ "goblin": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 156,
+  "ch": 74,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.972972972972973,
+  "scale": 0.25
+ },
+ "goblin_archer": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 140,
+  "ch": 68,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9705882352941176,
+  "scale": 0.25
+ },
+ "goblin_king": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 240,
+  "ch": 121,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9834710743801653,
+  "scale": 0.25
+ },
+ "grand_witch": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 218,
+  "ch": 119,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9831932773109243,
+  "scale": 0.25
+ },
+ "imp": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 118,
+  "ch": 63,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9682539682539683,
+  "scale": 0.25
+ },
+ "king_captain": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 174,
+  "ch": 96,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9791666666666666,
+  "scale": 0.25
+ },
+ "knight": {
+  "cols": 6,
+  "rows": 8,
+  "cw": 108,
+  "ch": 90,
+  "frames": 6,
+  "poses": 0,
+  "originY": 0.9777777777777777,
+  "scale": 0.25
+ },
+ "mad_king": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 256,
+  "ch": 132,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9848484848484849,
+  "scale": 0.25
+ },
+ "mad_king_corrupt": {
+  "cols": 6,
+  "rows": 8,
+  "cw": 176,
+  "ch": 136,
+  "frames": 6,
+  "poses": 0,
+  "originY": 0.9852941176470589,
+  "scale": 0.25
+ },
+ "necromancer": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 180,
+  "ch": 90,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9777777777777777,
+  "scale": 0.25
+ },
+ "orc": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 174,
+  "ch": 105,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9809523809523809,
+  "scale": 0.25
+ },
+ "royal_archer": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 156,
+  "ch": 81,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9753086419753086,
+  "scale": 0.25
+ },
+ "royal_guard": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 182,
+  "ch": 89,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9775280898876404,
+  "scale": 0.25
+ },
+ "skeleton": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 152,
+  "ch": 77,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.974025974025974,
+  "scale": 0.25
+ },
+ "troll": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 218,
+  "ch": 119,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9831932773109243,
+  "scale": 0.25
+ },
+ "witch": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 190,
+  "ch": 90,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9777777777777777,
+  "scale": 0.25
+ },
+ "wizard": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 196,
+  "ch": 101,
+  "frames": 1,
+  "poses": 5,
+  "originY": 0.9801980198019802,
+  "scale": 0.25
+ },
+ "wolf": {
+  "cols": 6,
+  "rows": 8,
+  "cw": 108,
+  "ch": 57,
+  "frames": 6,
+  "poses": 0,
+  "originY": 0.9649122807017544,
+  "scale": 0.25
+ }
+}

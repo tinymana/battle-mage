@@ -1,3 +1,4 @@
+import { applyHd, dir8, HD_META, Pose } from '../art/hd';
 /**
  * Enemy pool, AI behaviours, status effects, separation and damage.
  * Hundreds of enemies: sprites are pooled, collisions use a spatial hash and
@@ -33,6 +34,9 @@ export interface SpawnOpts {
   /** Skip the wave HP multiplier (already applied by the caller). */
   rawHp?: boolean;
 }
+
+/** States where an enemy is just getting around: it faces where it walks. Anything else faces the wizard. */
+const ROAM = new Set(['move', 'stalk', 'circle', 'advance', 'drift', 'idle', 'recover', 'float']);
 
 export class EnemySystem {
   readonly list: Enemy[] = [];
@@ -677,13 +681,39 @@ export class EnemySystem {
     }
   }
 
+  /** Hi-res atlas for this enemy, if loaded: 8-way facing, poses for attacks and casts. */
+  private renderHd(e: Enemy): { bob: number; scale: number } | null {
+    const s = e.sprite;
+    const key = e.pile ? '' : e.def.id === 'mad_king' && e.phase === 3 ? 'mad_king_corrupt' : e.def.sprite;
+    const m = HD_META[key];
+    if (!key) {
+      if (s.texture.key.startsWith('hd_')) s.setOrigin(0.5, 0.92).setAngle(0);
+      return null;
+    }
+    const pdx = this.w.player.x - e.x;
+    const pdy = this.w.player.y - e.y;
+    const moving = Math.abs(e.vx) + Math.abs(e.vy) > 5;
+    const watch = e.def.behavior === 'archer' || e.def.behavior === 'witch' || !!e.def.boss || !ROAM.has(e.state);
+    const dir = moving && !watch ? dir8(e.vx, e.vy) : dir8(pdx, pdy);
+    const st = e.state;
+    let pose = -1;
+    if (st === 'windup' || st === 'charge_prep' || st === 'draw' || st.startsWith('sweep')) pose = e.stateT > 0.35 ? Pose.Attack2 : Pose.Attack1;
+    else if (st === 'charge' || st === 'combo' || st === 'dash' || st === 'land') pose = Pose.Attack2;
+    else if (st === 'cast' || st === 'summon' || st === 'raise') pose = Pose.Special1;
+    else if (st.startsWith('cast') || st === 'beams' || st === 'rain' || st === 'shadow') pose = Pose.Special2;
+    else if (st === 'breath' || st === 'transform' || st === 'enrage' || st === 'reveal') pose = Pose.Special3;
+    const res = applyHd(s, key, { dir, moving, t: e.animT, pose, west: e.facing < 0 }, 1, this.w.hdArt);
+    return res ? { bob: res.bob, scale: m.scale } : null;
+  }
+
   private render(e: Enemy) {
     const s = e.sprite;
     if (Math.abs(e.vx) > 4) e.facing = e.vx > 0 ? 1 : -1;
     if (e.def.behavior === 'archer' || e.def.behavior === 'witch' || e.def.boss || e.state === 'windup') {
       e.facing = this.w.player.x >= e.x ? 1 : -1;
     }
-    s.setFlipX(e.facing < 0);
+    const hd = this.renderHd(e);
+    if (!hd) s.setFlipX(e.facing < 0);
     // Frame selection.
     let frame = 0;
     if (!e.pile) {
@@ -695,17 +725,17 @@ export class EnemySystem {
       if ((e.state === 'cast' || e.state === 'summon') && (e.def.id === 'witch' || e.def.id === 'grand_witch' || e.def.id === 'illusion')) frame = 2;
       if (e.def.boss && e.state.startsWith('cast')) frame = e.def.id === 'grand_witch' ? 2 : 0;
     }
-    if (s.frame.name !== String(frame) && s.texture.frameTotal > frame + 1) s.setFrame(frame);
+    if (!hd && s.frame.name !== String(frame) && s.texture.frameTotal > frame + 1) s.setFrame(frame);
     if (e.def.flying && !e.pile) frame = Math.floor(e.animT * 6) % 2;
     if ((e.state === 'windup' || e.state === 'charge_prep') && (e.def.id === 'knight' || e.def.id === 'royal_guard' || e.def.id === 'king_captain' || e.def.id === 'troll')) frame = 2;
     if (e.state === 'draw' && e.def.id === 'royal_archer') frame = 2;
     if ((e.state === 'raise' || e.state === 'cast') && e.def.id === 'necromancer') frame = 2;
     if (e.def.id === 'black_knight' && e.state.startsWith('sweep')) frame = 2;
-    if (s.frame.name !== String(frame) && s.texture.frameTotal > frame + 1) s.setFrame(frame);
-    const lift = e.airborne > 0 ? e.airborne : e.def.flying ? 12 + Math.sin(e.animT * 3) * 3 : e.def.behavior === 'grand_witch' || e.def.behavior === 'illusion' || (e.def.id === 'mad_king' && e.phase === 3) ? 4 + Math.sin(e.animT * 2.5) * 2 : 0;
+    if (!hd && s.frame.name !== String(frame) && s.texture.frameTotal > frame + 1) s.setFrame(frame);
+    const lift = (hd?.bob ?? 0) + e.airborne > 0 ? e.airborne : e.def.flying ? 12 + Math.sin(e.animT * 3) * 3 : e.def.behavior === 'grand_witch' || e.def.behavior === 'illusion' || (e.def.id === 'mad_king' && e.phase === 3) ? 4 + Math.sin(e.animT * 2.5) * 2 : 0;
     const spawnScale = e.spawnT > 0 ? 1 - e.spawnT * 1.6 : 1;
     s.setPosition(Math.round(e.x), Math.round(e.y - lift));
-    s.setScale(e.scale * Math.max(0.3, spawnScale));
+    s.setScale(e.scale * Math.max(0.3, spawnScale) * (hd ? hd.scale : 1));
     s.setDepth(e.y + (e.airborne > 0 ? 400 : 0));
     e.shadow.setPosition(Math.round(e.x), Math.round(e.y));
     // Tints, in priority order.

@@ -127,6 +127,7 @@ export class App {
       scene.fx.shakeEnabled = s.screenShake;
       scene.fx.numbersEnabled = s.damageNumbers;
       scene.gore?.setEnabled(s.gore);
+      scene.hdArt = s.hdArt;
       scene.juice?.setEnabled(s.screenFx);
     }
   }
@@ -801,6 +802,7 @@ export class App {
         toggle('CRT SCANLINES', 'crt'),
         toggle('SCREEN SHAKE', 'screenShake'),
         toggle('DAMAGE NUMBERS', 'damageNumbers'),
+        toggle('HI-RES CHARACTERS', 'hdArt'),
         toggle('BLOOD & GORE', 'gore'),
         toggle('SCREEN EFFECTS', 'screenFx'),
         h('div', { class: 'controls-help', style: 'margin-top:10px' },

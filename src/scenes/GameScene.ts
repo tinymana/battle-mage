@@ -3,6 +3,7 @@
  * the Panic Meter and scoring, and feeds the HTML HUD.
  */
 import Phaser from 'phaser';
+import { applyHd, dir8, Pose } from '../art/hd';
 import { audio, type AnnouncerKey, type SfxName, type VoiceSlug } from '../audio/audio';
 import { torchPositions } from '../art/arena';
 import { ARENA, CURSE, DROPS, ESSENCE, PANIC, PLAYER, SCORING, xpToNext, RENDER_SCALE, RENDER_SCALE_FORCED } from '../config/balance';
@@ -160,6 +161,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.fx = new Fx(this);
     this.gore = new GoreSystem(this);
     this.gore.enabled = loadSave().settings.gore;
+    this.hdArt = loadSave().settings.hdArt;
     this.juice = new Juice(this);
     this.juice.setEnabled(loadSave().settings.screenFx);
     this.fx.shakeEnabled = settings.screenShake;
@@ -168,7 +170,7 @@ export class GameScene extends Phaser.Scene implements World {
     const st = this.build.stats();
     this.player = {
       x: W / 2, y: H / 2 + 10, vx: 0, vy: 0, radius: PLAYER.radius, hp: st.maxHealth, mana: st.maxMana,
-      invulnT: 1, dashT: 0, dashCd: 0, dashVx: 0, dashVy: 0, aimX: 1, aimY: 0, facing: 1, cursedT: 0, castAnimT: 0,
+      invulnT: 1, dashT: 0, dashCd: 0, dashVx: 0, dashVy: 0, aimX: 1, aimY: 0, facing: 1, cursedT: 0, castAnimT: 0, castPose: 0,
       alive: true, cooldowns: {}, boltTimers: { primary: 0, secondary: 0 }, damageTakenThisWave: 0,
     };
     this.aura = this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0x9b5cff).setAlpha(0.25).setScale(2.2).setDepth(1);
@@ -444,6 +446,9 @@ export class GameScene extends Phaser.Scene implements World {
     } else audio.playMusic(this.musicFor(def.wave, false));
     if (def.wave === CAMPAIGN_FINAL_WAVE + 1) this.time_(0.6, () => this.voice('overtime'));
   }
+
+  hdArt = true;
+  private playerDir = 4;
 
   /** Soundtrack: the Mad King has his own theme, Eternal Chaos has its own, bosses get the boss track. */
   private musicFor(wave: number, boss: boolean): 'battle' | 'boss' | 'king' | 'chaos' {
@@ -1281,9 +1286,17 @@ export class GameScene extends Phaser.Scene implements World {
     if (f.hasAim || f.firing) p.facing = p.aimX >= 0 ? 1 : -1;
     else if (Math.abs(p.vx) > 10) p.facing = p.vx > 0 ? 1 : -1;
     const moving = Math.hypot(p.vx, p.vy) > 12;
-    const frame = p.castAnimT > 0 ? 2 : moving ? (Math.floor(this.runTime * 8) % 2) : 0;
     const s = this.playerSprite;
-    s.setFrame(frame).setFlipX(p.facing < 0).setPosition(Math.round(p.x), Math.round(p.y)).setDepth(p.y);
+    const aiming = f.hasAim || f.firing || p.castAnimT > 0;
+    const dir = aiming ? dir8(p.aimX, p.aimY) : moving ? dir8(p.vx, p.vy) : this.playerDir;
+    this.playerDir = dir;
+    const pose = p.dashT > 0 ? Pose.Special2 : p.castAnimT > 0 ? p.castPose : -1;
+    const hd = applyHd(s, 'wizard', { dir, moving, t: this.runTime, pose, west: p.facing < 0 }, 1, this.hdArt);
+    if (!hd) {
+      const frame = p.castAnimT > 0 ? 2 : moving ? (Math.floor(this.runTime * 8) % 2) : 0;
+      s.setFrame(frame).setFlipX(p.facing < 0).setScale(1);
+    }
+    s.setPosition(Math.round(p.x), Math.round(p.y - (hd?.bob ?? 0))).setDepth(p.y);
     const blink = p.invulnT > 0 && p.dashT <= 0 && Math.floor(p.invulnT * 20) % 2 === 0;
     s.setAlpha(blink ? 0.35 : p.dashT > 0 ? 0.6 : 1);
     if (this.panicActive) s.setTint(Math.floor(this.runTime * 10) % 2 ? 0xffe08a : 0xffffff);
@@ -1352,6 +1365,7 @@ export class GameScene extends Phaser.Scene implements World {
         bossState: self.enemies.boss?.state ?? null, bossPhase: self.enemies.boss?.phase ?? null, arena: self.arenaKey, allies: self.allies.count,
         gear: self.build.equipped().map((g) => g.key), bag: self.build.bag.length, souls: self.combat.souls, kingTime: self.kingTime,
         pickups: self.pickups.filter((pk) => pk.active).map((pk) => pk.kind), title: self.waves.def?.title ?? '',
+        hd: { player: self.playerSprite.texture.key, enemies: self.enemies.list.filter((e) => e.active).map((e) => e.sprite.texture.key), animals: self.livestock.list.filter((a) => a.active).map((a) => a.sprite.texture.key) },
         music: audio.musicState(), gore: self.gore.stats(), streak: self.streak, comboTier: self.comboTier, lives: self.lives, nextLifeAt: self.nextLifeAt, rescued: self.livestock.rescued, lost: self.livestock.lost, herd: self.livestock.total,
         animals: self.livestock.list.filter((a) => a.active && a.leaving <= 0).map((a) => ({ kind: a.kind, x: a.x, y: a.y })),
       }),

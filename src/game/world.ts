@@ -26,6 +26,8 @@ export interface PlayerState {
   facing: 1 | -1;
   cursedT: number;
   castAnimT: number;
+  /** Which hi-res pose the current cast shows (see art/hd Pose). */
+  castPose: number;
   alive: boolean;
   cooldowns: Partial<Record<SpellId, number>>;
   boltTimers: { primary: number; secondary: number };
@@ -43,6 +45,8 @@ export interface World {
   readonly runTime: number;
   readonly wave: number;
   readonly panicActive: boolean;
+  /** Draw characters with the hi-res atlases when they're loaded. */
+  readonly hdArt: boolean;
   stats(): Stats;
   damagePlayer(amount: number, fromX: number, fromY: number, opts?: { curse?: boolean; unblockable?: boolean }): boolean;
   onEnemyKilled(e: Enemy, element: Element | null): void;

@@ -1,3 +1,4 @@
+import { applyHd, dir8 } from '../art/hd';
 /**
  * Livestock rescue: Robotron's "save the last human family", but cows and
  * chickens. They wander the arena; touch one to rescue it for an escalating
@@ -32,6 +33,7 @@ export interface Animal {
   vy: number;
   turnT: number;
   hopT: number;
+  dir: number;
   /** Converter enemy id while a witch / necromancer is casting on it. */
   markBy: number;
   markT: number;
@@ -93,7 +95,7 @@ export class LivestockSystem {
         if (!inPool && Math.hypot(x - p.x, y - p.y) > 60) break;
       }
       const a = this.alloc(kind);
-      Object.assign(a, { x, y, vx: 0, vy: 0, turnT: rng.range(0, 1.5), hopT: 0, markBy: -1, markT: 0, leaving: 0 });
+      Object.assign(a, { x, y, vx: 0, vy: 0, turnT: rng.range(0, 1.5), hopT: 0, dir: 4, markBy: -1, markT: 0, leaving: 0 });
       a.sprite.setPosition(x, y).setVisible(true).setAlpha(1).setScale(1);
       this.w.fx.burst(x, y - 5, 0xffffff, 8, 40, 0.35);
     }
@@ -111,7 +113,7 @@ export class LivestockSystem {
     let a = this.list.find((x) => !x.active);
     if (!a) {
       a = {
-        active: false, kind, x: 0, y: 0, vx: 0, vy: 0, turnT: 0, hopT: 0, markBy: -1, markT: 0, leaving: 0,
+        active: false, kind, x: 0, y: 0, vx: 0, vy: 0, turnT: 0, hopT: 0, dir: 4, markBy: -1, markT: 0, leaving: 0,
         sprite: this.w.phaser.add.sprite(0, 0, kind, 0).setOrigin(0.5, 1),
       };
       this.list.push(a);
@@ -211,10 +213,14 @@ export class LivestockSystem {
       a.x = Phaser.Math.Clamp(a.x, WALL + 8, W - WALL - 8);
       a.y = Phaser.Math.Clamp(a.y, WALL + 12, H - WALL - 2);
       const moving = Math.abs(vx) + Math.abs(vy) > 1;
-      if (Math.abs(vx) > 1) a.sprite.setFlipX(vx < 0);
+      if (moving) a.dir = dir8(vx, vy);
+      const hd = applyHd(a.sprite, a.kind, { dir: a.dir, moving, t: this.w.runTime * (a.kind === 'chicken' ? 1.4 : 0.8), pose: -1, west: vx < 0 }, 1, this.w.hdArt);
+      if (!hd) {
+        if (Math.abs(vx) > 1) a.sprite.setFlipX(vx < 0);
+        a.sprite.setScale(1).setFrame(moving && Math.floor(this.w.runTime * (a.kind === 'chicken' ? 10 : 5)) % 2 ? 1 : 0);
+      }
       const lift = a.hopT > 0 ? Math.sin((a.hopT / 0.35) * Math.PI) * 4 : 0;
       a.sprite.setPosition(Math.round(a.x), Math.round(a.y - lift)).setDepth(a.y);
-      a.sprite.setFrame(moving && Math.floor(this.w.runTime * (a.kind === 'chicken' ? 10 : 5)) % 2 ? 1 : 0);
 
       // Danger.
       if (this.checkThreats(a, dt)) continue;

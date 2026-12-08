@@ -2,6 +2,33 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-07",
+      "title": "The new look",
+      "items": [
+        {
+          "tag": "new",
+          "text": "Every character is redrawn in hi-res: the Battle Mage, all 16 monsters, the cows and chickens, your wolf pack and every boss up to the Mad King and his corrupted form."
+        },
+        {
+          "tag": "new",
+          "text": "Characters now turn to face 8 directions. Monsters face you as they close in, and the wizard turns toward where you aim."
+        },
+        {
+          "tag": "new",
+          "text": "Attack and spell poses: goblins lunge, orcs wind up, witches raise their staffs, and the wizard throws a different pose for bolts, abilities, ultimates and dashes."
+        },
+        {
+          "tag": "improved",
+          "text": "Knights, the Corrupted King, wolves, cows and chickens have full walk cycles."
+        },
+        {
+          "tag": "new",
+          "text": "Prefer the original pixel sprites? Options → HI-RES CHARACTERS switches them back."
+        }
+      ]
+    },
+    {
       "version": "0.4.2",
       "date": "2026-12-07",
       "title": "The soundtrack",

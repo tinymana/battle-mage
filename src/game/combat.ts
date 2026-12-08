@@ -281,7 +281,8 @@ export class Combat {
     }
     pl.mana -= cost;
     pl.cooldowns[spell] = (def.cooldown ?? 1) * (1 - st.cooldownReduction);
-    pl.castAnimT = 0.25;
+    pl.castAnimT = 0.3;
+    pl.castPose = def.kind === 'ultimate' ? 4 : this.w.rng.ai.next() < 0.5 ? 1 : 2;
     const rank = this.w.build.spellRank(spell);
     const base = spellDamage(def, rank);
     const ax = pl.aimX;
@@ -461,6 +462,7 @@ export class Combat {
     if (pl.mana < cost) return false;
     pl.mana -= cost;
     pl.castAnimT = 0.12;
+    pl.castPose = 0;
     const rank = this.w.build.spellRank(spell);
     const base = spellDamage(def, rank);
     const ang = Math.atan2(pl.aimY, pl.aimX);

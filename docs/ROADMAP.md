@@ -51,6 +51,9 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 
 **Tested:** `tests/e2e/arcade.mjs` (herd spawn, 1000/2000/3000 rescue chain, orc trample, witch hex, wave-clear party banner, combo tiers + KI pop + combo breaker, extra life at a score milestone, 360° aim on a fake non-standard pad, D-pad 8-way, animated score DOM).
 
+## v0.5.0 — The new look
+- Hi-res character atlases (24) stream in after boot; src/art/hd.ts picks 8-way facing, walk cycles, attack/special poses; pixel art is the fallback and an Options toggle.
+
 ## v0.4.2 — Soundtrack
 - Five Suno tracks (menu, battle, boss, Mad King, Eternal Chaos) streamed from assets/audio/music, loudness-matched, crossfade-baked loops; synth sequencer is the fallback.
 

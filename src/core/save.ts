@@ -16,6 +16,8 @@ export interface Settings {
   damageNumbers: boolean;
   /** Smash TV-style blood, gibs and floor stains. */
   gore: boolean;
+  /** Hi-res painted characters (off = the original pixel sprites). */
+  hdArt: boolean;
   /** Hit-stop, shockwave distortion, flashes, blood on the screen. */
   screenFx: boolean;
 }
@@ -79,6 +81,7 @@ export const DEFAULT_SETTINGS: Settings = {
   screenShake: true,
   damageNumbers: true,
   gore: true,
+  hdArt: true,
   screenFx: true,
 };
 
