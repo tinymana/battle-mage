@@ -84,7 +84,7 @@ export const FLAYERS: Faction = {
     king_captain: ['fk_halberd', 'fk2_halberd'], goblin_archer: ['fl_hunter', 'grey_gunner'], royal_archer: ['fl_crossbow', 'fl_ranger', 'fl_archer_elite'],
     witch: ['fl_acolyte', 'fl_pyromancer'], necromancer: ['fl_lich', 'fl_elder'], assassin: 'void_scorpion', dragon: 'brain',
   },
-  bosses: ['flayer_king', 'xeno_queen', 'elder_brain'],
+  bosses: ['flayer_king', 'xeno_queen', 'elder_brain', 'brain_spider'],
 };
 
 export const FACTION_START = 41;
@@ -101,6 +101,8 @@ export function factionFor(wave: number): Faction | null {
 export function skinFor(wave: number, id: EnemyId): string | undefined {
   const f = factionFor(wave);
   if (!f) return undefined;
+  // Every 50th wave of Eternal Chaos the ship itself comes down: the "star" that started it all.
+  if (BOSS_IDS.includes(id) && wave > KING_WAVE && wave % 50 === 0) return 'mothership';
   if (BOSS_IDS.includes(id)) return f.bosses[Math.floor(wave / 5) % f.bosses.length];
   const s = f.skins[id];
   // Cosmetic only, so a plain random pick keeps seeded runs (daily challenge) identical.
@@ -123,7 +125,7 @@ export const SKIN_NAMES: Record<string, string> = {
   pig_butcher: 'Boarman Butcher', war_boar: 'War Boar', boar_brute: 'Boarman Brute', boar_shaman: 'Boarman Shaman',
   bog_treant: 'Bog Treant', crocodile: 'Swamp Crocodile', swamp_hydra: 'Swamp Hydra', swamp_witch: 'Swamp Witch',
   kraken: 'The Kraken King',
-  flayer_king: 'The Mind Flayed King', xeno_queen: 'The Xeno Queen', elder_brain: 'The Elder Brain', fk_sword: 'Flayed Knight', fk_mace: 'Flayed Guardian', fk_halberd: 'Flayed Halberdier', fk_greatsword: 'Flayed Champion',
+  flayer_king: 'The Mind Flayed King', xeno_queen: 'The Xeno Queen', elder_brain: 'The Elder Brain', brain_spider: 'The Brain Spider', mothership: 'THE MOTHERSHIP', fk_sword: 'Flayed Knight', fk_mace: 'Flayed Guardian', fk_halberd: 'Flayed Halberdier', fk_greatsword: 'Flayed Champion',
   fk2_sword: 'Rusted Thrall', fk2_mace: 'Rusted Guardian', fk2_halberd: 'Rusted Halberdier', fk2_greatsword: 'Rusted Champion',
   fl_hunter: 'Thrall Hunter', fl_crossbow: 'Thrall Crossbow', fl_ranger: 'Flayed Ranger', fl_archer_elite: 'Flayer Archer',
   fl_acolyte: 'Flayer Acolyte', fl_pyromancer: 'Flayer Pyromancer', fl_lich: 'Flayer Lich', fl_elder: 'Elder Brain',

@@ -2,6 +2,21 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.7.3",
+      "date": "2026-12-07",
+      "title": "The Mothership",
+      "items": [
+        {
+          "tag": "new",
+          "text": "The star that fell comes back for you: every 50th wave of Eternal Chaos (300, 350 and on), THE MOTHERSHIP descends over the arena with plasma beams, cannon volleys and scything claws."
+        },
+        {
+          "tag": "new",
+          "text": "New alien boss: the Brain Spider, an armoured psychic arachnid that fires mind beams, lobs acid mortars and births spiderlings from the floor."
+        }
+      ]
+    },
+    {
       "version": "0.7.2",
       "date": "2026-12-07",
       "title": "The star that fell",

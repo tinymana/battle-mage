@@ -1210,5 +1210,27 @@
   "originY": 0.987012987012987,
   "scale": 0.25,
   "ext": "webp"
+ },
+ "brain_spider": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 210,
+  "ch": 142,
+  "frames": 2,
+  "poses": 5,
+  "originY": 0.9859154929577465,
+  "scale": 0.25,
+  "ext": "webp"
+ },
+ "mothership": {
+  "cols": 5,
+  "rows": 9,
+  "cw": 298,
+  "ch": 242,
+  "frames": 4,
+  "poses": 5,
+  "originY": 0.9917355371900827,
+  "scale": 0.25,
+  "ext": "webp"
  }
 }

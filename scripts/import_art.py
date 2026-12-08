@@ -784,3 +784,48 @@ if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'alien_bosses
     flayer_king('xeno_queen', 'boss_xeno_queen', 34, (1, 3, 2, 4, 4))
     # Elder Brain: idle, tentacle lash, mind beam, acid spew, psychic storm, tentacle slam, hurt, death.
     flayer_king('elder_brain', 'boss_elder_brain', 34, (1, 5, 3, 2, 4))
+
+
+def fade_sides(img, frac=0.14, top=0.0):
+    arr = np.asarray(img).astype(np.float32).copy()
+    h, w = arr.shape[:2]
+    ramp = np.ones(w, np.float32)
+    n = max(1, int(w * frac))
+    ramp[:n] = np.linspace(0, 1, n)
+    ramp[-n:] = np.linspace(1, 0, n)
+    arr[..., 3] *= ramp[None, :]
+    if top:
+        arr[: int(h * top), :, 3] = 0
+    return Image.fromarray(arr.astype(np.uint8), 'RGBA')
+
+
+def action_boss(key, sheet, rows, cols, height, idle, poses, fade=0.0):
+    """Generic front-facing boss sheet: `idle` = list of (r, c) cycled for every facing, `poses` = 5 (r, c) cells."""
+    path = os.path.join(OUT, 'hd.json')
+    meta = json.load(open(path))
+    a, rb, cb = grid(os.path.join(SRC, f'{sheet}.jpg'), rows, cols)
+    HEIGHT[key] = height
+    c = Char(key)
+    grab = (lambda r, cc: fade_sides(cut(a, *rb[r], *cb[cc]), fade, 0.06)) if fade else (lambda r, cc: cut(a, *rb[r], *cb[cc]))
+    frames = [grab(r, cc) for r, cc in idle]
+    for d in range(8):
+        c.dirs[d] = [(img, *anchor(img)) for img in frames]
+    for r, cc in poses:
+        img = grab(r, cc)
+        c.poses.append((img, *anchor(img)))
+    m = c.build()
+    png = os.path.join(OUT, f'{key}.png')
+    Image.open(png).save(os.path.join(OUT, f'{key}.webp'), quality=88, method=6)
+    os.remove(png)
+    m['ext'] = 'webp'
+    meta[key] = m
+    with open(path, 'w') as f:
+        json.dump(meta, f, indent=1)
+    print(key, m['cw'], m['ch'], m['cols'], m['rows'])
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'ship_bosses':
+    # Brain Spider: idle row; claw, tentacle spawn, mind beam, acid mortars, psychic nova.
+    action_boss('brain_spider', 'boss_brain_spider', 8, 8, 30, [(0, 0), (0, 4)], [(1, 2), (5, 5), (2, 4), (3, 5), (4, 6)])
+    # The Mothership (the "star" that fell): idle pulse; beams, cannon volley, claw sweep.
+    action_boss('mothership', 'boss_mothership', 4, 4, 42, [(0, 0), (0, 1), (0, 2), (0, 3)], [(2, 3), (1, 1), (1, 3), (2, 2), (1, 2)], fade=0.16)
