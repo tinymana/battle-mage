@@ -149,7 +149,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     id: 'mad_king', name: 'The Mad King', behavior: 'mad_king', sprite: 'mad_king',
     hp: 14000, speed: 54, radius: 14, damage: 26, attackCooldown: 1, xp: 600, score: 100000, mass: 80, boss: true,
     params: { corruptHp: 20000 },
-    lore: 'He outlawed magic. Then he drank the forbidden kind himself.',
+    lore: 'Went mad the night the star fell, and outlawed magic by morning. Something is whispering to him.',
   },
 };
 

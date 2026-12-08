@@ -2,6 +2,21 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.7.2",
+      "date": "2026-12-07",
+      "title": "The star that fell",
+      "items": [
+        {
+          "tag": "new",
+          "text": "The real story: a shooting star crashed beyond the castle walls and the whole kingdom went mad overnight. Topple the Mad King and you find out why. The star was a ship, and an alien host was riding his skull all along."
+        },
+        {
+          "tag": "new",
+          "text": "Two new alien bosses join the Mind Flayed King in Eternal Chaos: the Xeno Queen, with scything claws, acid breath and a psychic scream, and the Elder Brain, which fires mind beams, spews acid and lashes out with its tentacles. The Xeno Queen also gets loose among the Titans."
+        }
+      ]
+    },
+    {
       "version": "0.7.1",
       "date": "2026-12-07",
       "title": "Smash it all",

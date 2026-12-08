@@ -648,28 +648,28 @@ if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'factions':
     faction_monsters(set(sys.argv[2:]) or None)
 
 
-def flayer_king():
-    """boss_flayer_king: 8 action rows (idle, sword, scepter cast, mouth beam, ground stab, cape ward, hurt, death)."""
+def flayer_king(key='flayer_king', sheet='boss_flayer_king', height=32, poses=(1, 4, 2, 3, 5), cols=None):
+    """Action-row boss sheets: row 0 idle (8 facings), then attack rows; poses use their east-facing column 2."""
     path = os.path.join(OUT, 'hd.json')
     meta = json.load(open(path))
-    a, rb, cb = grid(os.path.join(SRC, 'boss_flayer_king.jpg'), 8, 8)
-    HEIGHT['flayer_king'] = 32
-    c = Char('flayer_king')
-    for d, col in enumerate(MONSTER_COLS):
+    a, rb, cb = grid(os.path.join(SRC, f'{sheet}.jpg'), 8, 8)
+    HEIGHT[key] = height
+    c = Char(key)
+    for d, col in enumerate(cols or MONSTER_COLS):
         img = cut(a, *rb[0], *cb[col])
         c.dirs[d] = [(img, *anchor(img))]
-    for r in (1, 4, 2, 3, 5):  # attack1, attack2, special1, special2, special3 (all east-facing, column 2)
+    for r in poses:  # attack1, attack2, special1, special2, special3 (all east-facing, column 2)
         img = cut(a, *rb[r], *cb[2])
         c.poses.append((img, *anchor(img)))
     m = c.build()
-    png = os.path.join(OUT, 'flayer_king.png')
-    Image.open(png).save(os.path.join(OUT, 'flayer_king.webp'), quality=88, method=6)
+    png = os.path.join(OUT, f'{key}.png')
+    Image.open(png).save(os.path.join(OUT, f'{key}.webp'), quality=88, method=6)
     os.remove(png)
     m['ext'] = 'webp'
-    meta['flayer_king'] = m
+    meta[key] = m
     with open(path, 'w') as f:
         json.dump(meta, f, indent=1)
-    print('flayer king', m['cw'], m['ch'])
+    print(key, m['cw'], m['ch'])
 
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'flayer_king':
@@ -777,3 +777,10 @@ def traps():
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'traps':
     traps()
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'alien_bosses':
+    # Xeno Queen: idle, claw sweep, acid breath, tail strike, psychic scream, ground spikes, hurt, death.
+    flayer_king('xeno_queen', 'boss_xeno_queen', 34, (1, 3, 2, 4, 4))
+    # Elder Brain: idle, tentacle lash, mind beam, acid spew, psychic storm, tentacle slam, hurt, death.
+    flayer_king('elder_brain', 'boss_elder_brain', 34, (1, 5, 3, 2, 4))

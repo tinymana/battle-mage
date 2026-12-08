@@ -71,7 +71,7 @@ export const FACTIONS: Faction[] = [
   {
     id: 'titans', name: 'THE TITANS AWAKEN',
     skins: { goblin: 'hellhound', orc: 'minotaur', troll: 'rune_golem', knight: 'death_knight', royal_guard: 'death_knight', imp: 'gargoyle', dragon: 'bone_dragon', witch: 'lich', necromancer: 'lich', skeleton: 'mummy' },
-    bosses: ['rune_golem', 'beholder', 'balrog', 'bone_dragon', 'death_knight', 'hydra', 'demon_lord', 'chimera', 'kraken'],
+    bosses: ['rune_golem', 'beholder', 'balrog', 'bone_dragon', 'death_knight', 'hydra', 'demon_lord', 'chimera', 'kraken', 'xeno_queen'],
   },
 ];
 
@@ -84,7 +84,7 @@ export const FLAYERS: Faction = {
     king_captain: ['fk_halberd', 'fk2_halberd'], goblin_archer: ['fl_hunter', 'grey_gunner'], royal_archer: ['fl_crossbow', 'fl_ranger', 'fl_archer_elite'],
     witch: ['fl_acolyte', 'fl_pyromancer'], necromancer: ['fl_lich', 'fl_elder'], assassin: 'void_scorpion', dragon: 'brain',
   },
-  bosses: ['flayer_king', 'beholder', 'flayer_king', 'crab_brute'],
+  bosses: ['flayer_king', 'xeno_queen', 'elder_brain'],
 };
 
 export const FACTION_START = 41;
@@ -123,7 +123,7 @@ export const SKIN_NAMES: Record<string, string> = {
   pig_butcher: 'Boarman Butcher', war_boar: 'War Boar', boar_brute: 'Boarman Brute', boar_shaman: 'Boarman Shaman',
   bog_treant: 'Bog Treant', crocodile: 'Swamp Crocodile', swamp_hydra: 'Swamp Hydra', swamp_witch: 'Swamp Witch',
   kraken: 'The Kraken King',
-  flayer_king: 'The Mind Flayed King', fk_sword: 'Flayed Knight', fk_mace: 'Flayed Guardian', fk_halberd: 'Flayed Halberdier', fk_greatsword: 'Flayed Champion',
+  flayer_king: 'The Mind Flayed King', xeno_queen: 'The Xeno Queen', elder_brain: 'The Elder Brain', fk_sword: 'Flayed Knight', fk_mace: 'Flayed Guardian', fk_halberd: 'Flayed Halberdier', fk_greatsword: 'Flayed Champion',
   fk2_sword: 'Rusted Thrall', fk2_mace: 'Rusted Guardian', fk2_halberd: 'Rusted Halberdier', fk2_greatsword: 'Rusted Champion',
   fl_hunter: 'Thrall Hunter', fl_crossbow: 'Thrall Crossbow', fl_ranger: 'Flayed Ranger', fl_archer_elite: 'Flayer Archer',
   fl_acolyte: 'Flayer Acolyte', fl_pyromancer: 'Flayer Pyromancer', fl_lich: 'Flayer Lich', fl_elder: 'Elder Brain',

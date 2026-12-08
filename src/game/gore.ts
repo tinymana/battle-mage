@@ -126,7 +126,7 @@ const BROOD: Record<string, { parts: string[]; pools: string[]; burst: BurstRow 
 /** Which flayer skins break into which gibs. */
 const FLAYER_GIBS: Record<string, (typeof BROOD)[string]> = {
   brainling: BROOD.brain, brain: BROOD.brain, larva: BROOD.larva, xeno: BROOD.xeno, grey_gunner: BROOD.xeno,
-  crab_brute: BROOD.crab, void_scorpion: BROOD.crab, void_fly: BROOD.fly, flayer_king: BROOD.king,
+  crab_brute: BROOD.crab, void_scorpion: BROOD.crab, void_fly: BROOD.fly, flayer_king: BROOD.king, xeno_queen: BROOD.xeno, elder_brain: BROOD.brain,
   fk_sword: BROOD.head, fk_mace: BROOD.head, fk_halberd: BROOD.head, fk_greatsword: BROOD.head,
   fk2_sword: BROOD.head, fk2_mace: BROOD.head, fk2_halberd: BROOD.head, fk2_greatsword: BROOD.head,
   fl_hunter: BROOD.head, fl_crossbow: BROOD.head, fl_ranger: BROOD.head, fl_archer_elite: BROOD.head,

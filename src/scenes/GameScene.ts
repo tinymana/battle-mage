@@ -715,7 +715,7 @@ export class GameScene extends Phaser.Scene implements World {
       this.fx.flash(0xffc83d, 0.8, 600);
       for (let i = 0; i < 12; i++) this.time_(i * 0.15, () => this.fx.burst(e.x + (Math.random() - 0.5) * 60, e.y - 10 + (Math.random() - 0.5) * 40, i % 2 ? 0xffc83d : 0xb05aff, 40, 200, 0.9, 2));
       this.time_(0.4, () => this.announce('THE KING HAS FALLEN!'));
-      this.time_(3, () => ui.emit('victory', { title: 'THE KING HAS FALLEN!', subtitle: `Magic is free again. You toppled the Mad King in ${Math.floor(this.runTime / 60)}m ${Math.floor(this.runTime % 60)}s at wave ${KING_WAVE}. But as his body falls, something pink and many-eyed slides off his skull... the Mind Flayer that drove him mad. Its brood pours through the cracks. ETERNAL CHAOS begins.` }));
+      this.time_(3, () => ui.emit('victory', { title: 'THE KING HAS FALLEN!', subtitle: `Magic is free again. You toppled the Mad King in ${Math.floor(this.runTime / 60)}m ${Math.floor(this.runTime % 60)}s at wave ${KING_WAVE}. But the star that fell was never a star. As his body falls, something pink and many-eyed slides off his skull: the alien host that drove the whole kingdom mad. Its brood pours out of the crash site. ETERNAL CHAOS begins.` }));
       this.time_(4, () => this.announce('ETERNAL CHAOS!'));
       this.time_(5, () => this.callout('THE MIND FLAYERS EMERGE', 'warn'));
       return;
