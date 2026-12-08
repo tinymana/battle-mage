@@ -76,7 +76,7 @@ export interface GameOverData {
 export interface UIEvents extends Record<string, unknown> {
   hud: HudState;
   callout: { text: string; kind: 'info' | 'warn' | 'big' | 'announcer' };
-  banner: { title: string; subtitle: string; boss?: boolean; party?: boolean };
+  banner: { title: string; subtitle: string; boss?: boolean; party?: boolean; img?: string };
   recovery: { active: boolean; wave: number; bonus: number; rescued?: number; total?: number };
   comboTier: { name: string; hits: number; level: number };
   comboEnd: { hits: number; name: string; broken: boolean };

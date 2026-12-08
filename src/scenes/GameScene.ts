@@ -269,6 +269,10 @@ export class GameScene extends Phaser.Scene implements World {
     return this.hazards.hitBarrel(x, y, r);
   }
 
+  dropLoot(kind: 'xp' | 'gold' | 'heart', x: number, y: number, value: number): void {
+    this.dropPickup(kind, x, y, value, 70);
+  }
+
   sfx(name: SfxName, pitch = 1): void {
     audio.sfx(name, pitch);
     // Big noises punch the whole screen.
@@ -451,7 +455,7 @@ export class GameScene extends Phaser.Scene implements World {
     const fac = factionFor(def.wave);
     const facBoss = fac && def.boss ? skinFor(def.wave, def.boss) : undefined;
     const sub = def.wave === KING_WAVE + 1 && fac ? fac.name : def.wave > KING_WAVE && !facBoss ? 'ETERNAL CHAOS' : fac && def.wave < KING_WAVE && (def.wave - FACTION_START) % FACTION_LAP === 0 ? fac.name : facBoss ? (SKIN_NAMES[facBoss] ?? def.title) : def.wave === KING_WAVE ? 'THE MAD KING AWAITS' : def.wave > KING_WAVE ? 'ETERNAL CHAOS' : newArena ? `${ARENA_NAMES[def.arena]} · ${def.title}` : def.boss ? def.title : def.wave > CAMPAIGN_FINAL_WAVE ? `${def.title} · ${toKing} to the King` : def.title;
-    ui.emit('banner', { title: `WAVE ${def.wave}`, subtitle: sub, boss: !!def.boss, party: !def.boss });
+    ui.emit('banner', { title: `WAVE ${def.wave}`, subtitle: sub, boss: !!def.boss, party: !def.boss, img: def.wave === KING_WAVE ? 'final_wave' : def.boss ? 'boss_incoming' : 'go' });
     this.king.setArena(def.arena);
     this.king.setHidden(def.wave >= KING_WAVE);
     this.king.react(def.boss ? 'scepter' : Math.random() < 0.5 ? 'shout' : 'point', def.boss ? 3.5 : 2.6, true);
@@ -553,7 +557,14 @@ export class GameScene extends Phaser.Scene implements World {
     this.streak++;
     this.bestStreak = Math.max(this.bestStreak, this.streak);
     this.streakT = SCORING.streakWindow;
+    const before = this.multiplier;
     this.multiplier = Math.min(SCORING.maxMultiplier, 1 + Math.floor(this.streak / SCORING.killsPerStep) * SCORING.multiplierStep);
+    // Painted multiplier badges at x2, x3, x5 and max.
+    if (this.multiplier !== before) {
+      const m = this.multiplier;
+      const b = m >= SCORING.maxMultiplier ? 'combomax' : m === 5 ? 'combo5' : m === 3 ? 'combo3' : m === 2 ? 'combo2' : null;
+      if (b) this.comic.badge(b, this.player.x, this.player.y - 26, 1.3);
+    }
     const tiers = GameScene.COMBO_TIERS;
     // Past ULTRA, every 50 more is another ULTRA.
     const next = this.comboTier < tiers.length ? tiers[this.comboTier][0] : 150 + (this.comboTier - tiers.length + 1) * 50;
@@ -684,7 +695,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.zoomBurst(this.player.x, this.player.y - 8);
     this.confetti();
     this.sfx('fanfare');
-    ui.emit('banner', { title: `WAVE ${wave} CLEAR!`, subtitle: lv.total ? `RESCUED ${lv.rescued}/${lv.total}${lv.rescued === lv.total ? ' · FARM SAVED!' : ''}` : '', boss: false, party: true });
+    ui.emit('banner', { title: `WAVE ${wave} CLEAR!`, subtitle: lv.total ? `RESCUED ${lv.rescued}/${lv.total}${lv.rescued === lv.total ? ' · FARM SAVED!' : ''}` : '', boss: false, party: true, img: 'stage_clear' });
     audio.playMusic(this.musicFor(wave + 1, false));
   }
 
@@ -870,6 +881,7 @@ export class GameScene extends Phaser.Scene implements World {
       this.nextLifeAt += SCORING.extraLifeEvery;
       if (this.lives >= SCORING.maxLives) continue;
       this.lives++;
+      this.comic.badge('oneup', this.player.x, this.player.y - 20, 1.2);
       const p = this.player;
       this.fx.text(p.x, p.y - 34, '1UP!', '#7aff6a', true);
       this.fx.burst(p.x, p.y - 10, 0x7aff6a, 30, 110, 0.6, 1.5);
@@ -1104,6 +1116,7 @@ export class GameScene extends Phaser.Scene implements World {
       const heal = this.stats().maxHealth * 0.2;
       p.hp = Math.min(this.stats().maxHealth, p.hp + heal);
       this.fx.text(p.x, p.y - 24, `+${Math.round(heal)}`, '#7aff8a');
+      this.comic.badge('health', p.x, p.y - 18, 0.9, 1.5);
       this.sfx('heal');
     }
   }
@@ -1122,6 +1135,7 @@ export class GameScene extends Phaser.Scene implements World {
       this.fx.ring(this.player.x, this.player.y - 4, 24, 0xffc83d, 0.4);
       for (let k = 0; k < 24; k++) this.fx.spawn(this.player.x + (Math.random() - 0.5) * 10, this.player.y - 8, (Math.random() - 0.5) * 90, -90 - Math.random() * 80, [0xffc83d, 0xffffff, 0x9b5cff, 0x6ad8ff][k % 4], 1, 2, 1, 160);
       ui.emit('callout', { text: `LEVEL ${this.build.level}!`, kind: 'big' });
+      this.comic.badge('levelup', this.player.x, this.player.y - 22, 1.2, 1);
       ui.emit('levelBurst', { level: this.build.level });
       this.voice('level_up');
       this.juice.flash('gold', 0.15);

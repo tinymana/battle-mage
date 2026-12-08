@@ -81,6 +81,8 @@ export interface Proj {
   id: number;
   /** Row in the hi-res bolt sheet (assets/hd/proj8.png), or -1 for pixel art. */
   hdRow: number;
+  /** Frame in the hi-res enemy projectile sheet (assets/hd/proj_enemy.webp), or -1. */
+  ehd: number;
   active: boolean;
   owner: ProjOwner;
   x: number;

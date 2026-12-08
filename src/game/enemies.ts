@@ -175,7 +175,11 @@ export class EnemySystem {
   // ───────── damage & death ─────────
   /** Apply damage. Returns true if it killed the enemy. */
   damage(e: Enemy, amount: number, element: Element | null, kx = 0, ky = 0, fromX?: number, fromY?: number): boolean {
-    if (!e.active || e.invuln || e.airborne > 0.5) return false;
+    if (!e.active || e.airborne > 0.5) return false;
+    if (e.invuln) {
+      if (e.def.boss) this.w.comic.badge('immune', e.x, e.y - e.radius * 2, 0.8, 1.5);
+      return false;
+    }
     // Shields block hits that arrive from the front (area spells pass no source and go round them).
     if (e.def.shield && fromX !== undefined && fromY !== undefined && !e.pile && e.state !== 'charge' && e.state !== 'stunned' && e.frozenT <= 0) {
       const a = Math.atan2(fromY - e.y, fromX - e.x);
@@ -186,6 +190,7 @@ export class EnemySystem {
         amount *= 1 - e.def.shield;
         if (Math.random() < 0.5) this.w.fx.burst(e.x + Math.cos(e.faceA) * e.radius, e.y - e.radius, 0xfff2b0, 3, 50, 0.2);
         this.w.sfx('block');
+        this.w.comic.badge('blocked', e.x, e.y - e.radius * 2, 0.7, 1.2);
       }
     }
     if (e.hexT > 0) amount *= 1.25;

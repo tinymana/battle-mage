@@ -2,6 +2,33 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.7.1",
+      "date": "2026-12-07",
+      "title": "Smash it all",
+      "items": [
+        {
+          "tag": "new",
+          "text": "Breakable arenas: urns, crates, statues, pillars, tombs, chests, cages, mushrooms and spider eggs line the walls. Shoot them to pieces for gold, hearts and XP. Chests and tombs always pay out."
+        },
+        {
+          "tag": "new",
+          "text": "Painted badges for the big moments: CRIT!, BLOCKED, IMMUNE, 1UP, LEVEL UP!, HEALTH and the 2X / 3X / 5X / MAX COMBO multipliers, plus GO!, BOSS INCOMING!, STAGE CLEAR, FINAL WAVE!, VICTORY! and GAME OVER banners."
+        },
+        {
+          "tag": "new",
+          "text": "Real traps: spike plates rattle and glow before the spikes shoot up, and in the void fire grates roar into flame."
+        },
+        {
+          "tag": "new",
+          "text": "Enemy magic is repainted: witches throw shadow orbs, necromancers hurl skulls and bosses fire burning fireballs. In Eternal Chaos the shots turn alien."
+        },
+        {
+          "tag": "new",
+          "text": "The Mind Flayer brood comes apart properly: tentacles, eyeballs, brains, larva husks, xeno claws and crab shell in pools of alien ichor."
+        }
+      ]
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-07",
       "title": "The long march and the Mind Flayers",

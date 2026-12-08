@@ -1,3 +1,4 @@
+import EXTRAS from '../../public/assets/hd/extras.json';
 /**
  * Smash TV-style gore. Every hit squirts blood in the direction it was
  * knocked; every kill bursts into chunky gibs that arc, bounce and smear, and
@@ -110,6 +111,27 @@ const FLUID_OF: Record<string, Fluid> = {
 const SLIME_DEATH = new Set(['goblin', 'goblin_archer', 'orc', 'troll', 'goblin_king']);
 const DARK_DEATH = new Set(['imp', 'witch', 'grand_witch', 'necromancer', 'assassin', 'illusion']);
 const ARMORED = new Set(['knight', 'royal_guard', 'king_captain', 'black_knight']);
+
+const GIB_INDEX = Object.fromEntries(EXTRAS.gibs.names.map((n, i) => [n, i])) as Record<string, number>;
+const HEAD_GIBS = ['tentacle', 'tentacles', 'eyeball', 'eyeballs', 'brain_half', 'tentacle_b'];
+const BROOD: Record<string, { parts: string[]; pools: string[]; burst: BurstRow }> = {
+  head: { parts: HEAD_GIBS, pools: ['splat_purple', 'pool_purple', 'drip_pink'], burst: BurstRow.Dark },
+  brain: { parts: ['brain', 'brain_half', 'brain_burst', 'tentacles', 'eyeballs', 'octo'], pools: ['pool_violet', 'splat_violet'], burst: BurstRow.Dark },
+  larva: { parts: ['larva_burst', 'larva_split', 'larva_tail', 'larva_shell', 'larva_rot', 'grubs'], pools: ['pool_green', 'pool_green2', 'splat_green'], burst: BurstRow.Slime },
+  xeno: { parts: ['xeno_tail', 'xeno_leg', 'xeno_claw', 'xeno_arm', 'xeno_hand', 'xeno_plate', 'xeno_shards'], pools: ['splat_green', 'smear_green'], burst: BurstRow.Slime },
+  crab: { parts: ['crab_shell', 'crab_claw', 'crab_cracked', 'crab_legs', 'crab_pincer', 'crab_spiky', 'spike_leg'], pools: ['splat_violet', 'pool_violet'], burst: BurstRow.Dark },
+  fly: { parts: ['eyeball', 'skin', 'tentacle'], pools: ['spray_purple', 'splat_purple'], burst: BurstRow.Dark },
+  king: { parts: ['brain_burst', 'tentacles', 'octo', 'eyeballs', 'brain_half', 'skull_split', 'gore_pile'], pools: ['pool_purple', 'guts2'], burst: BurstRow.Dark },
+};
+/** Which flayer skins break into which gibs. */
+const FLAYER_GIBS: Record<string, (typeof BROOD)[string]> = {
+  brainling: BROOD.brain, brain: BROOD.brain, larva: BROOD.larva, xeno: BROOD.xeno, grey_gunner: BROOD.xeno,
+  crab_brute: BROOD.crab, void_scorpion: BROOD.crab, void_fly: BROOD.fly, flayer_king: BROOD.king,
+  fk_sword: BROOD.head, fk_mace: BROOD.head, fk_halberd: BROOD.head, fk_greatsword: BROOD.head,
+  fk2_sword: BROOD.head, fk2_mace: BROOD.head, fk2_halberd: BROOD.head, fk2_greatsword: BROOD.head,
+  fl_hunter: BROOD.head, fl_crossbow: BROOD.head, fl_ranger: BROOD.head, fl_archer_elite: BROOD.head,
+  fl_acolyte: BROOD.head, fl_pyromancer: BROOD.head, fl_lich: BROOD.head, fl_elder: BROOD.brain,
+};
 
 const MAX_BITS = 800;
 const MAX_SPLATS = 220;
@@ -233,6 +255,7 @@ export class GoreSystem {
     const size = (e.def.boss ? 3 : e.champion ? 1.8 : e.elite ? 1.4 : 1) * Math.max(0.8, e.radius / 7) * (overkill ? 1.2 : 1);
     const cy = e.y - e.radius * 0.7;
     if (element === 'frost' || e.frozenT > 0) return; // ice shatter has its own look
+    if (this.flayerDeath(e, size, overkill)) return;
     if (element === 'fire' || e.burnT > 0) {
       c.burst(BurstRow.Meat, e.x, cy, size);
       c.remain(Remains.Ash, e.x, e.y, size);
@@ -262,6 +285,28 @@ export class GoreSystem {
     else if (overkill || Math.random() < 0.35) c.remain(Math.random() < 0.5 ? Remains.Meat : Remains.Gore, e.x, e.y, size * 0.85);
   }
 
+  /** The flayer brood comes apart in tentacles, eyeballs, larva husks, xeno limbs and crab shell, on a pool of ichor. */
+  private flayerDeath(e: Enemy, size: number, overkill: boolean): boolean {
+    const set = FLAYER_GIBS[e.skin];
+    if (!set || !this.w.phaser.textures.exists('hdgibs')) return false;
+    const p = this.w.player;
+    const dx = e.x - p.x;
+    const dy = e.y - p.y;
+    const n = Math.min(set.parts.length, Math.round((overkill ? 4 : 2.5) * Math.min(2.2, size)));
+    for (let i = 0; i < n; i++) {
+      const name = set.parts[Math.floor(Math.random() * set.parts.length)];
+      this.part(name, e.x, e.y - e.radius * 0.7, dx, dy, overkill ? 1.3 : 1, 'hdgibs', GIB_INDEX[name]);
+    }
+    const pool = set.pools[Math.floor(Math.random() * set.pools.length)];
+    const img = this.recycle(this.splats, MAX_SPLATS, 'hdgibs');
+    img.setFrame(GIB_INDEX[pool]).setPosition(Math.round(e.x), Math.round(e.y)).setScale(0.3 * Math.min(2.4, size)).setAlpha(0.95).setVisible(true).setFlipX(Math.random() < 0.5);
+    this.splats[this.splats.length - 1].base = 0.95;
+    this.w.comic.burst(set.burst, e.x, e.y - e.radius * 0.7, size);
+    if (e.skin.startsWith('fk')) this.w.comic.remain(Remains.Armor, e.x, e.y, size);
+    this.w.sfx('splat', 1.15);
+    return true;
+  }
+
   /** A hi-res floor decal from the gore sheet (blood pools, spurts). */
   private hdDecal(name: string, x: number, y: number, scale: number, rot = (Math.random() - 0.5) * 0.5) {
     const img = this.recycle(this.splats, MAX_SPLATS, 'gore_hd');
@@ -270,7 +315,7 @@ export class GoreSystem {
   }
 
   /** A severed body part / dropped weapon that flies, spins, bounces and stays on the floor. */
-  private part(name: string, x: number, y: number, dx: number, dy: number, power = 1) {
+  private part(name: string, x: number, y: number, dx: number, dy: number, power = 1, tex = 'gore_hd', frame?: number) {
     let p: Part;
     if (this.parts.length >= MAX_PARTS) {
       p = this.parts.shift()!;
@@ -280,7 +325,7 @@ export class GoreSystem {
     const a = Math.atan2(dy, dx) + (Math.random() - 0.5) * 1.8;
     const sp = (70 + Math.random() * 90) * power;
     Object.assign(p, { x, y, z: 8 + Math.random() * 6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, vz: 90 + Math.random() * 90 * power, spin: (Math.random() - 0.5) * 22, bounces: 0, landed: false, t: 0, scale: 0.25 * (0.85 + Math.random() * 0.3) });
-    p.img.setTexture('gore_hd', GORE_INDEX[name] ?? 0).setVisible(true).setAlpha(1).setScale(p.scale).setRotation(0).clearTint();
+    p.img.setTexture(tex, frame ?? GORE_INDEX[name] ?? 0).setVisible(true).setAlpha(1).setScale(p.scale).setRotation(0).clearTint();
     this.parts.push(p);
   }
 

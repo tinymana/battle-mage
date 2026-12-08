@@ -51,6 +51,9 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 
 **Tested:** `tests/e2e/arcade.mjs` (herd spawn, 1000/2000/3000 rescue chain, orc trample, witch hex, wave-clear party banner, combo tiers + KI pop + combo breaker, extra life at a score milestone, 360° aim on a fake non-standard pad, D-pad 8-way, animated score DOM).
 
+## v0.7.1 — Smash it all
+- Destructible props (props.webp, hazards.ts Prop), painted badges (callouts.webp + banners/*.png), spike/fire grate traps (traps.webp), painted enemy shots (proj_enemy.webp), flayer gibs (gore_flayer.webp).
+
 ## v0.7.0 — The long march
 - config/factions.ts: 11 factions (20-wave laps, 41–255) re-skin base roles (stats/AI kept); FLAYERS for 257+; boss rotation per faction. 78 new WebP atlases (factions import + flayer_king poses). Enemy.skin, SKIN_NAMES for boss bar/callouts.
 - Banked: gore_flayer (alien gibs), props_destructible, proj_enemy_orbs/proj_fireballs, ui frames, spawn portals, traps.

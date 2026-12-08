@@ -53,7 +53,12 @@ export function loadHd(scene: Phaser.Scene): void {
     scene.load.spritesheet('hdbursts', 'assets/hd/gore_bursts.webp', { frameWidth: 128, frameHeight: 96 });
     scene.load.spritesheet('hdpickups', 'assets/hd/pickups.png', { frameWidth: 64, frameHeight: 64 });
     scene.load.spritesheet('hdking', 'assets/hd/king_balcony.png', { frameWidth: 192, frameHeight: 184 });
-    queued += 7;
+    scene.load.spritesheet('hdcallouts', 'assets/hd/callouts.webp', { frameWidth: 128, frameHeight: 96 });
+    scene.load.spritesheet('hdprops', 'assets/hd/props.webp', { frameWidth: 96, frameHeight: 96 });
+    scene.load.spritesheet('hdgibs', 'assets/hd/gore_flayer.webp', { frameWidth: 64, frameHeight: 64 });
+    scene.load.spritesheet('hdeproj', 'assets/hd/proj_enemy.webp', { frameWidth: 64, frameHeight: 64 });
+    scene.load.spritesheet('hdtraps', 'assets/hd/traps.webp', { frameWidth: 128, frameHeight: 96 });
+    queued += 12;
   }
   // Painted arenas (1920x960, shown at 1/4): floors fitted to ARENA.wallX/wallTop/wallBottom by scripts.
   for (const a of ARENA_ART) {
@@ -65,7 +70,7 @@ export function loadHd(scene: Phaser.Scene): void {
   if (!queued) return;
   scene.load.on(Phaser.Loader.Events.FILE_COMPLETE, (k: string) => {
     // Smooth filtering: the atlases are drawn at 4x and shown at 1/4, sometimes scaled for elites and bosses.
-    if (k.startsWith('hd_') || k.startsWith('arenahd_') || k === 'hdproj' || k === 'hdground' || k === 'hdcomic' || k === 'hdbursts' || k === 'hdpickups' || k === 'hdking') scene.textures.get(k).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    if (k.startsWith('hd_') || k.startsWith('arenahd_') || k === 'hdproj' || k === 'hdground' || k === 'hdcomic' || k === 'hdbursts' || k.startsWith('hd')) scene.textures.get(k).setFilter(Phaser.Textures.FilterMode.LINEAR);
   });
   scene.load.start();
 }

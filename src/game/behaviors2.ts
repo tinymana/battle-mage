@@ -300,7 +300,7 @@ export function behave2(sys: EnemySystem, w: World, e: Enemy, dt: number, dtc: n
         e.vy = 0;
         if (e.stateT > 0.5) {
           const ang = Math.atan2(p.y - (e.y - 12), p.x - e.x);
-          sys.combat.enemyShot(e.x, e.y - 12, ang, P.boltSpeed, P.boltDamage * e.dmgMult, 'p_curse', { homing: 0.6 });
+          sys.combat.enemyShot(e.x, e.y - 12, ang, P.boltSpeed, P.boltDamage * e.dmgMult, 'p_curse', { homing: 0.6, style: 'skull' });
           w.sfx('curse');
           set(e, 'move');
         }

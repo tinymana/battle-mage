@@ -674,3 +674,106 @@ def flayer_king():
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'flayer_king':
     flayer_king()
+
+
+# ───────── callouts, destructible props, flayer gibs, enemy projectiles, trap tiles ─────────
+CALLOUTS = [
+    ['spark', 'star', 'burst', 'zap', 'twinkle', 'splat', 'slash', 'swords'],
+    ['n10', 'n25', 'n50', 'n100', 'crit', 'miss', 'blocked', 'immune'],
+    ['p100', 'p250', 'p500', 'p1000', 'combo2', 'combo3', 'combo5', 'combomax'],
+    ['oneup', 'levelup', 'health', 'mana', 'speedup', 'shield', 'firerate', 'score2'],
+    ['poof', 'boom_s', 'boom', 'nova', 'arcane', 'acid', 'shock', 'smoke_ring'],
+    ['poison', 'burning', 'frozen', 'dizzy', 'haste', 'guard', 'bleed', 'hex'],
+    ['target', 'warn', 'warning', 'p1', 'p2', 'danger', 'down', 'fire_ring'],
+    ['wave', 'final_wave', 'stage_clear', 'boss_incoming', 'hurry_up', 'go', 'victory', 'game_over'],
+]
+# Painted props: (intact cell, broken cell) on the 8x8 sheet.
+PROPS = {
+    'torch': ((0, 0), (0, 1)), 'brazier': ((0, 2), (0, 3)), 'candelabra': ((0, 4), (0, 5)), 'lamp': ((0, 6), (0, 7)),
+    'barrel': ((1, 0), (1, 1)), 'crates': ((1, 2), (1, 3)), 'chest': ((1, 4), (1, 5)), 'water_barrel': ((1, 6), (1, 7)),
+    'amphora': ((2, 0), (2, 2)), 'vase': ((2, 3), (2, 4)), 'jar': ((2, 5), (2, 6)),
+    'table': ((3, 0), (3, 1)), 'chair': ((3, 2), (3, 3)), 'sarcophagus': ((3, 4), (3, 5)), 'altar': ((3, 6), (3, 7)),
+    'statue': ((4, 0), (4, 2)), 'pillar': ((4, 3), (4, 5)), 'fountain': ((4, 6), (4, 7)),
+    'barricade': ((5, 0), (5, 1)), 'door': ((5, 2), (5, 3)), 'rack': ((5, 4), (5, 5)), 'cage': ((5, 6), (5, 7)),
+    'boulder': ((6, 0), (6, 1)), 'mushrooms': ((6, 2), (6, 3)), 'thorns': ((6, 4), (6, 5)), 'web_egg': ((6, 6), (6, 7)),
+}
+PROP_HEIGHT = {'torch': 14, 'brazier': 13, 'candelabra': 14, 'lamp': 20, 'table': 12, 'chair': 13, 'sarcophagus': 13, 'altar': 13,
+               'statue': 22, 'pillar': 24, 'fountain': 18, 'barricade': 14, 'door': 20, 'rack': 16, 'cage': 18, 'boulder': 14,
+               'mushrooms': 12, 'thorns': 12, 'web_egg': 15, 'amphora': 13, 'vase': 12, 'jar': 11, 'barrel': 14, 'crates': 15,
+               'chest': 12, 'water_barrel': 14}
+GIBS = [['tentacle', 'tentacles', 'octo', 'eyeball', 'eyeballs', 'brain_half', 'brain', 'brain_burst'],
+        ['larva_burst', 'larva_split', 'larva', 'larva_tail', 'larva_rot', 'larva_shell', 'grubs', 'grub_pool'],
+        ['xeno_tail', 'xeno_leg', 'xeno_claw', 'xeno_arm', 'xeno_arm2', 'xeno_hand', 'xeno_plate', 'xeno_shards'],
+        ['crab_shell', 'crab_claw', 'crab_spiky', 'crab_cracked', 'crab_legs', 'crab_legs2', 'crab_pincer', 'crab_pincer2'],
+        ['egg_burst', 'tentacle_b', 'pod_burst', 'bone', 'claw_burst', 'skin', 'meat', 'ham'],
+        ['skull_split', 'ribs', 'horn', 'spike_leg', 'larva_husk', 'flesh_husk', 'gore_pile', 'gore_pile2'],
+        ['splat_green', 'splat_purple', 'splat_violet', 'splat_red', 'spray_purple', 'drip_red', 'drip_pink', 'drip_crimson'],
+        ['pool_green', 'pool_green2', 'pool_purple', 'pool_violet', 'smear_green', 'husk_pile', 'guts', 'guts2']]
+ORB_ROWS = ['skull', 'skull_big', 'eye', 'eye_big', 'void', 'void_big', 'ghost', 'ghost_big']
+FIRE_ROWS = ['green', 'green_big', 'fire', 'fire_big', 'dark', 'dark_big', 'storm', 'storm_big']
+
+
+def cell_sheet(sheet, names, cw, ch, scale_to=None, anchor_bottom=False):
+    a, rb, cb = grid(os.path.join(SRC, f'{sheet}.jpg'), len(names), len(names[0]))
+    flat = [n for row in names for n in row]
+    cells = [cut(a, *rb[r], *cb[c]) for r in range(len(names)) for c in range(len(names[0]))]
+    return flat, pack(cells, cw, ch, 'bottom' if anchor_bottom else 'center')
+
+
+def extras():
+    names, sheet = cell_sheet('ui_callouts', CALLOUTS, 128, 96)
+    sheet.save(os.path.join(OUT, 'callouts.webp'), quality=90, method=6)
+    # Banners also ship as single images for the HTML overlay.
+    bdir = os.path.join(ROOT, 'public', 'assets', 'banners')
+    os.makedirs(bdir, exist_ok=True)
+    a, rb, cb = grid(os.path.join(SRC, 'ui_callouts.jpg'), 8, 8)
+    for c, n in enumerate(CALLOUTS[7]):
+        img = cut(a, *rb[7], *cb[c]).crop(bbox(cut(a, *rb[7], *cb[c])))
+        s = min(1.0, 220 / img.width)
+        img = soft(img, (round(img.width * s), round(img.height * s)))
+        img.save(os.path.join(bdir, f'{n}.png'), optimize=True)
+    # Props: intact + broken, bottom-anchored, scaled by real-world height.
+    a, rb, cb = grid(os.path.join(SRC, 'props_destructible.jpg'), 8, 8)
+    pnames = list(PROPS)
+    PC = 96
+    psheet = Image.new('RGBA', (PC * 2 * len(pnames), PC), (0, 0, 0, 0))
+    for i, n in enumerate(pnames):
+        intact = cut(a, *rb[PROPS[n][0][0]], *cb[PROPS[n][0][1]])
+        intact = intact.crop(bbox(intact))
+        s = min(PROP_HEIGHT[n] * RS / intact.height, (PC - 4) / intact.width)
+        for j, (r, c) in enumerate(PROPS[n]):
+            img = cut(a, *rb[r], *cb[c])
+            img = img.crop(bbox(img))
+            img = soft(img, (max(1, round(img.width * s)), max(1, round(img.height * s))))
+            if img.width > PC - 2:
+                img = soft(img, (PC - 2, max(1, round(img.height * (PC - 2) / img.width))))
+            psheet.alpha_composite(img, ((i * 2 + j) * PC + (PC - img.width) // 2, PC - 2 - img.height))
+    psheet.save(os.path.join(OUT, 'props.webp'), quality=90, method=6)
+    gnames, gsheet = cell_sheet('gore_flayer', GIBS, 64, 64)
+    gsheet.save(os.path.join(OUT, 'gore_flayer.webp'), quality=90, method=6)
+    orbs = even_cells(os.path.join(SRC, 'proj_enemy_orbs.jpg'), 8, 8, 64, 64)
+    fire = even_cells(os.path.join(SRC, 'proj_fireballs.jpg'), 8, 8, 64, 64)
+    eproj = Image.new('RGBA', (512, 1024), (0, 0, 0, 0))
+    eproj.alpha_composite(orbs, (0, 0))
+    eproj.alpha_composite(fire, (0, 512))
+    eproj.save(os.path.join(OUT, 'proj_enemy.webp'), quality=90, method=6)
+    with open(os.path.join(OUT, 'extras.json'), 'w') as f:
+        json.dump({'callouts': {'cw': 128, 'ch': 96, 'names': names}, 'props': {'cell': PC, 'names': pnames},
+                   'gibs': {'cell': 64, 'names': gnames}, 'eproj': {'cell': 64, 'rows': ORB_ROWS + FIRE_ROWS}}, f)
+    print('extras', len(names), len(pnames), len(gnames))
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'extras':
+    extras()
+
+
+def traps():
+    """Trap floor tiles: spike plate (holes, spikes up) and fire grate (cold, burning)."""
+    a, rb, cb = grid(os.path.join(SRC, 'tiles_dungeon_a.jpg'), 8, 8)
+    cells = [cut(a, *rb[4], *cb[c]) for c in (0, 1, 2, 3)]
+    pack(cells, 128, 96, 'bottom').save(os.path.join(OUT, 'traps.webp'), quality=90, method=6)
+    print('traps')
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'traps':
+    traps()

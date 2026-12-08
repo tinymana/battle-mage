@@ -1,3 +1,4 @@
+import EXTRAS from '../../public/assets/hd/extras.json';
 import { dir8 } from '../art/hd';
 /**
  * Projectiles (player + enemy), area zones (spells, telegraphs, spawns) and
@@ -41,6 +42,7 @@ const HD_BOLT: Record<string, [number, number]> = {
   p_fireball: [0, 0.3], p_missile: [1, 0.22], p_dark: [2, 0.26], p_ice: [3, 0.24], p_shard: [3, 0.15], p_bolt: [4, 0.26], p_thorn: [5, 0.2],
 };
 const BOLT_LIGHTNING = 4;
+const EPROJ_ROW = Object.fromEntries(EXTRAS.eproj.rows.map((r, i) => [r, i])) as Record<string, number>;
 
 export class Combat {
   readonly projs: Proj[] = [];
@@ -59,7 +61,7 @@ export class Combat {
       this.projs.push({
         id: i, active: false, owner: 'player', x: 0, y: 0, vx: 0, vy: 0, r: 3, dmg: 0, element: 'arcane',
         life: 0, pierce: 0, hits: [], spell: null, homing: 0, explode: 0, chain: 0, curse: false,
-        minDist: 999, grazed: false, sprite, spin: 0, trail: 0, shrapnel: false, hdRow: -1,
+        minDist: 999, grazed: false, sprite, spin: 0, trail: 0, shrapnel: false, hdRow: -1, ehd: -1,
       });
     }
   }
@@ -108,6 +110,7 @@ export class Combat {
     if (!e.pile || killed) this.onHitEffects(e, dmg, el, crit, killed, spell);
     if (crit) {
       this.w.fx.text(e.x, e.y - e.radius * 2 - 4, `${Math.round(dmg)}!`, '#ffd060');
+      if (dmg >= 40 || e.def.boss) this.w.comic.badge('crit', e.x, e.y - e.radius * 2, 0.8, 0.7);
       this.w.sfx('crit');
     } else if (dmg >= 30) this.w.fx.text(e.x, e.y - e.radius * 2 - 4, `${Math.round(dmg)}`, '#ffffff');
     else this.w.sfx('hit', 1 + Math.random() * 0.2);
@@ -180,6 +183,8 @@ export class Combat {
     p.hits.length = 0;
     p.sprite.setTexture(opts.texture).setVisible(true).setPosition(x, y).setRotation(angle).setAlpha(1).setScale(1).setDepth(4000).setBlendMode(Phaser.BlendModes.ADD);
     p.hdRow = -1;
+    p.ehd = -1;
+    p.sprite.setFlipY(false);
     const hd = HD_BOLT[opts.texture];
     if (hd && this.w.hdArt && this.w.phaser.textures.exists('hdproj')) {
       p.hdRow = hd[0];
@@ -198,7 +203,7 @@ export class Combat {
     }
   }
 
-  enemyShot(x: number, y: number, angle: number, speed: number, dmg: number, texture: string, opts: { curse?: boolean; homing?: number } = {}): void {
+  enemyShot(x: number, y: number, angle: number, speed: number, dmg: number, texture: string, opts: { curse?: boolean; homing?: number; style?: string } = {}): void {
     const p = this.alloc();
     if (!p) return;
     Object.assign(p, {
@@ -208,8 +213,26 @@ export class Combat {
       spin: texture === 'p_curse' ? 4 : 0, trail: 0, shrapnel: false,
     } satisfies Partial<Proj>);
     p.hits.length = 0;
-    p.sprite.setTexture(texture).setVisible(true).setPosition(x, y).setRotation(angle).setAlpha(1).setScale(1).setDepth(4100).setBlendMode(Phaser.BlendModes.NORMAL);
+    p.sprite.setTexture(texture).setVisible(true).setPosition(x, y).setRotation(angle).setAlpha(1).setScale(1).setDepth(4100).setBlendMode(Phaser.BlendModes.NORMAL).setFlipY(false);
     p.hdRow = -1;
+    p.ehd = -1;
+    // Painted enemy magic: curses become orbs, bullet-hell shots become fireballs (arrows stay crisp pixel art).
+    const chaos = this.w.wave > 256;
+    const style = opts.style ?? (texture === 'p_curse' ? (chaos ? 'eye' : 'void') : texture === 'p_bullet' ? (chaos ? 'green' : 'fire') : '');
+    const row = style ? EPROJ_ROW[style] : undefined;
+    if (row !== undefined && this.w.hdArt && this.w.phaser.textures.exists('hdeproj')) {
+      p.ehd = row * 8 + 2;
+      p.spin = 0;
+      p.sprite.setTexture('hdeproj', p.ehd).setScale(style.endsWith('_big') ? 0.24 : 0.19);
+      this.orientEnemy(p);
+    }
+  }
+
+  /** Painted enemy shots use their east-facing frame, rotated to the flight angle and kept upright. */
+  private orientEnemy(p: Proj) {
+    const a = Math.atan2(p.vy, p.vx);
+    const left = p.vx < 0;
+    p.sprite.setFlipY(left).setRotation(a);
   }
 
   /** Hi-res bolts: nearest of the 8 painted facings, rotated by what's left so aim stays 360°. */
@@ -655,6 +678,7 @@ export class Combat {
           }
         }
         if (p.spin) p.sprite.rotation += p.spin * dt;
+        else if (p.ehd >= 0) this.orientEnemy(p);
         else if (p.hdRow >= 0) this.orient(p);
         else p.sprite.setRotation(Math.atan2(p.vy, p.vx));
         p.sprite.setPosition(Math.round(p.x), Math.round(p.y));

@@ -341,7 +341,7 @@ function fan(sys: EnemySystem, w: World, e: Enemy, n: number, spread: number, dm
   const base = Math.atan2(p.y - (e.y - 16), p.x - e.x);
   for (let i = 0; i < n; i++) {
     const a = base + (n === 1 ? 0 : (i / (n - 1) - 0.5) * spread);
-    sys.combat.enemyShot(e.x + e.facing * 8, e.y - 16, a, speed, dmg, 'p_curse', { curse: false });
+    sys.combat.enemyShot(e.x + e.facing * 8, e.y - 16, a, speed, dmg, 'p_curse', { curse: false, style: 'void_big' });
   }
   w.sfx('curse');
 }

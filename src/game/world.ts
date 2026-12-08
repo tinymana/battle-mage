@@ -70,4 +70,6 @@ export interface World {
   summon(kind: 'skeleton' | 'wolf', x: number, y: number, count: number, dmg: number, life: number): void;
   /** Player projectile hits a destructible arena object? */
   hitBarrel(x: number, y: number, r: number): boolean;
+  /** Drop a pickup (props, chests). */
+  dropLoot(kind: 'xp' | 'gold' | 'heart', x: number, y: number, value: number): void;
 }

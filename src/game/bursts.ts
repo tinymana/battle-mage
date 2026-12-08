@@ -1,5 +1,9 @@
 import Phaser from 'phaser';
 import META from '../../public/assets/hd/comic.json';
+import EXTRAS from '../../public/assets/hd/extras.json';
+
+const BADGE = Object.fromEntries(EXTRAS.callouts.names.map((n, i) => [n, i])) as Record<string, number>;
+export type BadgeName = (typeof EXTRAS.callouts.names)[number];
 
 /** Rows of assets/hd/gore_bursts.webp (8 frames each). */
 export const enum BurstRow {
@@ -105,6 +109,22 @@ export class ComicFx {
     const p = this.take(this.pops, 6, 'hdcomic', 9000);
     Object.assign(p, { t: 0, life: 0.8, scale: (size * 48) / META.comic.cw, rise: 10, y: y - 14, active: true });
     p.img.setTexture('hdcomic', WORD[name]).setPosition(Math.round(x), Math.round(y - 14)).setAlpha(1).setVisible(true).setRotation((Math.random() - 0.5) * 0.35).setScale(0.01);
+  }
+
+  private badgeCd: Record<string, number> = {};
+
+  /**
+   * A painted badge (CRIT!, 2X COMBO, 1UP, LEVEL UP!, IMMUNE...). Mixed with the pixel numbers: only the moments
+   * worth a sticker get one. `cooldown` stops the same badge stacking up.
+   */
+  badge(name: BadgeName, x: number, y: number, size = 1, cooldown = 0): void {
+    if (!this.enabled || !this.scene.textures.exists('hdcallouts') || BADGE[name] === undefined) return;
+    const now = this.scene.time.now / 1000;
+    if (cooldown > 0 && (this.badgeCd[name] ?? 0) > now) return;
+    this.badgeCd[name] = now + cooldown;
+    const p = this.take(this.pops, 8, 'hdcallouts', 9000);
+    Object.assign(p, { t: 0, life: 0.9, scale: (size * 40) / EXTRAS.callouts.cw, rise: 14, y: y - 12, active: true });
+    p.img.setTexture('hdcallouts', BADGE[name]).setPosition(Math.round(x), Math.round(y - 12)).setAlpha(1).setVisible(true).setRotation((Math.random() - 0.5) * 0.2).setScale(0.01);
   }
 
   update(dt: number): void {

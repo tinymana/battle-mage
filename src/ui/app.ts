@@ -466,7 +466,7 @@ export class App {
 
   // ───────── callouts & banners ─────────
   private buildCallouts() {
-    document.body.append(h('div', { id: 'callouts' }), h('div', { id: 'banner' }, h('div', { class: 'b-title' }), h('div', { class: 'b-sub' })));
+    document.body.append(h('div', { id: 'callouts' }), h('div', { id: 'banner' }, h('img', { class: 'b-img', alt: '' }), h('div', { class: 'b-title' }), h('div', { class: 'b-sub' })));
   }
 
   private callout(text: string, kind: string) {
@@ -477,8 +477,13 @@ export class App {
     setTimeout(() => el.remove(), 1450);
   }
 
-  private banner(title: string, sub: string, boss = false, party = false) {
+  private banner(title: string, sub: string, boss = false, party = false, img?: string) {
     const b = $('#banner');
+    // Painted badge (BOSS INCOMING!, STAGE CLEAR, GO!) above the pixel title, when hi-res art is on.
+    const pic = b.querySelector('.b-img') as HTMLImageElement;
+    const showPic = !!img && loadSave().settings.hdArt;
+    if (showPic) pic.src = `assets/banners/${img}.png`;
+    pic.classList.toggle('hidden', !showPic);
     const t = b.querySelector('.b-title') as HTMLElement;
     if (party) t.replaceChildren(...[...title].map((ch, i) => h('span', { style: `--i:${i}` }, ch === ' ' ? '\u00a0' : ch)));
     else this.text(t, title);
@@ -629,7 +634,7 @@ export class App {
   private bindGameEvents() {
     ui.on('hud', (s) => this.updateHud(s));
     ui.on('callout', ({ text, kind }) => this.callout(text, kind));
-    ui.on('banner', ({ title, subtitle, boss, party }) => this.banner(title, subtitle, boss, party));
+    ui.on('banner', ({ title, subtitle, boss, party, img }) => this.banner(title, subtitle, boss, party, img));
     ui.on('comboTier', ({ name, hits }) => this.comboPop(`${name} COMBO!`, `${hits} HITS`, false));
     ui.on('comboEnd', ({ hits, name, broken }) => this.comboPop(broken ? 'C-C-C-COMBO BREAKER!' : `${hits} HIT ${name} COMBO`, broken ? `${hits} HIT ${name} COMBO` : '', broken));
     ui.on('screenBlood', ({ count, big }) => this.screenBlood(count, big));
@@ -656,6 +661,7 @@ export class App {
       this.screens.pause.classList.add('hidden');
       const scr = h('div', { id: 'victory', class: 'screen dim' },
         h('div', { class: 'modal panel', style: 'width:min(560px,92vw);text-align:center' },
+          loadSave().settings.hdArt ? h('img', { class: 'go-badge', src: 'assets/banners/victory.png', alt: 'VICTORY' }) : null,
           h('h2', { class: 'title' }, title),
           h('div', { class: 'small' }, subtitle),
           h('div', { class: 'tiny muted' }, title.includes('KING') ? 'Your time is on the Fastest King board. Every wave from here counts toward TOP WIZ.' : 'The road goes on: the Royal Army, the Dragon Age and the Mad King at wave 256.'),
@@ -707,6 +713,7 @@ export class App {
     const scr = h('div', { id: 'gameover', class: 'screen dim' },
       h('div', { class: 'screen-bg', style: `background-image:url(${BACKGROUNDS.sunset})` }),
       h('div', { class: 'modal panel', style: 'position:relative' },
+        loadSave().settings.hdArt ? h('img', { class: 'go-badge', src: 'assets/banners/game_over.png', alt: 'GAME OVER' }) : null,
         h('h2', { class: 'title' }, 'THE BATTLE MAGE HAS FALLEN'),
         h('div', { class: 'go-grid' }, left, right),
         globalBox,

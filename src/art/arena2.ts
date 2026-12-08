@@ -27,6 +27,8 @@ export interface Pool {
 export interface ArenaLayout {
   pools: Pool[];
   runes: { x: number; y: number }[];
+  /** Painted destructible props (breakable decor that drops loot), near the walls. */
+  props: { x: number; y: number; kind: string }[];
   barrels: { x: number; y: number }[];
   rocks: boolean;
 }
@@ -46,9 +48,19 @@ function clearOfCenterAndGates(x: number, y: number, pad: number): boolean {
   return true;
 }
 
+/** Which painted props furnish each arena (keys from scripts/import_art.py PROPS). */
+const PROP_SETS: Record<ArenaKey, string[]> = {
+  goblin_forest: ['crates', 'mushrooms', 'barrel', 'thorns', 'boulder', 'web_egg', 'water_barrel', 'mushrooms'],
+  royal_courtyard: ['amphora', 'statue', 'vase', 'table', 'rack', 'chair', 'crates', 'candelabra'],
+  haunted_graveyard: ['sarcophagus', 'web_egg', 'jar', 'pillar', 'cage', 'amphora', 'thorns', 'fountain'],
+  dragons_lair: ['boulder', 'chest', 'brazier', 'jar', 'cage', 'amphora', 'boulder', 'chest'],
+  kings_throne_room: ['statue', 'pillar', 'candelabra', 'altar', 'chest', 'vase', 'rack', 'statue'],
+  eternal_void: ['pillar', 'web_egg', 'statue', 'altar', 'boulder', 'web_egg', 'pillar', 'altar'],
+};
+
 export function arenaLayout(key: ArenaKey): ArenaLayout {
   const rng = new Rng(`layout-${key}`);
-  const out: ArenaLayout = { pools: [], runes: [], barrels: [], rocks: false };
+  const out: ArenaLayout = { pools: [], runes: [], barrels: [], rocks: false, props: [] };
   const place = (n: number, pad: number, fn: (x: number, y: number) => void) => {
     let placed = 0;
     for (let t = 0; t < 200 && placed < n; t++) {
@@ -73,6 +85,24 @@ export function arenaLayout(key: ArenaKey): ArenaLayout {
   } else if (key === 'eternal_void') {
     place(3, 10, (x, y) => out.runes.push({ x, y }));
     out.rocks = true;
+  } else if (key === 'kings_throne_room') {
+    place(3, 10, (x, y) => out.runes.push({ x, y }));
+  }
+  // Destructible props hug the walls (clear of the gates and the hazards) so the middle stays a fighting floor.
+  const kinds = PROP_SETS[key];
+  for (let t = 0; t < 300 && out.props.length < 8; t++) {
+    const side = rng.int(0, 3);
+    const along = rng.range(0.06, 0.94);
+    const inset = rng.range(8, 26);
+    const x = side === 0 || side === 2 ? WX + 8 + along * (W - 2 * WX - 16) : side === 1 ? W - WX - inset : WX + inset;
+    const y = side === 1 || side === 3 ? WT + 16 + along * (H - WT - WB - 22) : side === 0 ? WT + 10 + inset * 0.6 : H - WB - inset * 0.5;
+    if (Math.abs(x - W / 2) < 40 && (side === 0 || side === 2)) continue;
+    if (Math.abs(y - H / 2) < 32 && (side === 1 || side === 3)) continue;
+    if (out.pools.some((p) => Math.hypot(p.x - x, p.y - y) < p.rx + 14)) continue;
+    if (out.runes.some((p) => Math.hypot(p.x - x, p.y - y) < 30)) continue;
+    if (out.barrels.some((p) => Math.hypot(p.x - x, p.y - y) < 18)) continue;
+    if (out.props.some((p) => Math.hypot(p.x - x, p.y - y) < 30)) continue;
+    out.props.push({ x, y, kind: kinds[out.props.length % kinds.length] });
   }
   return out;
 }

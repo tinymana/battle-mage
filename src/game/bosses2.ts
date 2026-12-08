@@ -375,7 +375,7 @@ function madKing(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number, d
       // Royal decree: a fan of golden bolts.
       e.timer = 4.2;
       const base = Math.atan2(p.y - e.y + 12, p.x - e.x);
-      for (let i = 0; i < 7; i++) sys.combat.enemyShot(e.x, e.y - 14, base + (i - 3) * 0.16, 110, 12 * e.dmgMult, 'p_bullet');
+      for (let i = 0; i < 7; i++) sys.combat.enemyShot(e.x, e.y - 14, base + (i - 3) * 0.16, 110, 12 * e.dmgMult, 'p_bullet', { style: 'fire_big' });
       w.sfx('curse');
     }
     if (e.timer2 <= 0) {
@@ -555,7 +555,7 @@ function madKing(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number, d
         if (e.stateT > 0.5 && e.timer2 <= 0) {
           e.timer2 = 0.07;
           e.sx += 0.27;
-          for (let k = 0; k < 4; k++) sys.combat.enemyShot(e.x, e.y - 16, e.sx + (k * Math.PI) / 2, 86, 11 * e.dmgMult, 'p_curse');
+          for (let k = 0; k < 4; k++) sys.combat.enemyShot(e.x, e.y - 16, e.sx + (k * Math.PI) / 2, 86, 11 * e.dmgMult, 'p_curse', { style: 'eye_big' });
         } else if (e.stateT <= 0.5 && Math.random() < dt * 50) w.fx.spawn(e.x + (Math.random() - 0.5) * 30, e.y - 16, 0, 0, 0xb05aff, 0.3);
         if (e.stateT > 2.8) {
           set(e, 'float');
