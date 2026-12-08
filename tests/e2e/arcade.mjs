@@ -11,7 +11,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 const PORT = 4185;
-const GAME_URL = `http://localhost:${PORT}/?debug=1`;
+const GAME_URL = `http://localhost:${PORT}/?debug=1&rs=2`;
 const OUT = new URL('./out/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });

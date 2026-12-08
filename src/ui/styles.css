@@ -396,3 +396,12 @@ body.lvl-flash #hud .bars .xp { animation: lvlflash 0.6s steps(3); }
 .hi-score.beating { animation: rainbow 0.5s steps(1) infinite; }
 .wiz-line { font-size: max(6px, calc(var(--u) * 3.6)); color: #c8a0ff; margin-top: 2px; text-shadow: 1px 1px 0 #000; min-height: 1em; }
 .wiz-line.beating { animation: rainbow 0.5s steps(1) infinite; }
+
+/* ───────── over-the-top screen juice ───────── */
+#screen-blood { position: fixed; left: var(--gx); top: var(--gy); width: var(--gw); height: var(--gh); z-index: 19; pointer-events: none; overflow: hidden; }
+#screen-blood .sb { position: absolute; image-rendering: pixelated; transform-origin: 50% 20%; animation: sbhit 0.12s steps(2) forwards, sbdrip var(--d, 3s) ease-in 0.5s forwards; opacity: 0.92; filter: drop-shadow(0 2px 0 rgba(40,0,0,0.6)); }
+@keyframes sbhit { from { transform: rotate(var(--r)) scale(1.5); } to { transform: rotate(var(--r)) scale(1); } }
+@keyframes sbdrip { 0% { translate: 0 0; opacity: 0.92; } 70% { opacity: 0.75; } 100% { translate: 0 12%; opacity: 0; scale: 1 1.25; } }
+body.lowhp::after { content: ''; position: fixed; inset: 0; z-index: 18; pointer-events: none; box-shadow: inset 0 0 12vmin 4vmin rgba(200, 0, 20, 0.55); animation: lowhpPulse 0.9s ease-in-out infinite; }
+@keyframes lowhpPulse { 50% { box-shadow: inset 0 0 18vmin 7vmin rgba(255, 0, 30, 0.75); } }
+#game-root::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 62%, rgba(0, 0, 0, 0.38) 100%); }

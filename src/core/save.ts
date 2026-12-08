@@ -16,6 +16,8 @@ export interface Settings {
   damageNumbers: boolean;
   /** Smash TV-style blood, gibs and floor stains. */
   gore: boolean;
+  /** Hit-stop, shockwave distortion, flashes, blood on the screen. */
+  screenFx: boolean;
 }
 
 export interface RunSummary {
@@ -77,6 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
   screenShake: true,
   damageNumbers: true,
   gore: true,
+  screenFx: true,
 };
 
 export function emptyRecords(): Records {

@@ -3,6 +3,7 @@
  * screen shake and flashes. Purely cosmetic randomness uses Math.random.
  */
 import Phaser from 'phaser';
+import { RENDER_SCALE } from '../config/balance';
 
 interface Particle {
   active: boolean;
@@ -59,7 +60,7 @@ export class Fx {
         .setOrigin(0.5)
         .setDepth(9000)
         .setVisible(false)
-        .setResolution(2);
+        .setResolution(RENDER_SCALE);
       this.texts.push({ active: false, t: 0, vy: 0, obj });
     }
     this.arcGfx = scene.add.graphics().setDepth(6000).setBlendMode(Phaser.BlendModes.ADD);

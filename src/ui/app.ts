@@ -127,6 +127,7 @@ export class App {
       scene.fx.shakeEnabled = s.screenShake;
       scene.fx.numbersEnabled = s.damageNumbers;
       scene.gore?.setEnabled(s.gore);
+      scene.juice?.setEnabled(s.screenFx);
     }
   }
 
@@ -331,6 +332,7 @@ export class App {
     const r = this.hudRefs;
     this.setBar(r.hp, s.hp, s.maxHp, `${Math.ceil(s.hp)}/${Math.round(s.maxHp)}`);
     r.hp.classList.toggle('low', s.hp / s.maxHp < 0.25);
+    document.body.classList.toggle('lowhp', this.inGame && s.hp > 0 && s.hp / s.maxHp < 0.3);
     this.setBar(r.mp, s.mana, s.maxMana, `${Math.floor(s.mana)}`);
     this.setBar(r.xp, s.xp, s.xpNext);
     this.text(r.level, `LV ${s.level}`);
@@ -472,6 +474,30 @@ export class App {
     b.classList.add('show');
   }
 
+  // ───────── blood on the screen glass ─────────
+  private bloodUrls: string[] = [];
+  private screenBlood(count: number, big: boolean) {
+    if (!loadSave().settings.gore) return;
+    if (!this.bloodUrls.length) this.bloodUrls = makeBloodSplats();
+    let layer = document.getElementById('screen-blood');
+    if (!layer) {
+      layer = h('div', { id: 'screen-blood' });
+      document.body.append(layer);
+    }
+    for (let i = 0; i < count; i++) {
+      while (layer.children.length > 16) layer.firstElementChild!.remove();
+      const size = (big ? 11 : 6) + Math.random() * (big ? 7 : 4);
+      const el = h('img', { src: this.bloodUrls[Math.floor(Math.random() * this.bloodUrls.length)], alt: '', class: 'sb' }) as HTMLImageElement;
+      el.style.left = `${Math.random() * 90}%`;
+      el.style.top = `${Math.random() * 80}%`;
+      el.style.width = `${size}%`;
+      el.style.setProperty('--r', `${Math.floor(Math.random() * 360)}deg`);
+      el.style.setProperty('--d', `${2.2 + Math.random() * 1.6}s`);
+      layer.append(el);
+      setTimeout(() => el.remove(), 4200);
+    }
+  }
+
   /** Killer Instinct-style combo announcement slab. */
   private comboPop(title: string, sub: string, broken: boolean) {
     document.getElementById('combo-pop')?.remove();
@@ -590,6 +616,7 @@ export class App {
     ui.on('banner', ({ title, subtitle, boss, party }) => this.banner(title, subtitle, boss, party));
     ui.on('comboTier', ({ name, hits }) => this.comboPop(`${name} COMBO!`, `${hits} HITS`, false));
     ui.on('comboEnd', ({ hits, name, broken }) => this.comboPop(broken ? 'C-C-C-COMBO BREAKER!' : `${hits} HIT ${name} COMBO`, broken ? `${hits} HIT ${name} COMBO` : '', broken));
+    ui.on('screenBlood', ({ count, big }) => this.screenBlood(count, big));
     ui.on('levelBurst', () => {
       document.body.classList.remove('lvl-flash');
       void document.body.offsetWidth;
@@ -775,6 +802,7 @@ export class App {
         toggle('SCREEN SHAKE', 'screenShake'),
         toggle('DAMAGE NUMBERS', 'damageNumbers'),
         toggle('BLOOD & GORE', 'gore'),
+        toggle('SCREEN EFFECTS', 'screenFx'),
         h('div', { class: 'controls-help', style: 'margin-top:10px' },
           h('div', {}, h('b', {}, 'MOBILE'), ' left thumb anywhere = move · right thumb anywhere = aim & auto-fire · DASH / 2ND / Q / E / ULT buttons · tap PANIC bar or UNLEASH when full'),
           h('div', {}, h('b', {}, 'KEYBOARD'), ' WASD move · mouse aim · LMB primary · RMB secondary · arrow keys 8-way fire · SPACE dash · Q/E abilities · R ultimate · F unleash · ESC pause'),
@@ -997,4 +1025,42 @@ class ScoreTicker {
       }
     }
   }
+}
+
+/** Chunky pixel blood splats for the screen-glass layer (drawn once, low-res, shown pixelated). */
+function makeBloodSplats(): string[] {
+  const urls: string[] = [];
+  for (let v = 0; v < 6; v++) {
+    const S = 48;
+    const c = document.createElement('canvas');
+    c.width = S;
+    c.height = S;
+    const ctx = c.getContext('2d')!;
+    let seed = 7 + v * 31;
+    const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    const blob = (x: number, y: number, r: number, col: string) => {
+      ctx.fillStyle = col;
+      for (let yy = -r; yy <= r; yy++) for (let xx = -r; xx <= r; xx++) if (xx * xx + yy * yy <= r * r * (0.75 + rnd() * 0.4)) ctx.fillRect(Math.round(x + xx), Math.round(y + yy), 1, 1);
+    };
+    const cx = S / 2;
+    const cy = S / 2 - 4;
+    blob(cx, cy, 9 + v % 3 * 2, '#7a0a12');
+    blob(cx - 1, cy - 1, 7 + v % 3 * 2, '#b0141e');
+    for (let i = 0; i < 12; i++) {
+      const a = rnd() * Math.PI * 2;
+      const d = 10 + rnd() * 12;
+      blob(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.9, 1 + Math.floor(rnd() * 3), rnd() < 0.5 ? '#8a0e18' : '#c01a24');
+    }
+    // Drips running down.
+    for (let i = 0; i < 3 + (v % 3); i++) {
+      const x = cx - 8 + rnd() * 16;
+      const len = 6 + rnd() * 14;
+      ctx.fillStyle = '#8a0e18';
+      ctx.fillRect(Math.round(x), cy + 4, 2, len);
+      blob(x + 1, cy + 4 + len, 2, '#8a0e18');
+    }
+    blob(cx - 4, cy - 4, 2, '#ff6a6a');
+    urls.push(c.toDataURL());
+  }
+  return urls;
 }

@@ -2,7 +2,7 @@ import '@fontsource/press-start-2p/400.css';
 import './ui/styles.css';
 import Phaser from 'phaser';
 import { audio } from './audio/audio';
-import { ARENA } from './config/balance';
+import { ARENA, RENDER_SCALE } from './config/balance';
 import { InputManager } from './game/input';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
@@ -20,8 +20,8 @@ try {
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: root,
-  width: ARENA.width,
-  height: ARENA.height,
+  width: ARENA.width * RENDER_SCALE,
+  height: ARENA.height * RENDER_SCALE,
   backgroundColor: '#05030a',
   pixelArt: true,
   roundPixels: true,

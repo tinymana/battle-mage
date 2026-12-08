@@ -5,7 +5,7 @@
 import Phaser from 'phaser';
 import { audio, type AnnouncerKey, type SfxName, type VoiceSlug } from '../audio/audio';
 import { torchPositions } from '../art/arena';
-import { ARENA, CURSE, DROPS, ESSENCE, PANIC, PLAYER, SCORING, xpToNext } from '../config/balance';
+import { ARENA, CURSE, DROPS, ESSENCE, PANIC, PLAYER, SCORING, xpToNext, RENDER_SCALE, RENDER_SCALE_FORCED } from '../config/balance';
 import { ENEMIES } from '../config/enemies';
 import { DISCIPLINES, SKILL_NODES } from '../config/skills';
 import { SPELLS } from '../config/spells';
@@ -15,6 +15,7 @@ import { ARENA_NAMES } from '../art/arena2';
 import { AllySystem } from '../game/allies';
 import { HazardSystem } from '../game/hazards';
 import { GoreSystem } from '../game/gore';
+import { Juice } from '../game/juice';
 import { LivestockSystem, type AnimalKind } from '../game/livestock';
 import { makeItem, rollRarity, RARITY, SLOT_NAME, type Item, type Rarity } from '../game/items';
 import { Rng, dailyKey, hashSeed } from '../core/rng';
@@ -30,6 +31,8 @@ import type { PlayerState, World } from '../game/world';
 import { commands, ui, type HudState } from '../ui/bus';
 
 const W = ARENA.width;
+/** Sounds loud enough to punch the screen (barrel shockwave strength). */
+const BIG_SOUNDS: Partial<Record<SfxName, number>> = { explosion: 0.4, meteor: 0.55, thunder: 0.45, nova: 0.25, smash: 0.3, boss_roar: 0.4, breath: 0.2, trap: 0.15 };
 const H = ARENA.height;
 const WALL = ARENA.wall;
 const MAX_PICKUPS = 320;
@@ -53,6 +56,7 @@ export class GameScene extends Phaser.Scene implements World {
   hazards!: HazardSystem;
   livestock!: LivestockSystem;
   gore!: GoreSystem;
+  juice!: Juice;
   private rescueChain = 0;
   lives = SCORING.startLives;
   private nextLifeAt = SCORING.extraLifeEvery;
@@ -151,9 +155,13 @@ export class GameScene extends Phaser.Scene implements World {
       this.torches.push(this.add.image(x + 1, y - 2, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a1c).setAlpha(0.5).setDepth(-50).setScale(1.2));
     }
     this.tele = this.add.graphics().setDepth(0);
+    // Draw the 480x240 world at RENDER_SCALE x detail (camera zoom from the top-left).
+    this.cameras.main.setOrigin(0, 0).setZoom(RENDER_SCALE).setScroll(0, 0);
     this.fx = new Fx(this);
     this.gore = new GoreSystem(this);
     this.gore.enabled = loadSave().settings.gore;
+    this.juice = new Juice(this);
+    this.juice.setEnabled(loadSave().settings.screenFx);
     this.fx.shakeEnabled = settings.screenShake;
     this.fx.numbersEnabled = settings.damageNumbers;
 
@@ -246,6 +254,12 @@ export class GameScene extends Phaser.Scene implements World {
 
   sfx(name: SfxName, pitch = 1): void {
     audio.sfx(name, pitch);
+    // Big noises punch the whole screen.
+    const k = BIG_SOUNDS[name];
+    if (k && this.juice) {
+      this.juice.kick(k);
+      if (k >= 0.35) this.juice.stop(30);
+    }
   }
 
   announce(key: AnnouncerKey): void {
@@ -305,6 +319,10 @@ export class GameScene extends Phaser.Scene implements World {
     }
     this.fx.text(p.x, p.y - 24, `-${Math.round(dmg)}`, '#ff5a5a');
     this.gore.playerHit(p.x, p.y, fromX, fromY, dmg);
+    this.juice.flash('red', 0.18);
+    this.juice.kick(0.22);
+    this.juice.stop(35);
+    if (dmg >= this.stats().maxHealth * 0.1) this.juice.splatter(dmg >= this.stats().maxHealth * 0.25 ? 3 : 1);
     this.fx.burst(p.x, p.y - 8, 0xff3040, 8, 60);
     this.fx.shake(3);
     this.cameras.main.flash(90, 120, 0, 20, true);
@@ -330,6 +348,25 @@ export class GameScene extends Phaser.Scene implements World {
     const p = this.player;
     const d = Math.hypot(e.x - p.x, e.y - p.y);
     if (d < PANIC.fill.closeKillRadius) this.addPanic(PANIC.fill.closeKill);
+    // Juice: every kill thumps, the combo makes it heavier, big kills freeze the frame.
+    const overkill = e.hp < -e.maxHp * 0.6;
+    this.fx.shake(0.8 + Math.min(2.5, this.streak / 35));
+    if (def.boss) {
+      this.juice.stop(280);
+      this.juice.kick(1.2);
+      this.juice.flash('gold', 0.3);
+      this.juice.splatter(7, true);
+      this.fx.shake(9);
+    } else if (e.champion || e.elite) {
+      this.juice.stop(60);
+      this.juice.kick(0.4);
+      this.fx.shake(3);
+      if (d < 60) this.juice.splatter(2);
+    } else if (overkill) {
+      this.juice.stop(22);
+      this.juice.kick(0.15);
+      if (d < 50 && Math.random() < 0.5) this.juice.splatter(1);
+    } else if (d < 30 && Math.random() < 0.3) this.juice.splatter(1);
     const sh = this.build.mod('soulHarvest');
     if (sh) this.combat.souls = Math.min(20 + sh * 10, this.combat.souls + 1);
     if (this.build.hasFlag('voidEye') && Math.random() < 0.05) this.combat.miniSingularity(e.x, e.y);
@@ -438,6 +475,8 @@ export class GameScene extends Phaser.Scene implements World {
       this.fx.ring(p.x, p.y - 6, 30 + this.comboTier * 3, cols[this.comboTier % cols.length], 0.35);
       this.sfx('combo');
       ui.emit('comboTier', { name, hits: this.streak, level: this.comboTier });
+      this.juice.kick(0.35);
+      this.juice.flash('gold', 0.1);
       if (this.runTime - this.lastComboAnnounceT > 1.4) {
         this.lastComboAnnounceT = this.runTime;
         audio.announce(`${name} COMBO!` as AnnouncerKey);
@@ -749,6 +788,10 @@ export class GameScene extends Phaser.Scene implements World {
   /** Spend a spare life: back on your feet with a shockwave, the rescue bonus resets. */
   private useLife() {
     const p = this.player;
+    this.juice.stop(220);
+    this.juice.kick(1.1);
+    this.juice.flash('white', 0.3);
+    this.juice.splatter(5, true);
     this.lives--;
     const st = this.stats();
     p.hp = st.maxHealth;
@@ -981,6 +1024,8 @@ export class GameScene extends Phaser.Scene implements World {
       ui.emit('callout', { text: `LEVEL ${this.build.level}!`, kind: 'big' });
       ui.emit('levelBurst', { level: this.build.level });
       this.voice('level_up');
+      this.juice.flash('gold', 0.15);
+      this.juice.kick(0.25);
       ui.emit('levelup', { level: this.build.level, points: this.build.points });
     }
   }
@@ -1008,6 +1053,12 @@ export class GameScene extends Phaser.Scene implements World {
 
   update(_time: number, delta: number): void {
     const real = Math.min(delta, 50) / 1000;
+    this.juice.update(real);
+    if (this.juice.hitStop > 0 && !this.paused) {
+      // Freeze frame: the world holds still while the screen keeps shaking.
+      this.fx.update(0);
+      return;
+    }
     if (this.paused) {
       const f = this.input2.poll();
       if (f.pressed.has('pause')) commands.emit('pause', false);
@@ -1037,6 +1088,23 @@ export class GameScene extends Phaser.Scene implements World {
     }
     this.hudT -= real;
     if (this.hudT <= 0) this.emitHud();
+    this.watchPerformance(real);
+  }
+
+  /** If the device can't keep up at full detail, drop to 2x once (world size never changes). */
+  private perf = { t: 0, frames: 0, done: RENDER_SCALE_FORCED || RENDER_SCALE <= 2 };
+  private watchPerformance(real: number) {
+    if (this.perf.done || this.runTime < 4 || document.hidden) return;
+    this.perf.t += real;
+    this.perf.frames++;
+    if (this.perf.t < 3) return;
+    const fps = this.perf.frames / this.perf.t;
+    this.perf.t = 0;
+    this.perf.frames = 0;
+    if (fps >= 40) return;
+    this.perf.done = true;
+    this.scale.resize(W * 2, H * 2);
+    this.cameras.main.setZoom(2);
   }
 
   /** One simulation tick. */
@@ -1086,9 +1154,16 @@ export class GameScene extends Phaser.Scene implements World {
         const since = this.runTime - this.lastAnnounceT;
         if (n >= SCORING.massacreKills && since > 2.5) {
           this.announce('MASSACRE!');
+          this.juice.stop(130);
+          this.juice.kick(0.9);
+          this.juice.flash('white', 0.14);
+          this.juice.splatter(4, true);
+          this.slowT = Math.max(this.slowT, 0.45);
+          this.fx.shake(7);
           this.lastAnnounceT = this.runTime;
         } else if (n >= 3 && since > 5) {
           this.announce('TRIPLE KILL!');
+          this.juice.kick(0.3);
           this.lastAnnounceT = this.runTime;
         } else if (n === 2 && since > 7) {
           this.announce('DOUBLE KILL!');

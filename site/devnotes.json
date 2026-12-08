@@ -2,6 +2,41 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-07",
+      "title": "Over the top",
+      "items": [
+        {
+          "tag": "new",
+          "text": "Severed heads, arms, boots, ribcages, helmets and dropped weapons now fly off everything you kill, spinning and bouncing across the arena and staying where they land. Goblins and orcs spill green guts, knights shed their armour, skeletons scatter skulls."
+        },
+        {
+          "tag": "new",
+          "text": "Hit-stop: elite, champion and boss kills freeze the frame for a split second. Massacres freeze, flash and drop into slow motion."
+        },
+        {
+          "tag": "new",
+          "text": "Explosions, meteors, thunder and ground slams punch the whole screen with a shockwave bulge. Every kill shakes the screen a little harder the longer your combo runs."
+        },
+        {
+          "tag": "new",
+          "text": "Kill something up close and its blood splatters onto the screen and drips down. Big hits flash the screen red, and at low health the edges pulse red."
+        },
+        {
+          "tag": "new",
+          "text": "Bigger blood: real blood pools and arterial spurts, fountains that keep spraying after elite and boss kills, and much more of everything."
+        },
+        {
+          "tag": "improved",
+          "text": "The game now draws at 4x detail, ready for the new hi-res art. Slower devices automatically drop to 2x if they can't keep up; the arena and gameplay are exactly the same either way."
+        },
+        {
+          "tag": "new",
+          "text": "Options → SCREEN EFFECTS turns off the freeze frames, shockwaves, flashes and screen blood. BLOOD & GORE still switches off all the gore."
+        }
+      ]
+    },
+    {
       "version": "0.3.3",
       "date": "2026-12-07",
       "title": "Real sound effects",

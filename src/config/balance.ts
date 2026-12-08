@@ -178,3 +178,20 @@ export const CURSE = {
   moveSpeedMult: 0.75,
   damageTakenMult: 1.25,
 };
+
+/**
+ * Render scale: the world stays 480x240 but is drawn at RENDER_SCALE x detail so
+ * hi-res art shows every pixel. ?rs=1..4 overrides (tests use lower scales).
+ */
+function forcedScale(): number {
+  try {
+    const q = Number(new URLSearchParams(location.search).get('rs'));
+    if (q >= 1 && q <= 4) return Math.round(q);
+  } catch {
+    /* no location in tests */
+  }
+  return 0;
+}
+/** Set when ?rs= pins the scale (no automatic downgrade). */
+export const RENDER_SCALE_FORCED = forcedScale() > 0;
+export const RENDER_SCALE = forcedScale() || 4;

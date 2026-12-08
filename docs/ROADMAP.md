@@ -51,6 +51,14 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 
 **Tested:** `tests/e2e/arcade.mjs` (herd spawn, 1000/2000/3000 rescue chain, orc trample, witch hex, wave-clear party banner, combo tiers + KI pop + combo breaker, extra life at a score milestone, 360° aim on a fake non-standard pad, D-pad 8-way, animated score DOM).
 
+## v0.4.0 — Over the top (Dec 7 2026)
+- [x] Render at 4x detail (`RENDER_SCALE`, camera zoom from the top-left; `?rs=1..4` pins it); automatic one-time drop to 2x if a device runs under 40 fps for 3 s
+- [x] Smash TV body parts from the creative director's gore sheet (`scripts/import_art.py` → `public/assets/hd/gore.png`): per-enemy heads, limbs, armour and weapons that fly, spin, bounce once and stay; hi-res blood pools and spurts; arterial fountains on elite/champion/boss kills
+- [x] `src/game/juice.ts`: hit-stop, barrel shockwave, colour-matrix flashes (full-screen passes only active while in use), blood on the screen glass (UI layer), red low-health pulse, combo-scaled kill shake; Options → SCREEN EFFECTS
+- [x] 50 ElevenLabs sound effects (v0.3.3)
+- [~] Hi-res characters: 24 atlases built (8 facings, walk cycles for knight / Corrupted King / wolf / cow / chicken, attack + special poses for the rest) — not yet drawn in game
+- [ ] Suno soundtrack (5 tracks; first upload arrived empty)
+
 ## Phase 3 — RPG progression
 - [~] Wizard Tower — career stats, Arcane Essence balance, spellbook list and class roster exist; spending/unlocks do not
 - [ ] Unlockable classes: Pyromancer, Cryomancer, Stormcaller, Necromancer, Druid, Warlock, Archmage (roster shown as locked)

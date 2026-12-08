@@ -6,7 +6,7 @@ A mobile-first, twin-stick arcade survival RPG by **Tiny Mana Studios**. Robotro
 
 **Play:** https://tinymana.github.io/battle-mage/ (deployed from `main` by GitHub Actions)
 
-> **Status: v0.3.0 — The King's War + the arcade layer (save the farm, KI combos, extra lives).** See [docs/ROADMAP.md](docs/ROADMAP.md) for exactly what is and isn't built yet.
+> **Status: v0.4.0 — The King's War + the arcade layer (save the farm, KI combos, extra lives, Smash TV carnage, recorded sound).** See [docs/ROADMAP.md](docs/ROADMAP.md) for exactly what is and isn't built yet.
 
 ---
 
@@ -33,7 +33,10 @@ Left stick move · **right stick aim + fire** · RT primary · LT secondary · A
 
 ## What's in the game
 
-**v0.3.x — Arcade layer** (Smash TV × Robotron × fantasy RPG)
+**v0.3–0.4 — Arcade layer** (Smash TV × Robotron × fantasy RPG)
+- **Over the top** (`src/game/juice.ts`, `src/game/gore.ts`): flying severed heads/limbs/weapons from the hi-res gore sheet, blood pools and fountains, hit-stop, screen shockwaves, flashes, blood on the screen glass. Options → SCREEN EFFECTS / BLOOD & GORE.
+- **4x rendering** (`RENDER_SCALE`): same 480×240 world drawn at 4x detail; drops to 2x automatically on slow devices; `?rs=2` pins it.
+- **Recorded audio:** 45 voice lines and 50 sound effects (ElevenLabs), recorder scripts in `scripts/`.
 - **Smash TV gore** (`src/game/gore.ts`): directional blood squirts, bouncing gibs, persistent floor stains; fire → ash + scorch, frost → ice shards, lightning → char, skeletons → bone chips, imps → ichor. Options → BLOOD & GORE.
 - **Save the farm:** cows and chickens wander every arena (Robotron's family). Rescues pay 1,000 → 5,000; brutes trample them, dragons roast them, witches hex them into imps.
 - **Extra lives** every 50,000 points, **Killer Instinct-style HIT COMBO** counter with combo breakers, a rolling arcade score with HI score and the Wiz Board #1 on screen, Robotron rainbow wave transitions.
@@ -80,6 +83,7 @@ npm run build        # type-check + production build to dist/
 npm run test:e2e     # headless Chrome playtests (Phase 1, Phase 2, arcade layer) (needs a build; set CHROME_PATH if Chrome isn't at /usr/bin/google-chrome)
 npm run manifest     # regenerate public/assets/manifest.json from src/art/manifest.ts
 node scripts/export-portraits.mjs   # re-render website bestiary portraits + spell icons from the game art
+python3 scripts/import_art.py       # slice the AI-generated sheets in art-src/ into game atlases (public/assets/hd/)
 ```
 
 Add `?debug=1` to the URL to expose `window.__BM` test hooks (`state()`, `skipTo(n)`, `god(true)`, `xp(n)`, `spawn(id, n)`, `learn(id)`, `grant(id, rank)`, `equip(spell, slot)`, `loot(rarity)`, `tp(x, y)`, `spawnAt(id, x, y)`, `addScore(n)`, `autopilot(true)`, `speed(n)`). Runs that use cheats don't save records.

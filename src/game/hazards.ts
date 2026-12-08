@@ -146,8 +146,8 @@ export class HazardSystem {
       this.rockT -= dt;
       if (this.rockT <= 0) {
         this.rockT = this.arena === 'eternal_void' ? 2.6 : 3.6;
-        const x = Phaser.Math.Clamp(p.x + (Math.random() - 0.5) * 140, 30, this.w.phaser.scale.gameSize.width - 30);
-        const y = Phaser.Math.Clamp(p.y + (Math.random() - 0.5) * 90, 30, this.w.phaser.scale.gameSize.height - 20);
+        const x = Phaser.Math.Clamp(p.x + (Math.random() - 0.5) * 140, 30, 480 - 30);
+        const y = Phaser.Math.Clamp(p.y + (Math.random() - 0.5) * 90, 30, 240 - 20);
         this.combat.addZone({ kind: 'smash', x, y, r: 16, dur: 1.3, dmg: 16, owner: -1 });
         this.w.fx.spawn(x + 30, y - 160, -24, 125, this.arena === 'eternal_void' ? 0xff5ad8 : 0x8a7a70, 1.3, 3, 0);
       }

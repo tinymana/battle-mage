@@ -14,6 +14,59 @@ import { ARENA } from '../config/balance';
 import type { Element } from '../config/types';
 import type { Enemy } from './types';
 import type { World } from './world';
+import GORE_META from '../../public/assets/hd/gore.json';
+
+const GORE_INDEX: Record<string, number> = Object.fromEntries(GORE_META.names.map((n: string, i: number) => [n, i]));
+
+/** What flies off each enemy when it bursts (names from the gore sheet). */
+const PARTS: Record<string, string[]> = {
+  goblin: ['goblin_head', 'green_hand', 'boot_leg', 'meat', 'dagger', 'green_guts'],
+  goblin_archer: ['goblin_head', 'green_hand', 'arrows', 'boot_leg', 'meat'],
+  goblin_king: ['goblin_head', 'green_torso', 'cape', 'meat', 'green_guts', 'boot_leg', 'green_hand'],
+  orc: ['orc_head', 'green_torso', 'claw_arm', 'axe', 'green_guts', 'meat'],
+  troll: ['orc_head', 'green_torso', 'claw_arm', 'green_lump', 'green_guts', 'meat'],
+  knight: ['helmet', 'gauntlet_arm', 'breastplate', 'sword', 'lion_shield', 'meat', 'boot_leg'],
+  royal_guard: ['helmet', 'gauntlet_arm', 'spear', 'shield_broken', 'breastplate', 'meat'],
+  king_captain: ['helmet', 'gauntlets', 'halberd', 'lion_shield', 'breastplate', 'cape'],
+  black_knight: ['helmet', 'gauntlet_arm', 'breastplate', 'sword', 'shield_broken', 'meat', 'cape'],
+  royal_archer: ['arrows', 'crossbow', 'boot_leg', 'meat', 'cape'],
+  assassin: ['dagger', 'cape', 'meat', 'boot_leg'],
+  witch: ['cape', 'meat', 'boot_leg', 'green_hand'],
+  grand_witch: ['cape', 'meat', 'skull', 'boot_leg', 'banner'],
+  necromancer: ['skull', 'cape', 'ribs', 'meat'],
+  skeleton: ['skull', 'ribs', 'bones', 'ribcage', 'bone_shards'],
+  bone_pile: ['skull', 'bones', 'bone_shards'],
+  imp: ['claw_arm', 'meat'],
+  dragon: ['meat', 'meat', 'claw_arm', 'ribcage', 'bones'],
+  ancient_dragon: ['meat', 'claw_arm', 'ribcage', 'skull_big', 'bones', 'meat'],
+  mad_king: ['helmet', 'breastplate', 'cape', 'banner', 'sword', 'meat', 'skull_big'],
+  cow: ['meat', 'bones', 'meat_pool'],
+};
+const BLOOD_DECALS = ['splat_s', 'pool_m', 'pool_l', 'splat2', 'pool_dark'];
+const SPURTS = ['spurt', 'spurt2'];
+
+interface Part {
+  img: Phaser.GameObjects.Image;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  spin: number;
+  bounces: number;
+  landed: boolean;
+  t: number;
+  scale: number;
+}
+
+interface Fountain {
+  x: number;
+  y: number;
+  t: number;
+  dx: number;
+  dy: number;
+}
 
 const W = ARENA.width;
 const H = ARENA.height;
@@ -52,9 +105,10 @@ const FLUID_OF: Record<string, Fluid> = {
   skeleton: 'bone', bone_pile: 'bone', imp: 'ichor', illusion: 'none',
 };
 
-const MAX_BITS = 700;
+const MAX_BITS = 800;
 const MAX_SPLATS = 220;
-const MAX_DROPS = 320;
+const MAX_DROPS = 360;
+const MAX_PARTS = 140;
 
 export class GoreSystem {
   enabled = true;
@@ -62,10 +116,14 @@ export class GoreSystem {
   private gfx: Phaser.GameObjects.Graphics;
   private splats: Decal[] = [];
   private drops: Decal[] = [];
+  private parts: Part[] = [];
+  private fountains: Fountain[] = [];
+  private hd = false;
 
   constructor(private w: World) {
     this.gfx = w.phaser.add.graphics().setDepth(4000);
     GoreSystem.makeTextures(w.phaser);
+    this.hd = w.phaser.textures.exists('gore_hd');
   }
 
   // ───────── public hooks ─────────
@@ -74,14 +132,14 @@ export class GoreSystem {
     if (!this.enabled) return;
     const fluid = this.fluid(e);
     if (fluid === 'none') return;
-    const n = Math.min(6, 1 + Math.floor(amount / 15));
+    const n = Math.min(9, 2 + Math.floor(amount / 10));
     this.spray(e.x, e.y - e.radius * 0.8, dx, dy, n, fluid, 70, 0.7);
   }
 
   /** The wizard takes a hit. */
   playerHit(x: number, y: number, fromX: number, fromY: number, dmg: number): void {
     if (!this.enabled) return;
-    const n = Math.min(10, 2 + Math.floor(dmg / 4));
+    const n = Math.min(16, 4 + Math.floor(dmg / 3));
     this.spray(x, y - 10, x - fromX, y - fromY, n, 'blood', 60, 0.8);
   }
 
@@ -128,16 +186,59 @@ export class GoreSystem {
       this.decal('dust', e.x, e.y, size, 0.7, false);
       return;
     }
-    // The full Smash TV: big splat, gibs, a fountain of droplets.
+    // The full Smash TV: big splat, body parts, gibs, a fountain of blood.
     this.w.sfx('splat', overkill ? 0.85 : 1);
     const cols = FLUID_COLORS[fluid];
-    this.decal('splat', e.x + dx * 3, e.y + dy * 2, size * (overkill ? 1.4 : 1.1), 0.95, false, cols[0]);
-    const gibs = Math.round((overkill ? 9 : 5) * size);
-    for (let i = 0; i < gibs; i++) this.bit(cx, cy, dx, dy, overkill ? 160 : 120, Math.random() < 0.3 ? 3 : 2, i % 5 === 0 ? 0xe8d0c0 : cols[i % 2 ? 1 : 3], true, fluid);
-    this.spray(cx, cy, dx, dy, Math.round((overkill ? 22 : 12) * size), fluid, overkill ? 150 : 110, 1);
-    if (e.def.boss) {
-      for (let k = 0; k < 6; k++) this.decal('splat', e.x + (Math.random() - 0.5) * 50, e.y + (Math.random() - 0.5) * 26, 1.2 + Math.random(), 0.9, false, cols[k % cols.length]);
+    const mult = overkill ? 1.6 : 1;
+    if (this.hd && fluid === 'blood') {
+      this.hdDecal(this.pick(BLOOD_DECALS), e.x + dx * 3, e.y + dy * 2, size * (overkill ? 1.25 : 1));
+      this.hdDecal(this.pick(SPURTS), e.x + dx * 10, e.y + dy * 6, size * 0.9, Math.atan2(dy, dx) - 0.6);
+    } else this.decal('splat', e.x + dx * 3, e.y + dy * 2, size * (overkill ? 1.4 : 1.1), 0.95, false, cols[0]);
+    const gibs = Math.round(8 * size * mult);
+    for (let i = 0; i < gibs; i++) this.bit(cx, cy, dx, dy, overkill ? 170 : 130, Math.random() < 0.35 ? 3 : 2, i % 5 === 0 ? 0xe8d0c0 : cols[i % 2 ? 1 : 3], true, fluid);
+    this.spray(cx, cy, dx, dy, Math.round(20 * size * mult), fluid, overkill ? 170 : 125, 1.1);
+    // Severed heads and limbs.
+    const set = PARTS[e.def.id];
+    if (this.hd && set) {
+      const n = e.def.boss ? 9 : Math.min(set.length, (overkill ? 3 : 1) + (e.elite || e.champion ? 1 : 0) + (Math.random() < 0.5 ? 1 : 0));
+      for (let i = 0; i < n; i++) this.part(set[(i + Math.floor(Math.random() * set.length)) % set.length], cx, cy, dx, dy, overkill ? 1.3 : 1);
     }
+    // Arterial fountain: keeps spurting for a moment after the kill.
+    if (overkill || e.elite || e.champion || e.def.boss) this.fountains.push({ x: cx, y: cy + 2, t: e.def.boss ? 2.2 : 0.7, dx, dy });
+    if (e.def.boss) {
+      for (let k = 0; k < 8; k++) {
+        const x = e.x + (Math.random() - 0.5) * 70;
+        const y = e.y + (Math.random() - 0.5) * 36;
+        if (this.hd) this.hdDecal(this.pick(BLOOD_DECALS), x, y, 1.4 + Math.random());
+        else this.decal('splat', x, y, 1.2 + Math.random(), 0.9, false, cols[k % cols.length]);
+      }
+    }
+  }
+
+  private pick<T>(arr: T[]): T {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  /** A hi-res floor decal from the gore sheet (blood pools, spurts). */
+  private hdDecal(name: string, x: number, y: number, scale: number, rot = (Math.random() - 0.5) * 0.5) {
+    const img = this.recycle(this.splats, MAX_SPLATS, 'gore_hd');
+    img.setFrame(GORE_INDEX[name] ?? 0).setPosition(Math.round(x), Math.round(y)).setScale(0.25 * scale).setAlpha(0.95).setVisible(true).setRotation(rot).clearTint().setFlipX(Math.random() < 0.5);
+    this.splats[this.splats.length - 1].base = 0.95;
+  }
+
+  /** A severed body part / dropped weapon that flies, spins, bounces and stays on the floor. */
+  private part(name: string, x: number, y: number, dx: number, dy: number, power = 1) {
+    let p: Part;
+    if (this.parts.length >= MAX_PARTS) {
+      p = this.parts.shift()!;
+    } else {
+      p = { img: this.w.phaser.add.image(0, 0, 'gore_hd', 0), x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, bounces: 0, landed: false, t: 0, scale: 0.25 };
+    }
+    const a = Math.atan2(dy, dx) + (Math.random() - 0.5) * 1.8;
+    const sp = (70 + Math.random() * 90) * power;
+    Object.assign(p, { x, y, z: 8 + Math.random() * 6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, vz: 90 + Math.random() * 90 * power, spin: (Math.random() - 0.5) * 22, bounces: 0, landed: false, t: 0, scale: 0.25 * (0.85 + Math.random() * 0.3) });
+    p.img.setTexture('gore_hd', GORE_INDEX[name] ?? 0).setVisible(true).setAlpha(1).setScale(p.scale).setRotation(0).clearTint();
+    this.parts.push(p);
   }
 
   /** Livestock trampled / roasted. */
@@ -148,13 +249,15 @@ export class GoreSystem {
       this.decal('ash', x, y, 0.6, 0.9, true);
       return;
     }
-    this.decal('splat', x, y, 0.8, 0.9, false, FLUID_COLORS.blood[0]);
-    this.spray(x, y - 4, 0, -1, 8, 'blood', 90, 1);
+    if (this.hd) this.hdDecal(this.pick(BLOOD_DECALS), x, y, 0.8);
+    else this.decal('splat', x, y, 0.8, 0.9, false, FLUID_COLORS.blood[0]);
+    this.spray(x, y - 4, 0, -1, 14, 'blood', 100, 1);
+    if (this.hd) this.part('meat', x, y - 4, 0, -1, 0.8);
     for (let i = 0; i < 6; i++) this.bit(x, y - 5, 0, -1, 70, 2, 0xffffff, true, 'none');
   }
 
-  stats(): { bits: number; splats: number; drops: number } {
-    return { bits: this.bits.length, splats: this.splats.length, drops: this.drops.length };
+  stats(): { bits: number; splats: number; drops: number; parts: number } {
+    return { bits: this.bits.length, splats: this.splats.length, drops: this.drops.length, parts: this.parts.length };
   }
 
   /** New arena: scrub the floor. */
@@ -163,6 +266,9 @@ export class GoreSystem {
     this.splats = [];
     this.drops = [];
     this.bits = [];
+    for (const p of this.parts) p.img.destroy();
+    this.parts = [];
+    this.fountains = [];
     this.gfx.clear();
   }
 
@@ -245,6 +351,44 @@ export class GoreSystem {
       }
     }
     this.bits = keep;
+    for (const f of this.fountains) {
+      f.t -= dt;
+      if (Math.random() < dt * 30) this.spray(f.x, f.y, f.dx * 0.3, -1, 2, 'blood', 70, 0.5);
+    }
+    this.fountains = this.fountains.filter((f) => f.t > 0);
+    for (const p of this.parts) {
+      if (p.landed) {
+        p.t += dt;
+        if (p.t > 40) p.img.setAlpha(Math.max(0.5, 1 - (p.t - 40) / 30));
+        continue;
+      }
+      p.vz -= 420 * dt;
+      p.z += p.vz * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.x < 6 || p.x > W - 6) p.vx = -p.vx * 0.5;
+      if (p.y < 8 || p.y > H - 2) p.vy = -p.vy * 0.5;
+      p.x = Phaser.Math.Clamp(p.x, 6, W - 6);
+      p.y = Phaser.Math.Clamp(p.y, 8, H - 2);
+      p.img.rotation += p.spin * dt;
+      if (Math.random() < dt * 25) this.drop(p.x, p.y, FLUID_COLORS.blood[1], 1);
+      if (p.z <= 0) {
+        p.z = 0;
+        if (p.bounces < 1 && p.vz < -40) {
+          p.bounces++;
+          p.vz = -p.vz * 0.35;
+          p.vx *= 0.5;
+          p.vy *= 0.5;
+          p.spin *= 0.4;
+          this.drop(p.x, p.y, FLUID_COLORS.blood[0], 2);
+        } else {
+          p.landed = true;
+          p.img.setDepth(-94);
+          this.drop(p.x, p.y + 1, FLUID_COLORS.blood[3], 3);
+        }
+      }
+      p.img.setPosition(Math.round(p.x), Math.round(p.y - p.z)).setDepth(p.landed ? -94 : p.y + 300);
+    }
     // Fresh stains are glossy; they dry to a darker floor tint.
     for (const list of [this.splats, this.drops]) {
       for (const d of list) {

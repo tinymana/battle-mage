@@ -9,6 +9,8 @@ export class BootScene extends Phaser.Scene {
 
   preload(): void {
     preloadFinalArt(this);
+    // Hi-res gore parts (severed heads, limbs, weapons, blood pools) from the art pipeline.
+    this.load.spritesheet('gore_hd', 'assets/hd/gore.png', { frameWidth: 64, frameHeight: 64 });
   }
 
   create(): void {

@@ -81,6 +81,7 @@ export interface UIEvents extends Record<string, unknown> {
   comboTier: { name: string; hits: number; level: number };
   comboEnd: { hits: number; name: string; broken: boolean };
   levelBurst: { level: number };
+  screenBlood: { count: number; big: boolean };
   gameover: GameOverData;
   pause: boolean;
   levelup: { level: number; points: number };
