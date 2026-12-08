@@ -64,7 +64,7 @@ export class EnemySystem {
     const e: Enemy = {
       id: this.list.length, active: false, def: ENEMIES.goblin, skin: '', x: 0, y: 0, vx: 0, vy: 0, kx: 0, ky: 0,
       radius: 6, hp: 1, maxHp: 1, speed: 0, scale: 1, sprite, shadow, facing: 1, state: 'move', stateT: 0,
-      timer: 0, timer2: 0, timer3: 0, attackCd: 0, tx: 0, ty: 0, burnDps: 0, burnT: 0, chill: 0, chillT: 0,
+      timer: 0, timer2: 0, timer3: 0, attackCd: 0, tx: 0, ty: 0, mark: null, markT: 0, fuseT: 0, burnDps: 0, burnT: 0, chill: 0, chillT: 0,
       frozenT: 0, flashT: 0, elite: null, reassembled: false, pile: false, required: true, spawnT: 0,
       airborne: 0, invuln: false, phase: 1, animT: 0, jitter: 0, ownerId: -1, inside: false, dmgMult: 1, age: 0, count: 0, sx: 0, sy: 0,
       poisonDps: 0, poisonT: 0, hexT: 0, rootT: 0, rate: 1, champion: false, squad: -1, lastHitT: 99, faceA: 0, cloaked: false,
@@ -355,6 +355,8 @@ export class EnemySystem {
       if (e.attackCd > 0) e.attackCd -= dt;
 
       // Status effects.
+      if (e.markT > 0) e.markT -= dt;
+      if (e.fuseT > 0) e.fuseT -= dt;
       if (e.burnT > 0) {
         e.burnT -= dt;
         e.hp -= e.burnDps * dt;

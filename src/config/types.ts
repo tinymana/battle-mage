@@ -48,7 +48,12 @@ export type SpellId =
   | 'wrath_of_nature'
   | 'arcane_orb'
   | 'gravity_vortex'
-  | 'arcane_singularity';
+  | 'arcane_singularity'
+  // Hero signature bolts (Phase 3)
+  | 'arcane_barrage'
+  | 'holy_wave'
+  | 'hunter_arrow'
+  | 'soul_skull';
 
 /** Modifier keys aggregated from skill nodes. Values add up across ranks. */
 export type ModKey =

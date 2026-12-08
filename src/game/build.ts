@@ -5,7 +5,7 @@
 import { LEVEL_GROWTH, PLAYER_BASE, STAT_CAPS } from '../config/balance';
 import { CLASSES, type WizardClass } from '../config/classes';
 import { DISCIPLINES, NODE_BY_ID, SKILL_NODES, TIER_POINTS } from '../config/skills';
-import { SPELLS } from '../config/spells';
+import { HERO_BOLTS, SPELLS } from '../config/spells';
 import type { DisciplineId, ModKey, Mods, SlotId, SpellId, StatKey, Stats } from '../config/types';
 import { GEAR_SLOTS, type GearSlot, type Item } from './items';
 
@@ -19,6 +19,8 @@ export class Build {
   readonly cls: WizardClass;
   gear: Record<GearSlot, Item | null> = { staff: null, hat: null, robe: null, ring: null, amulet: null };
   bag: Item[] = [];
+  /** Permanent Wizard Tower upgrades bought with essence (off in the daily challenge). */
+  perks: Partial<Stats> = {};
   private statsCache: Stats | null = null;
   private modsCache: Mods | null = null;
 
@@ -77,7 +79,8 @@ export class Build {
       return;
     }
     if (def.kind === 'bolt') {
-      if (this.slots.primary === this.cls.startingSpell) {
+      // Heroes keep their signature bolt on primary; the Battle Mage swaps Magic Missile out.
+      if (this.slots.primary === this.cls.startingSpell && !HERO_BOLTS.includes(this.cls.startingSpell)) {
         this.slots.primary = spell;
         return;
       }
@@ -103,6 +106,8 @@ export class Build {
 
   spellRank(spell: SpellId): number {
     const node = SKILL_NODES.find((n) => n.spell === spell);
+    // Hero signature bolts have no skill node: they grow with the hero (rank 2 at level 4, 3 at 7, ...).
+    if (HERO_BOLTS.includes(spell)) return 1 + Math.floor((this.level - 1) / 3);
     if (spell === this.cls.startingSpell) return 1 + (node ? this.rank(node.id) : 0);
     return node ? this.rank(node.id) : 0;
   }
@@ -172,6 +177,7 @@ export class Build {
       for (const [k, v] of Object.entries(part)) s[k as StatKey] += (v as number) * times;
     };
     add(this.cls.statBonus);
+    add(this.perks);
     add(LEVEL_GROWTH, this.level - 1);
     for (const node of SKILL_NODES) {
       const r = this.rank(node.id);
@@ -187,7 +193,7 @@ export class Build {
 
   mods(): Mods {
     if (this.modsCache) return this.modsCache;
-    const m: Mods = {};
+    const m: Mods = { ...(this.cls.mods ?? {}) };
     for (const node of SKILL_NODES) {
       const r = this.rank(node.id);
       if (!r || !node.mods) continue;

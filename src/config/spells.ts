@@ -278,6 +278,27 @@ export const SPELLS: Record<SpellId, SpellDef> = {
     cooldown: 50, manaCost: 50, damage: 55, damagePerRank: 0.35, radius: 120, duration: 5, color: 0xff7ad8,
     desc: 'Tears a hole in reality. Everything is pulled in, torn apart, then blasted outward.',
   },
+  // ───────── hero signature bolts (free, rank up with your level) ─────────
+  arcane_barrage: {
+    id: 'arcane_barrage', name: 'Arcane Barrage', element: 'arcane', kind: 'bolt', discipline: null,
+    rate: 2.4, manaCost: 0, damage: 7, damagePerRank: 0.15, speed: 230, radius: 3, life: 1.3, count: 3, spreadDeg: 34, color: 0xb98bff,
+    desc: 'A fan of seeking arcane missiles. Adds a missile every few levels.',
+  },
+  holy_wave: {
+    id: 'holy_wave', name: 'Holy Wave', element: 'physical', kind: 'bolt', discipline: null,
+    rate: 2.5, manaCost: 0, damage: 21, damagePerRank: 0.18, speed: 175, radius: 8, life: 0.36, pierce: 5, color: 0xffe6a0,
+    desc: 'A short arc of holy light off the blade that cuts through everything in front of you.',
+  },
+  hunter_arrow: {
+    id: 'hunter_arrow', name: 'Hunter\'s Arrow', element: 'nature', kind: 'bolt', discipline: null,
+    rate: 5.4, manaCost: 0, damage: 8.5, damagePerRank: 0.16, speed: 340, radius: 2.5, life: 0.95, pierce: 1, color: 0x8aff5a,
+    desc: 'Fast, long-range shots that go straight through the first enemy.',
+  },
+  soul_skull: {
+    id: 'soul_skull', name: 'Soul Skull', element: 'dark', kind: 'bolt', discipline: null,
+    rate: 2.3, manaCost: 0, damage: 17, damagePerRank: 0.2, speed: 140, radius: 4, life: 1.8, color: 0x8aff9a,
+    desc: 'Slow screaming skulls that hunt down their prey and hit like a hammer.',
+  },
 };
 
 export const ELEMENT_COLORS: Record<Element, number> = {
@@ -289,6 +310,9 @@ export const ELEMENT_COLORS: Record<Element, number> = {
   dark: 0x9a4aff,
   nature: 0x6cd040,
 };
+
+/** The four hero signature bolts (no skill node; they rank up with the hero's level). */
+export const HERO_BOLTS: SpellId[] = ['arcane_barrage', 'holy_wave', 'hunter_arrow', 'soul_skull'];
 
 export function spellDamage(def: SpellDef, rank: number): number {
   return def.damage * (1 + def.damagePerRank * Math.max(0, rank - 1));

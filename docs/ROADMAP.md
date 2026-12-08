@@ -51,6 +51,14 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 
 **Tested:** `tests/e2e/arcade.mjs` (herd spawn, 1000/2000/3000 rescue chain, orc trample, witch hex, wave-clear party banner, combo tiers + KI pop + combo breaker, extra life at a score milestone, 360° aim on a fake non-standard pad, D-pad 8-way, animated score DOM).
 
+## v0.10.0 — Phase 3: The Wizard Tower
+- Heroes (src/config/classes.ts): Battle Mage + Wizard / Ranger / Knight / Necromancer with signature bolts (arcane_barrage, hunter_arrow, holy_wave, soul_skull — rank with level), stat bonuses + class mods, hero atlases. Unlock by achievement or essence; picker in CHOOSE YOUR TRIAL; save.hero. Heroes keep their bolt on primary. Co-op host stays the Battle Mage.
+- Spell fusions (src/config/fusions.ts, Combat.react/fuse): element marks (fire/frost/dark/nature, 2.5 s) + a second element = 8 reactions; needs a known spell of each element; per-enemy 0.7 s cooldown; first discovery saved to spellbook.fusions with a banner.
+- Achievements (src/config/achievements.ts, src/core/progress.ts): 36, essence rewards, 4 unlock heroes; checked every second, on wave clear / boss kill / fusion / game over; retro credit for old saves at start-up; toasts; co-op guests credited at the end.
+- Wizard Tower upgrades (src/config/perks.ts): 10 capped perks (stats, +skill points, +lives), refundable, off in daily.
+- Wizard Tower UI (src/ui/tower.ts): HEROES · UPGRADES · SPELLBOOK · ACHIEVEMENTS · CAREER tabs.
+- **Tested:** tests/unit/phase3.test.ts (11) and tests/e2e/phase3.mjs (19: Tower purchases, hero buy + run, First Blood earned naturally, Plasma Storm, old-save credit).
+
 ## v0.9.0 — Online co-op
 - Host-authoritative: the host's GameScene runs the sim (src/net/coopHost.ts); guests run GuestScene, rendering 12 Hz snapshots with a 130 ms interpolation delay and predicting their own hero. Transport: Supabase Realtime broadcast (src/net/room.ts), with a BroadcastChannel LocalRoom for `?net=local` tests.
 - Lobby (src/ui/coopUi.ts): 4-digit PIN, ?join=PIN invite link, canvas invite card via navigator.share, hero picker (Wizard/Knight/Ranger/Necromancer; host = Battle Mage), max 4.
@@ -100,7 +108,7 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 - [~] Hi-res characters: 24 atlases built (8 facings, walk cycles for knight / Corrupted King / wolf / cow / chicken, attack + special poses for the rest) — not yet drawn in game
 - [x] Suno soundtrack (5 tracks, v0.4.2)
 
-## Phase 3 — RPG progression
+## Phase 3 (original plan) — RPG progression
 - [~] Wizard Tower — career stats, Arcane Essence balance, spellbook list and class roster exist; spending/unlocks do not
 - [ ] Unlockable classes: Pyromancer, Cryomancer, Stormcaller, Necromancer, Druid, Warlock, Archmage (roster shown as locked)
 - [ ] Spell fusion (8 hybrids) + permanent spellbook discovery

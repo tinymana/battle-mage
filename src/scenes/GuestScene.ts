@@ -10,7 +10,10 @@ import { GoreSystem } from '../game/gore';
 import type { InputManager } from '../game/input';
 import type { Enemy } from '../game/types';
 import type { PlayerState, World } from '../game/world';
-import { loadSave } from '../core/save';
+import { loadSave, writeSave } from '../core/save';
+import { grantAchievements } from '../core/progress';
+import { ESSENCE } from '../config/balance';
+import { CLASSES } from '../config/classes';
 import {
   ENEMY_IDS, HERO_IDS, HEROES, INPUT_HZ, PLAYER_COLORS, PLAYER_CSS, SKIN_KEYS, TEX_KEYS,
   type CoopEvent, type CoopSession, type HeroKit, type Snapshot,
@@ -28,7 +31,7 @@ const DELAY = 130;
 const ADD_TEX = new Set(['p_missile', 'p_bolt', 'p_fireball', 'p_ice', 'p_shard', 'p_dark', 'p_thorn', 'p_ball']);
 const PICKUP_SCALE = [0.17, 0.13, 0.11, 0.13, 0.15, 0.24, 0.24, 0.24, 0.24, 0.24];
 const PICKUP_PIXEL = ['heart', 'coin', 'crystal_blue', 'crystal_purple', 'crystal_gold', 'i_staff', 'i_staff', 'i_staff', 'i_staff', 'i_staff'];
-const KIT_SPELL: Record<string, string> = { wizard: 'magic_missile', knight: 'lightning_bolt', ranger: 'thorn_shot', necro: 'shadow_bolt' };
+const KIT_SPELL: Record<string, string> = { wizard: 'arcane_barrage', knight: 'holy_wave', ranger: 'hunter_arrow', necro: 'soul_skull' };
 
 export interface GuestStartData {
   session: CoopSession;
@@ -196,11 +199,22 @@ export class GuestScene extends Phaser.Scene {
     if (this.ended) return;
     this.ended = true;
     this.input2.enabled = false;
+    // Guests earn essence and the co-op achievements too (the host keeps the records).
+    const wave = Number(d.wave) || 1;
+    const essence = Math.floor((Number(d.score) || 0) * ESSENCE.perScore + wave * ESSENCE.perWave + (Number(d.bosses) || 0) * ESSENCE.perBoss);
+    const save = loadSave();
+    save.career.coopRuns++;
+    save.career.essence += essence;
+    save.career.totalEssence += essence;
+    const flags = new Set<string>(this.session.players.length >= 4 && wave >= 20 ? ['full_house'] : []);
+    const got = grantAchievements(save, { wave: 0, score: 0, combo: 0, kills: 0, rescues: 0, level: 0, bosses: new Set(), flags });
+    writeSave(save);
+    for (const g of got) ui.emit('achievement', { id: g.achievement.id, name: g.achievement.name, desc: g.achievement.desc, tier: g.achievement.tier, essence: g.achievement.essence, hero: g.hero ? CLASSES.find((c) => c.id === g.hero)?.name : undefined });
     window.setTimeout(() => {
       ui.emit('gameover', {
         score: Number(d.score) || 0, wave: Number(d.wave) || 1, time: Number(d.time) || 0, kills: Number(d.kills) || 0, bosses: Number(d.bosses) || 0,
-        bestStreak: 0, level: Number(this.snaps[this.snaps.length - 1]?.hud.level) || 1, gold: 0, essence: 0, damageBySpell: [], build: [], discovered: [], newBests: [],
-        mode: 'standard', seed: '', cheated: false, runId: '', kingTime: null, gear: [],
+        bestStreak: 0, level: Number(this.snaps[this.snaps.length - 1]?.hud.level) || 1, gold: 0, essence, damageBySpell: [], build: [], discovered: [], newBests: [],
+        mode: 'standard', seed: '', cheated: false, runId: '', kingTime: null, gear: [], achievements: got.map((g) => g.achievement.name),
         coop: { crew: String(d.crew ?? ''), players: this.session.players.length }, coopGuest: true,
       });
     }, 1800);

@@ -10,6 +10,7 @@ import type { Build } from './build';
 import type { Fx } from './fx';
 import type { GoreSystem } from './gore';
 import type { Enemy } from './types';
+import type { FusionDef } from '../config/fusions';
 
 export interface PlayerState {
   x: number;
@@ -42,6 +43,9 @@ export interface World {
   readonly phaser: Phaser.Scene;
   readonly player: PlayerState;
   /** Co-op: point `player` at the hero this enemy is hunting while it updates (null restores the local hero). */
+  /** Elements of the spells known this run (spell fusions need one of each). */
+  knownElements(): ReadonlySet<Element>;
+  onFusion?(f: FusionDef): void;
   focus?(e: Enemy | null): void;
   /** Co-op: other heroes in the arena (for enemy shots and pickups). */
   otherHeroes?(): PlayerState[];

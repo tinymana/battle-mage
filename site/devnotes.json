@@ -2,6 +2,37 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.10.0",
+      "date": "2026-12-08",
+      "title": "The Wizard Tower",
+      "items": [
+        {
+          "tag": "new",
+          "text": "Four new heroes for solo play: the Wizard (fans of seeking missiles, short cooldowns), the Ranger (fast feet, piercing arrows), the Knight (sword waves, huge health, thorns) and the Necromancer (hunting skulls, stolen life, the dead rise to fight for you). Pick your hero under CHOOSE YOUR TRIAL."
+        },
+        {
+          "tag": "new",
+          "text": "Unlock each hero by beating their trial (the Grand Witch, 100 rescued animals, the Black Knight, the Ancient Dragon) or buy them with Arcane Essence."
+        },
+        {
+          "tag": "new",
+          "text": "Spell fusions: every spell hit marks an enemy with its element. Hit it with a second element to set off one of 8 fusions: Plasma Storm, Superconductor, Steam Burst, Time Freeze, Hellfire, Blight, Wildfire and Void Rift. Discover them all in the Spellbook."
+        },
+        {
+          "tag": "new",
+          "text": "36 achievements, each paying out essence. Already played a lot? You get credit for what you've done the first time you open the game."
+        },
+        {
+          "tag": "new",
+          "text": "Wizard Tower upgrades: spend essence on permanent Vitality, Focus, Power, Haste, Swiftness, Insight, Fortune, Reach, extra skill points and spare lives. Small on purpose, refundable any time, and switched off in the daily challenge."
+        },
+        {
+          "tag": "improved",
+          "text": "Co-op friends earn essence and co-op achievements too, and the TOP WIZ board shows which hero set each record."
+        }
+      ]
+    },
+    {
       "version": "0.9.0",
       "date": "2026-12-08",
       "title": "Online co-op",

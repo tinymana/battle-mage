@@ -65,6 +65,11 @@ export interface SaveData {
     timePlayed: number;
     essence: number;
     totalEssence: number;
+    /** Animals rescued over all runs. */
+    rescues: number;
+    coopRuns: number;
+    dailyRuns: number;
+    bestLevel: number;
   };
   bestiary: Record<string, { seen: number; killed: number }>;
   spellbook: { fusions: string[]; spellsLearned: string[] };
@@ -73,6 +78,14 @@ export interface SaveData {
   wizardName: string;
   /** Story cutscenes already watched (auto-play once; rewatch from STORY). */
   story: string[];
+  /** Heroes unlocked for solo play (the Battle Mage is always free). */
+  heroes: string[];
+  /** Wizard Tower upgrade ranks. */
+  perks: Record<string, number>;
+  /** Achievement ids earned. */
+  achievements: string[];
+  /** Hero picked for the next solo run. */
+  hero: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -102,12 +115,16 @@ export function defaultSave(): SaveData {
     version: SAVE_VERSION,
     settings: { ...DEFAULT_SETTINGS },
     records: { standard: emptyRecords(), daily: { ...emptyRecords(), byDay: {} } },
-    career: { runs: 0, kills: 0, bosses: 0, timePlayed: 0, essence: 0, totalEssence: 0 },
+    career: { runs: 0, kills: 0, bosses: 0, timePlayed: 0, essence: 0, totalEssence: 0, rescues: 0, coopRuns: 0, dailyRuns: 0, bestLevel: 0 },
     bestiary: {},
     spellbook: { fusions: [], spellsLearned: [] },
     collection: [],
     wizardName: '',
     story: [],
+    heroes: [],
+    perks: {},
+    achievements: [],
+    hero: 'battle_mage',
   };
 }
 
@@ -145,6 +162,10 @@ export function migrate(raw: unknown): SaveData {
     collection: Array.isArray(d.collection) ? d.collection : [],
     wizardName: typeof d.wizardName === 'string' ? d.wizardName : '',
     story: Array.isArray(d.story) ? d.story : [],
+    heroes: Array.isArray(d.heroes) ? d.heroes : [],
+    perks: d.perks && typeof d.perks === 'object' ? { ...d.perks } : {},
+    achievements: Array.isArray(d.achievements) ? d.achievements : [],
+    hero: typeof d.hero === 'string' ? d.hero : 'battle_mage',
   };
 }
 

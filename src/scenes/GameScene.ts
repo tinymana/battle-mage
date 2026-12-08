@@ -27,7 +27,12 @@ import { Juice } from '../game/juice';
 import { LivestockSystem, type AnimalKind } from '../game/livestock';
 import { makeItem, rollRarity, RARITY, SLOT_NAME, type Item, type Rarity } from '../game/items';
 import { Rng, dailyKey, hashSeed } from '../core/rng';
-import { applyRun, loadSave, writeSave, type RunSummary } from '../core/save';
+import { applyRun, loadSave, writeSave, type RunSummary, type SaveData } from '../core/save';
+import { grantAchievements, heroOwned, type RunProgress } from '../core/progress';
+import { perkRank, perkStats } from '../config/perks';
+import { fusionsAvailable, type FusionDef } from '../config/fusions';
+import { CLASSES } from '../config/classes';
+import { ACH_BY_ID } from '../config/achievements';
 import { Build, SLOT_ORDER } from '../game/build';
 import { Combat } from '../game/combat';
 import { EnemySystem } from '../game/enemies';
@@ -138,6 +143,16 @@ export class GameScene extends Phaser.Scene implements World {
   private killsByType: Record<string, number> = {};
   lastFrame: InputFrame | null = null;
 
+  /** Phase 3 progress for this run. */
+  private perksOn = true;
+  private runRescues = 0;
+  private bossIds = new Set<string>();
+  private feats = new Set<string>();
+  private livesLost = 0;
+  private achT = 1;
+  /** Achievements earned this run (for the game-over screen). */
+  private awards: string[] = [];
+
   constructor() {
     super('game');
   }
@@ -156,15 +171,24 @@ export class GameScene extends Phaser.Scene implements World {
     this.seed = data.seed ?? (this.mode === 'daily' ? `daily-${dailyKey()}` : `run-${Date.now()}-${Math.floor(Math.random() * 1e9)}`);
     const base = hashSeed(this.seed);
     this.rng = { spawn: new Rng(base ^ 0x1234), loot: new Rng(base ^ 0x5678), ai: new Rng(base ^ 0x9abc) };
-    this.build = new Build(data.classId ?? 'battle_mage');
     this.coopSession = data.coop ?? null;
+    // The co-op host is always the Battle Mage; solo runs use the picked (unlocked) hero.
+    const save = loadSave();
+    const hero = this.coopSession ? 'battle_mage' : data.classId ?? 'battle_mage';
+    this.build = new Build(heroOwned(save, hero) ? hero : 'battle_mage');
+    // Wizard Tower upgrades (off in the daily challenge, where everyone starts equal).
+    this.perksOn = this.mode !== 'daily';
+    if (this.perksOn) {
+      this.build.perks = perkStats(save.perks);
+      this.build.points += perkRank(save.perks, 'tome');
+    }
     Object.assign(this, {
       runTime: 0, paused: false, over: false, timeScale: 1, slowT: 0, hudT: 0, deathT: 0, panic: 0, panicActive: false,
       panicT: 0, panicIdle: 0, panicFullAnnounced: false, score: 0, kills: 0, bossesKilled: 0, gold: 0, xp: 0, streak: 0,
       streakT: 0, bestStreak: 0, multiplier: 1, multiCount: 0, multiT: 0, lastAnnounceT: -10, pickupCombo: 0, pickupComboT: 0,
       killsByType: {}, cheated: false, pickups: [], torches: [], unsub: [], timers: [], arenaKey: 'goblin_forest',
       gearT: { frost: 6, breath: 4 }, kingTime: null, discoveredItems: [], rescueChain: 0, lostCalloutT: 0, comboTier: 0, lives: SCORING.startLives, nextLifeAt: SCORING.extraLifeEvery,
-      lastComboAnnounceT: -10, zoomRings: [],
+      lastComboAnnounceT: -10, zoomRings: [], runRescues: 0, bossIds: new Set<string>(), feats: new Set<string>(), livesLost: 0, achT: 1, awards: [],
     });
   }
 
@@ -191,6 +215,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.fx.shakeEnabled = settings.screenShake;
     this.fx.numbersEnabled = settings.damageNumbers;
 
+    if (this.perksOn) this.lives += perkRank(loadSave().perks, 'spare');
     const st = this.build.stats();
     this.player = {
       x: W / 2, y: H / 2 + 10, vx: 0, vy: 0, radius: PLAYER.radius, hp: st.maxHealth, mana: st.maxMana,
@@ -427,6 +452,9 @@ export class GameScene extends Phaser.Scene implements World {
       if (d < 50 && Math.random() < 0.5) this.juice.splatter(1);
     } else if (d < 30 && Math.random() < 0.3) this.juice.splatter(1);
     this.comicKill(e, element, overkill);
+    if (this.build.cls.id === 'necromancer' && !def.summon && Math.random() < (e.elite || e.champion ? 0.5 : 0.06)) {
+      this.summon('skeleton', e.x, e.y, 1, 9 * this.stats().spellPower, 9);
+    }
     const sh = this.build.mod('soulHarvest');
     if (sh) this.combat.souls = Math.min(20 + sh * 10, this.combat.souls + 1);
     if (this.build.hasFlag('voidEye') && Math.random() < 0.05) this.combat.miniSingularity(e.x, e.y);
@@ -642,6 +670,7 @@ export class GameScene extends Phaser.Scene implements World {
   // ───────── livestock rescue (Robotron's family) ─────────
   private onRescue(kind: AnimalKind, x: number, y: number) {
     this.rescueChain++;
+    this.runRescues++;
     const bonus = Math.min(LIVESTOCK.bonusMax, LIVESTOCK.bonusStep * this.rescueChain);
     this.score += bonus;
     this.comboHit();
@@ -660,6 +689,7 @@ export class GameScene extends Phaser.Scene implements World {
     const farmSaved = lv.rescued === lv.total && lv.lost === 0 && lv.total > 0;
     if (!farmSaved && (this.rescueChain === 1 || Math.random() < 0.2)) this.voice(kind === 'cow' ? 'cow_rescued' : 'chicken_rescued');
     if (farmSaved) {
+      this.feats.add('farm_saved');
       this.score += LIVESTOCK.farmSavedBonus;
       this.announce('FARM SAVED!');
       this.callout(`EVERY ANIMAL SAVED +${LIVESTOCK.farmSavedBonus}`, 'big');
@@ -718,6 +748,9 @@ export class GameScene extends Phaser.Scene implements World {
     this.sfx('wave_clear');
     ui.emit('callout', { text: 'WAVE CLEARED!', kind: 'announcer' });
     this.voice('wave_cleared');
+    if (wave >= 3 && this.player.damageTakenThisWave <= 0) this.feats.add('flawless');
+    if (wave >= 15 && this.livesLost === 0) this.feats.add('deathless15');
+    this.checkAchievements();
     if (this.player.damageTakenThisWave <= 0) {
       this.callout('FLAWLESS +' + SCORING.noDamageWaveBonus, 'big');
       this.time_(1.2, () => this.voice('flawless'));
@@ -735,8 +768,78 @@ export class GameScene extends Phaser.Scene implements World {
     audio.playMusic(this.musicFor(wave + 1, false));
   }
 
+  // ───────── Phase 3: achievements, fusions ─────────
+  private progress(): RunProgress {
+    return {
+      wave: this.wave, score: this.score, combo: this.bestStreak, kills: this.kills, rescues: this.runRescues,
+      level: this.build.level, bosses: this.bossIds, flags: this.feats, pendingKills: this.kills, pendingRescues: this.runRescues,
+    };
+  }
+
+  /** Award achievements met so far (not in debug-command runs). */
+  checkAchievements(): void {
+    if (this.cheated || this.over) return;
+    const save = loadSave();
+    if (this.grant(save, false)) writeSave(save);
+  }
+
+  /** final: the run's kills/rescues are already in the save's career totals. */
+  private grant(save: SaveData, final: boolean): boolean {
+    if (this.cheated) return false;
+    const pr = this.progress();
+    if (final) {
+      pr.pendingKills = 0;
+      pr.pendingRescues = 0;
+    }
+    const got = grantAchievements(save, pr);
+    for (const a of got) {
+      this.awards.push(a.achievement.id);
+      ui.emit('achievement', { id: a.achievement.id, name: a.achievement.name, desc: a.achievement.desc, tier: a.achievement.tier, essence: a.achievement.essence, hero: a.hero ? CLASSES.find((c) => c.id === a.hero)?.name : undefined });
+    }
+    if (got.length && !final) this.sfx('fanfare');
+    return got.length > 0;
+  }
+
+  /** Elements of the spells known this run (fusions need one of each). */
+  private elementsCache: { key: string; set: Set<Element> } = { key: '', set: new Set() };
+  knownElements(): ReadonlySet<Element> {
+    const known = this.build.knownSpells();
+    const key = known.join(',');
+    if (key !== this.elementsCache.key) this.elementsCache = { key, set: new Set(known.map((k) => SPELLS[k].element)) };
+    return this.elementsCache.set;
+  }
+
+  private fusionsSeen = new Set<string>();
+  /** A fusion went off: first time this run gets a callout, first time ever gets the big reveal. */
+  onFusion(f: FusionDef): void {
+    if (this.fusionsSeen.has(f.id)) return;
+    this.fusionsSeen.add(f.id);
+    const save = loadSave();
+    const first = !this.cheated && !save.spellbook.fusions.includes(f.id);
+    if (first) {
+      save.spellbook.fusions.push(f.id);
+      writeSave(save);
+      ui.emit('banner', { title: 'FUSION DISCOVERED', subtitle: f.name.toUpperCase(), boss: false, party: true });
+      this.sfx('fanfare');
+      this.checkAchievements();
+    } else this.callout(`${f.name.toUpperCase()}!`, 'big');
+  }
+
+  /** After learning a spell: announce the fusions it opened up. */
+  private fusionsReady = new Set<string>();
+  private announceFusions(): void {
+    for (const f of fusionsAvailable(this.knownElements())) {
+      if (this.fusionsReady.has(f.id)) continue;
+      this.fusionsReady.add(f.id);
+      if (this.runTime > 1) this.callout(`FUSION READY: ${f.name.toUpperCase()}`, 'info');
+    }
+  }
+
   private onBossKilled(e: Enemy) {
     this.bossesKilled++;
+    this.bossIds.add(e.def.id);
+    if (e.skin) this.bossIds.add(e.skin);
+    this.time_(2.5, () => this.checkAchievements());
     this.score += SCORING.bossBonus;
     this.enemies.clearSummons();
     this.combat.clearEnemyProjectiles();
@@ -873,6 +976,7 @@ export class GameScene extends Phaser.Scene implements World {
   private tryUnleash() {
     if (this.panicActive || this.panic < PANIC.max || !this.player.alive) return;
     this.panicActive = true;
+    this.feats.add('unleashed');
     this.panicT = PANIC.duration;
     this.fx.intensity = 1.6;
     this.announce('ARCHMAGE UNLEASHED!');
@@ -938,6 +1042,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.juice.flash('white', 0.3);
     this.juice.splatter(5, true);
     this.lives--;
+    this.livesLost++;
     const st = this.stats();
     p.hp = st.maxHealth;
     p.mana = st.maxMana;
@@ -1024,6 +1129,11 @@ export class GameScene extends Phaser.Scene implements World {
         save.records.daily.byDay[day] = Math.max(save.records.daily.byDay[day] ?? 0, this.score);
       }
       save.career.runs++;
+      save.career.rescues += this.runRescues;
+      save.career.bestLevel = Math.max(save.career.bestLevel, this.build.level);
+      if (this.coop) save.career.coopRuns++;
+      if (this.mode === 'daily') save.career.dailyRuns++;
+      if (this.coop && this.coop.session.players.length >= 4 && this.wave >= 20) this.feats.add('full_house');
       save.career.kills += this.kills;
       save.career.bosses += this.bossesKilled;
       save.career.timePlayed += this.runTime;
@@ -1041,6 +1151,7 @@ export class GameScene extends Phaser.Scene implements World {
           discovered.push(SPELLS[s].name);
         }
       }
+      this.grant(save, true);
       writeSave(save);
     }
     const dmg = Object.entries(this.combat.damageBySpell)
@@ -1057,7 +1168,7 @@ export class GameScene extends Phaser.Scene implements World {
       bestStreak: this.bestStreak, level: this.build.level, gold: this.gold, essence: this.cheated ? 0 : essence,
       damageBySpell: dmg, build: buildList, discovered, newBests, mode: this.mode, seed: this.seed,
       coop: this.coop ? { crew: this.coop.session.crew(), players: this.coop.session.players.length } : undefined,
-      cheated: this.cheated, runId: this.runId, kingTime: this.kingTime, gear: this.build.equipped().map((g) => ({ name: g.name, rarity: g.rarity })),
+      cheated: this.cheated, runId: this.runId, kingTime: this.kingTime, achievements: this.awards.map((id) => ACH_BY_ID[id]?.name ?? id), gear: this.build.equipped().map((g) => ({ name: g.name, rarity: g.rarity })),
     });
   }
 
@@ -1219,6 +1330,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.player.hp = Math.min(this.player.hp, st.maxHealth);
     this.player.mana = Math.min(this.player.mana, st.maxMana);
     this.emitHud(true);
+    this.announceFusions();
   }
 
   // ───────────────────────── frame ─────────────────────────
@@ -1313,6 +1425,11 @@ export class GameScene extends Phaser.Scene implements World {
     this.combat.update(dt);
     this.enemies.update(dt);
     this.coop?.update(dt);
+    this.achT -= dt;
+    if (this.achT <= 0) {
+      this.achT = 1;
+      this.checkAchievements();
+    }
     this.allies.update(dt);
     this.hazards.update(dt);
     this.livestock.update(dt);
@@ -1477,9 +1594,12 @@ export class GameScene extends Phaser.Scene implements World {
     const dir = aiming ? dir8(p.aimX, p.aimY) : moving ? dir8(p.vx, p.vy) : this.playerDir;
     this.playerDir = dir;
     const pose = p.dashT > 0 ? Pose.Special2 : p.castAnimT > 0 ? p.castPose : -1;
-    const hd = applyHd(s, 'wizard', { dir, moving, t: this.runTime, pose, west: p.facing < 0 }, 1, this.hdArt);
+    const cls = this.build.cls;
+    const heroPose = cls.sprite === 'wizard' ? pose : p.castAnimT > 0 || (f.firing && p.boltTimers.primary > 0) ? 0 : -1;
+    const hd = applyHd(s, cls.sprite, { dir, moving, t: this.runTime, pose: heroPose, west: p.facing < 0 }, 1, this.hdArt);
     if (!hd) {
       const frame = p.castAnimT > 0 ? 2 : moving ? (Math.floor(this.runTime * 8) % 2) : 0;
+      if (s.texture.key !== 'wizard') s.setTexture('wizard');
       s.setFrame(frame).setFlipX(p.facing < 0).setScale(1);
     }
     s.setPosition(Math.round(p.x), Math.round(p.y - (hd?.bob ?? 0))).setDepth(p.y);
@@ -1491,6 +1611,7 @@ export class GameScene extends Phaser.Scene implements World {
     }
     if (this.panicActive) s.setTint(Math.floor(this.runTime * 10) % 2 ? 0xffe08a : 0xffffff);
     else if (p.cursedT > 0) s.setTint(0xd890ff);
+    else if (!hd && cls.tint) s.setTint(cls.tint);
     else s.clearTint();
     this.playerShadow.setPosition(Math.round(p.x), Math.round(p.y));
     this.aura.setPosition(p.x, p.y - 8).setAlpha(this.panicActive ? 0.5 + Math.sin(this.runTime * 12) * 0.15 : 0.18).setTint(this.panicActive ? 0xffc83d : 0x9b5cff);
@@ -1560,6 +1681,7 @@ export class GameScene extends Phaser.Scene implements World {
         hd: { arena: self.bg.texture.key, player: self.playerSprite.texture.key, enemies: self.enemies.list.filter((e) => e.active).map((e) => e.sprite.texture.key), animals: self.livestock.list.filter((a) => a.active).map((a) => a.sprite.texture.key) },
         music: audio.musicState(), gore: self.gore.stats(), streak: self.streak, comboTier: self.comboTier, lives: self.lives, nextLifeAt: self.nextLifeAt, rescued: self.livestock.rescued, lost: self.livestock.lost, herd: self.livestock.total,
         animals: self.livestock.list.filter((a) => a.active && a.leaving <= 0).map((a) => ({ kind: a.kind, x: a.x, y: a.y })),
+        cls: self.build.cls.id, maxHp: self.stats().maxHealth, fusionsFired: self.combat.fusionsFired, awards: [...self.awards], cheated: self.cheated,
       }),
     };
     const cheats = {
@@ -1655,6 +1777,12 @@ export class GameScene extends Phaser.Scene implements World {
       loot: (rarity: Rarity, source?: 'king' | 'chaos') => {
         self.cheated = true;
         self.dropItem(self.player.x + 20, self.player.y, rarity, source);
+      },
+      /** Hit an enemy (by id) with an element, through the full damage model (spell fusions included). */
+      hitEl: (id: number, el: Element, dmg = 5) => {
+        self.cheated = true;
+        const e = self.enemies.list.find((x) => x.active && x.id === id);
+        return e ? self.combat.hit(e, dmg, el, null) : -1;
       },
       learn: (id: string) => {
         self.cheated = true;

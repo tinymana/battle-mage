@@ -75,6 +75,8 @@ export interface GameOverData {
   /** This browser was a guest (the host submits the crew's score). */
   coopGuest?: boolean;
   gear: { name: string; rarity: string }[];
+  /** Achievement names earned during the run. */
+  achievements?: string[];
 }
 
 export interface UIEvents extends Record<string, unknown> {
@@ -93,6 +95,17 @@ export interface UIEvents extends Record<string, unknown> {
   cutscene: { id: 'mothership' };
   started: { mode: 'standard' | 'daily' };
   loot: { name: string; rarity: string };
+  achievement: AchievementToast;
+}
+
+export interface AchievementToast {
+  id: string;
+  name: string;
+  desc: string;
+  tier: 'bronze' | 'silver' | 'gold';
+  essence: number;
+  /** Hero name unlocked with it. */
+  hero?: string;
 }
 
 export interface UICommands extends Record<string, unknown> {

@@ -26,6 +26,7 @@ import type { GameScene, GameStartData } from '../scenes/GameScene';
 import { commands, ui, type GameOverData, type HudState } from './bus';
 import { $, fmtNum, fmtTime, h, isTouchDevice } from './dom';
 import { SkillTreeView } from './skilltree';
+import { achievementToast, heroPicker, retroAchievements, towerBody } from './tower';
 import { TouchControls } from './touch';
 
 const SLOT_KEYS: Record<SlotId, string> = { primary: 'LMB', secondary: 'RMB', q: 'Q', e: 'E', ult: 'R' };
@@ -40,7 +41,7 @@ export class App {
   private screens: Record<string, HTMLElement> = {};
   private touchMode = isTouchDevice();
   private debug = new URLSearchParams(location.search).has('debug');
-  private selectedClass = 'battle_mage';
+  private selectedClass = loadSave().hero || 'battle_mage';
 
   constructor(private game: Phaser.Game, private input: InputManager) {
     this.touch = new TouchControls(input);
@@ -48,6 +49,7 @@ export class App {
     this.buildHud();
     this.buildCallouts();
     this.buildMenu();
+    setTimeout(() => retroAchievements(), 900);
     this.buildPause();
     this.buildRotate();
     this.applySettings(loadSave().settings);
@@ -205,11 +207,7 @@ export class App {
   private openModeSelect() {
     const save = loadSave();
     const day = dailyKey();
-    const classes = h('div', { class: 'class-row' });
-    for (const c of CLASSES) {
-      classes.append(h('div', { class: `class-chip ${c.id === this.selectedClass ? 'sel' : ''} ${c.available ? '' : 'locked'}` }, c.available ? c.name.toUpperCase() : `${c.name.toUpperCase()} · LOCKED`));
-    }
-    const cls = CLASSES.find((c) => c.id === this.selectedClass)!;
+    const picker = heroPicker((id) => { this.selectedClass = id; });
     const scr = this.modal('modes', 'CHOOSE YOUR TRIAL',
       h('div', { class: 'mode-cards' },
         h('button', { class: 'mode-card', id: 'mode-standard', onclick: () => { scr.remove(); this.startGame({ mode: 'standard' }); } },
@@ -221,9 +219,8 @@ export class App {
           `Seeded for ${day}: everyone faces identical waves and drops today. Records are kept separately.`,
           h('div', { class: 'gold', style: 'margin-top:6px' }, `TODAY: ${fmtNum(save.records.daily.byDay[day] ?? 0)}`)),
       ),
-      h('div', { class: 'tiny muted' }, 'WIZARD'),
-      classes,
-      h('div', { class: 'tiny' }, `${cls.name.toUpperCase()} — starts with ${SPELLS[cls.startingSpell].name}. Passive: ${cls.passiveName} — ${cls.passiveDesc}`),
+      h('div', { class: 'tiny muted' }, 'HERO'),
+      picker,
       h('div', { class: 'tiny muted' }, this.touchMode ? 'LEFT THUMB: MOVE · RIGHT THUMB: AIM + FIRE · buttons: dash & spells' : 'WASD MOVE · MOUSE AIM · LMB FIRE · ARROWS = 8-WAY FIRE · SPACE DASH · Q/E/R SPELLS · F UNLEASH'),
     );
   }
@@ -269,7 +266,7 @@ export class App {
     if (mgr.isActive('game') || mgr.isPaused('game')) mgr.stop('game');
     if (mgr.isActive('guest')) mgr.stop('guest');
     if (data.guest) mgr.start('guest', { session: data.guest } satisfies GuestStartData);
-    else mgr.start('game', { ...data, classId: this.selectedClass, debug: this.debug } satisfies GameStartData);
+    else mgr.start('game', { ...data, classId: (this.selectedClass = loadSave().hero || 'battle_mage'), debug: this.debug } satisfies GameStartData);
     this.inGame = true;
     this.paused = false;
     this.hudEl.classList.remove('hidden');
@@ -675,6 +672,7 @@ export class App {
   private bindGameEvents() {
     ui.on('hud', (s) => this.updateHud(s));
     ui.on('callout', ({ text, kind }) => this.callout(text, kind));
+    ui.on('achievement', (a) => achievementToast(a));
     ui.on('banner', ({ title, subtitle, boss, party, img }) => this.banner(title, subtitle, boss, party, img));
     ui.on('comboTier', ({ name, hits }) => this.comboPop(`${name} COMBO!`, `${hits} HITS`, false));
     ui.on('comboEnd', ({ hits, name, broken }) => this.comboPop(broken ? 'C-C-C-COMBO BREAKER!' : `${hits} HIT ${name} COMBO`, broken ? `${hits} HIT ${name} COMBO` : '', broken));
@@ -746,6 +744,7 @@ export class App {
       kv('Gold', String(d.gold)),
       kv('Arcane Essence earned', `+${d.essence}`),
       d.newBests.length ? h('div', { class: 'pb small', style: 'margin-top:6px' }, `NEW PERSONAL BEST: ${d.newBests.join(', ').toUpperCase()}`) : null,
+      d.achievements?.length ? h('div', { class: 'small gold', id: 'go-ach', style: 'margin-top:6px' }, `ACHIEVEMENTS: ${d.achievements.join(', ').toUpperCase()}`) : null,
     );
     const right = h('div', { class: 'scroll', style: 'max-height:56vh' }, h('div', { class: 'tiny gold' }, 'DAMAGE BY SPELL'));
     if (!d.damageBySpell.length) right.append(h('div', { class: 'tiny muted' }, 'No spell damage dealt.'));
@@ -969,7 +968,7 @@ export class App {
         const king = r.wave >= 256;
         t.append(h('tr', { class: mine ? 'mine' : '' },
           h('td', {}, String(r.rank)),
-          h('td', {}, `${king ? '♛ ' : ''}${r.crew ?? r.name}`),
+          h('td', {}, `${king ? '♛ ' : ''}${r.crew ?? r.name}`, !r.crew && r.class_id && r.class_id !== 'battle_mage' ? h('span', { class: 'muted' }, ` · ${(CLASSES.find((c) => c.id === r.class_id)?.name ?? '').toUpperCase()}`) : null),
           h('td', {}, order === 'wave' ? String(r.wave) : fmtNum(r.score)),
           h('td', {}, order === 'wave' ? fmtNum(r.score) : String(r.wave)),
           h('td', {}, fmtTime(r.seconds))));
@@ -1001,33 +1000,9 @@ export class App {
   }
 
   private openTower() {
-    const save = loadSave();
-    const c = save.career;
-    const learned = save.spellbook.spellsLearned.map((s) => SPELLS[s as keyof typeof SPELLS]?.name ?? s);
-    const roster = h('div', { class: 'class-row' });
-    for (const k of CLASSES) roster.append(h('div', { class: `class-chip ${k.available ? 'sel' : 'locked'}` }, k.available ? k.name.toUpperCase() : `${k.name.toUpperCase()} · LOCKED`));
-    this.modal('tower', 'WIZARD TOWER',
-      h('div', { class: 'scroll', style: 'max-height:74vh' },
-        h('div', { class: 'small gold' }, `ARCANE ESSENCE: ${fmtNum(c.essence)}`),
-        h('div', { class: 'tiny muted' }, 'Essence is earned from every run. Permanent unlocks (new wizards, starting spells, cosmetics) open in Phase 3 — they will add playstyles, not raw power.'),
-        h('div', { class: 'tiny gold', style: 'margin-top:10px' }, 'WIZARDS'),
-        roster,
-        h('div', { class: 'tiny gold', style: 'margin-top:10px' }, 'CAREER'),
-        h('table', { class: 'rec' },
-          h('tr', {}, h('th', {}, 'Runs'), h('td', {}, fmtNum(c.runs))),
-          h('tr', {}, h('th', {}, 'Enemies defeated'), h('td', {}, fmtNum(c.kills))),
-          h('tr', {}, h('th', {}, 'Bosses defeated'), h('td', {}, fmtNum(c.bosses))),
-          h('tr', {}, h('th', {}, 'Time in battle'), h('td', {}, fmtTime(c.timePlayed))),
-          h('tr', {}, h('th', {}, 'Essence earned (all time)'), h('td', {}, fmtNum(c.totalEssence))),
-        ),
-        h('div', { class: 'tiny gold', style: 'margin-top:10px' }, 'SPELLBOOK'),
-        h('div', { class: 'tiny' }, learned.length ? learned.join(' · ') : 'Learn spells during a run to record them here.'),
-        h('div', { class: 'tiny muted' }, 'Spell fusions (Plasma Storm, Superconductor, Time Freeze...) are discovered in Phase 3.'),
-        h('div', { class: 'tiny gold', style: 'margin-top:10px' }, 'EQUIPMENT COLLECTION'),
-        h('div', { class: 'tiny' }, save.collection.length ? save.collection.map((k) => k.replace(/_/g, ' ')).join(' · ') : 'Staffs, hats, robes, rings and amulets drop from elites, champions and bosses. Legendaries you find are recorded here.'),
-      ),
-    );
+    this.modal('tower', 'WIZARD TOWER', towerBody());
   }
+
 
   private buildRotate() {
     document.body.append(h('div', { id: 'rotate' }, h('div', { class: 'phone' }), h('div', { class: 'title', style: 'font-size:14px' }, 'ROTATE YOUR DEVICE'), h('div', { class: 'tiny muted' }, 'BATTLE MAGE plays in landscape.')));

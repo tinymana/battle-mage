@@ -1,0 +1,128 @@
+/**
+ * Phase 3 playtest: hero picker + buying a hero, Wizard Tower upgrades, a hero run (signature bolt, passive stats),
+ * a natural achievement (First Blood) with its toast, a spell fusion, and old saves getting credit on load.
+ *
+ *   npm run build && node tests/e2e/phase3.mjs
+ */
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright-core';
+
+const PORT = 4189;
+const GAME = `http://localhost:${PORT}/?debug=1&rs=2`;
+const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let failures = 0;
+const results = [];
+function check(name, ok, info = '') {
+  results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? `  (${info})` : ''}`);
+  if (!ok) failures++;
+}
+async function waitFor(page, fn, arg, timeout = 8000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) {
+    if (await page.evaluate(fn, arg)) return true;
+    await wait(150);
+  }
+  return false;
+}
+const save = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('battle-mage.save') || '{}'));
+const seed = (page, data) => page.evaluate((d) => localStorage.setItem('battle-mage.save', JSON.stringify({ version: 1, ...d })), data);
+
+try {
+  await wait(1500);
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome',
+    args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 640 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(GAME);
+  await page.waitForSelector('#btn-play', { timeout: 15000 });
+  await seed(page, { career: { essence: 2000 }, wizardName: 'TESTER' });
+  await page.reload();
+  await page.waitForSelector('#btn-play', { timeout: 15000 });
+
+  // ── Wizard Tower ──
+  await page.click('text=WIZARD TOWER');
+  await page.waitForSelector('#tower .tabs');
+  check('the Tower opens on the heroes tab with all five heroes', (await page.locator('#tower .hero-tile').count()) === 5);
+  await page.click('#tower [data-tab=upgrades]');
+  await page.click('#tower [data-perk=vitality] button');
+  let sv = await save(page);
+  check('buying Vitality spends 40 essence and records the rank', sv.perks?.vitality === 1 && sv.career.essence === 1960 + (sv.achievements.includes('tower') ? 20 : 0), JSON.stringify({ perks: sv.perks, ess: sv.career.essence }));
+  check('the first upgrade earns the "Investing" achievement', sv.achievements?.includes('tower'));
+  await page.click('#tower [data-tab=achievements]');
+  check('the achievements tab lists every achievement', (await page.locator('#tower .ach-row').count()) >= 30);
+  await page.click('#tower [data-tab=spellbook]');
+  check('the spellbook shows 8 undiscovered fusions', (await page.locator('#tower .fusion').count()) === 8 && (await page.locator('#tower .fusion.found').count()) === 0);
+  await page.click('#tower .close');
+
+  // ── hero picker ──
+  await page.click('#btn-play');
+  await page.waitForSelector('#modes .hero-tile');
+  check('the hero picker shows 4 locked heroes', (await page.locator('#modes .hero-tile.locked').count()) === 4);
+  await page.click('#modes [data-buy=wizard]');
+  await page.waitForSelector('#modes .hero-tile.sel[data-hero=wizard]', { timeout: 3000 });
+  sv = await save(page);
+  check('buying the Wizard unlocks and selects them', sv.heroes?.includes('wizard') && sv.hero === 'wizard');
+  const toast = await page.waitForSelector('#ach-toasts .ach-toast', { timeout: 3000 }).then(() => true, () => false);
+  check('unlocking a hero pops the "New Recruit" toast', toast && (await page.textContent('#ach-toasts')).includes('NEW RECRUIT'));
+  await page.click('#mode-standard');
+  await waitFor(page, () => !!window.__BM && window.__BM.state().wave === 1);
+  const st = await page.evaluate(() => window.__BM.state());
+  check('the run starts as the Wizard with Arcane Barrage', st.cls === 'wizard' && st.slots.primary === 'arcane_barrage', `${st.cls} ${st.slots.primary}`);
+  check('hero passive + Vitality apply: 100 - 15 + 6 = 91 max health', st.maxHp === 91, String(st.maxHp));
+  const hdHero = await waitFor(page, () => window.__BM.state().hd.player === 'hd_hero_wizard', null, 15000);
+  check('the Wizard is drawn with the hero art', hdHero, (await page.evaluate(() => window.__BM.state().hd.player)));
+
+  // ── a real achievement, no cheats ──
+  await page.keyboard.down('ArrowRight');
+  const fan = await waitFor(page, () => window.__BM.state().projectiles >= 3, null, 3000);
+  check('Arcane Barrage fires a fan of missiles', fan);
+  const killed = await waitFor(page, () => window.__BM.state().kills >= 1, null, 30000);
+  await page.keyboard.up('ArrowRight');
+  const earned = await waitFor(page, () => window.__BM.state().awards.includes('first_blood'), null, 4000);
+  check('the first kill earns First Blood in the run', killed && earned, JSON.stringify(await page.evaluate(() => ({ k: window.__BM.state().kills, a: window.__BM.state().awards, c: window.__BM.state().cheated }))));
+  check('...with a toast', (await page.textContent('#ach-toasts')).includes('FIRST BLOOD'));
+  sv = await save(page);
+  check('...saved, with its essence', sv.achievements.includes('first_blood'));
+
+  // ── spell fusion ──
+  await page.evaluate(() => { window.__BM.grant('fireball'); window.__BM.grant('lightning_bolt'); });
+  const id = await page.evaluate(() => { const s = window.__BM.state(); return window.__BM.spawnAt('troll', s.x + 70, s.y); });
+  await page.waitForTimeout(400);
+  await page.evaluate((i) => window.__BM.hitEl(i, 'fire'), id);
+  const before = (await page.evaluate(() => window.__BM.state())).fusionsFired;
+  await page.evaluate((i) => window.__BM.hitEl(i, 'lightning'), id);
+  const after = (await page.evaluate(() => window.__BM.state())).fusionsFired;
+  check('fire then lightning on the same enemy sets off Plasma Storm', before === 0 && after === 1, `${before} -> ${after}`);
+  await page.evaluate((i) => window.__BM.hitEl(i, 'lightning'), id);
+  check('the mark is used up (no second fusion from the same mark)', (await page.evaluate(() => window.__BM.state())).fusionsFired === 1);
+  await page.screenshot({ path: new URL('./out/phase3-run.png', import.meta.url).pathname });
+
+  // ── old saves get credit ──
+  const p2 = await ctx.newPage();
+  p2.on('pageerror', (e) => errors.push(e.message));
+  await p2.goto(GAME);
+  await p2.waitForSelector('#btn-play', { timeout: 15000 });
+  await seed(p2, { bestiary: { black_knight: { seen: 2, killed: 1 }, grand_witch: { seen: 2, killed: 1 } }, records: { standard: { bestWave: 24 } }, career: { kills: 2400, essence: 0 } });
+  await p2.reload();
+  const welcome = await p2.waitForSelector('#ach-toasts .ach-toast', { timeout: 6000 }).then(() => true, () => false);
+  const s2 = await save(p2);
+  check('an old save is credited on load: heroes + essence + a welcome toast', welcome && s2.heroes.includes('knight') && s2.heroes.includes('wizard') && s2.career.essence >= 250, JSON.stringify({ heroes: s2.heroes, ess: s2.career?.essence }));
+  await p2.screenshot({ path: new URL('./out/phase3-welcome.png', import.meta.url).pathname });
+  await p2.click('#btn-play');
+  await p2.waitForSelector('#modes .hero-tile');
+  await p2.screenshot({ path: new URL('./out/phase3-picker.png', import.meta.url).pathname });
+  check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await browser.close();
+} catch (e) {
+  check('exception', false, String(e?.message ?? e).slice(0, 300));
+} finally {
+  server.kill();
+}
+console.log(results.join('\n'));
+console.log(failures ? `\n${failures} FAILED` : `\nALL ${results.length} CHECKS PASSED`);
+process.exit(failures ? 1 : 0);

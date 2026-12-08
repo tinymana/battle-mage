@@ -61,6 +61,10 @@ export interface Enemy {
   count: number;
   sx: number;
   sy: number;
+  /** Spell fusion: element mark left by the last spell hit, and the per-enemy reaction cooldown. */
+  mark: import('../config/types').Element | null;
+  markT: number;
+  fuseT: number;
   poisonDps: number;
   poisonT: number;
   hexT: number;

@@ -8,6 +8,7 @@ import { dir8 } from '../art/hd';
 import Phaser from 'phaser';
 import { ARENA, CURSE, PANIC } from '../config/balance';
 import { VERSATILITY_BONUS } from '../config/classes';
+import { fusionFor, FUSION_ENEMY_CD, MARK_ELEMENTS, MARK_TIME, type FusionDef } from '../config/fusions';
 import type { EliteMod } from '../config/enemies';
 import { SPELLS, spellDamage, ELEMENT_COLORS } from '../config/spells';
 import type { Element, EnemyId, EntryKind, SlotId, SpellId } from '../config/types';
@@ -108,6 +109,7 @@ export class Combat {
     }
     this.damageBySpell[spell ?? 'other'] = (this.damageBySpell[spell ?? 'other'] ?? 0) + dmg;
     if (!e.pile || killed) this.onHitEffects(e, dmg, el, crit, killed, spell);
+    if (!e.pile) this.react(e, dmg, el, killed);
     if (crit) {
       this.w.fx.text(e.x, e.y - e.radius * 2 - 4, `${Math.round(dmg)}!`, '#ffd060');
       if (dmg >= 40 || e.def.boss) this.w.comic.badge('crit', e.x, e.y - e.radius * 2, 0.8, 0.7);
@@ -140,6 +142,127 @@ export class Combat {
       this.w.sfx('zap');
     }
     void spell;
+  }
+
+  // ───────── spell fusions ─────────
+  private globalFuseT: Record<string, number> = {};
+  fusionsFired = 0;
+
+  /** Marks the enemy with the hit's element, or sets off a fusion if it already carries another one. */
+  private react(e: Enemy, dmg: number, el: Element, killed: boolean) {
+    const f = e.markT > 0 && e.fuseT <= 0 ? fusionFor(e.mark, el, this.w.knownElements()) : null;
+    if (f && (this.globalFuseT[f.id] ?? 0) <= this.w.phaser.time.now) {
+      e.mark = null;
+      e.markT = 0;
+      e.fuseT = FUSION_ENEMY_CD;
+      this.fuse(f, e, Math.max(dmg, 8 * this.w.stats().spellPower));
+      return;
+    }
+    if (!killed && MARK_ELEMENTS.includes(el)) {
+      e.mark = el;
+      e.markT = MARK_TIME;
+    }
+  }
+
+  private fuse(f: FusionDef, e: Enemy, dmg: number) {
+    const fx = this.w.fx;
+    const x = e.x;
+    const y = e.y - 6;
+    const area = this.w.stats().area;
+    const near = (r: number) => this.enemies.inCircle(x, y + 6, r * area, []).slice();
+    this.fusionsFired++;
+    fx.text(x, y - e.radius * 2 - 10, f.name.toUpperCase(), `#${f.color.toString(16).padStart(6, '0')}`);
+    switch (f.id) {
+      case 'plasma': {
+        fx.ring(x, y, 34 * area, f.color, 0.3);
+        fx.burst(x, y, f.color, 22, 120, 0.5, 2);
+        for (const o of near(34)) {
+          if (o !== e) fx.lightning(x, y, o.x, o.y - 6, f.color, 0.18, 2);
+          this.enemies.damage(o, dmg * 0.6, 'lightning');
+          o.burnDps = Math.max(o.burnDps, dmg * 0.15);
+          o.burnT = Math.max(o.burnT, 3);
+        }
+        this.w.sfx('zap', 0.8);
+        break;
+      }
+      case 'superconductor': {
+        this.enemies.damage(e, dmg, 'lightning');
+        fx.burst(x, y, f.color, 16, 100, 0.4, 2);
+        for (const o of near(72)) {
+          if (o === e || (o.chillT <= 0 && o.frozenT <= 0)) continue;
+          fx.lightning(x, y, o.x, o.y - 6, f.color, 0.2, 2);
+          this.enemies.damage(o, dmg * 0.7, 'lightning');
+        }
+        this.w.sfx('zap', 1.3);
+        break;
+      }
+      case 'steam': {
+        fx.burst(x, y, 0xffffff, 30, 70, 0.9, 3, -20);
+        fx.ring(x, y, 40 * area, f.color, 0.35);
+        for (const o of near(40)) {
+          this.enemies.damage(o, dmg * 0.5, 'fire');
+          o.chill = Math.max(o.chill, 1);
+          o.chillT = Math.max(o.chillT, 2);
+        }
+        this.w.sfx('burn', 0.7);
+        break;
+      }
+      case 'time_freeze': {
+        this.globalFuseT[f.id] = this.w.phaser.time.now + 2500;
+        fx.ring(x, y, 46 * area, f.color, 0.5);
+        fx.flash(f.color, 0.18, 160);
+        for (const o of near(46)) {
+          if (o.def.boss) {
+            o.chill = Math.max(o.chill, 2);
+            o.chillT = 2;
+          } else this.enemies.freeze(o, 1.6);
+        }
+        this.w.sfx('freeze', 0.6);
+        break;
+      }
+      case 'hellfire': {
+        fx.burst(x, y, f.color, 20, 80, 0.6, 2, -30);
+        e.burnDps = Math.max(e.burnDps, dmg * 0.45);
+        e.burnT = Math.max(e.burnT, 4);
+        for (const o of near(26)) {
+          if (o === e) continue;
+          o.burnDps = Math.max(o.burnDps, dmg * 0.2);
+          o.burnT = Math.max(o.burnT, 3);
+        }
+        this.w.sfx('burn', 0.5);
+        break;
+      }
+      case 'blight': {
+        fx.ring(x, y, 50 * area, f.color, 0.4);
+        fx.burst(x, y, f.color, 18, 60, 0.7, 2);
+        for (const o of near(50)) {
+          this.enemies.damage(o, dmg * 0.3, 'dark');
+          o.poisonDps = Math.max(o.poisonDps, dmg * 0.22);
+          o.poisonT = Math.max(o.poisonT, 4);
+        }
+        this.w.sfx('curse', 0.7);
+        break;
+      }
+      case 'wildfire': {
+        fx.ring(x, y, 44 * area, f.color, 0.35);
+        fx.burst(x, y, f.color, 26, 110, 0.6, 2);
+        for (const o of near(44)) {
+          this.enemies.damage(o, dmg * 0.7, 'fire');
+          o.burnDps = Math.max(o.burnDps, dmg * 0.12);
+          o.burnT = Math.max(o.burnT, 3);
+          o.rootT = Math.max(o.rootT, 0.8);
+        }
+        this.w.sfx('burn', 1.1);
+        break;
+      }
+      case 'void_rift': {
+        this.globalFuseT[f.id] = this.w.phaser.time.now + 2500;
+        this.addZone({ kind: 'singularity', x, y: y + 6, r: 50 * area, dur: 1.4, dmg: dmg * 0.25 });
+        this.w.sfx('nova', 1.3);
+        break;
+      }
+    }
+    this.w.onFusion?.(f);
   }
 
   /** Lightning chain from a struck enemy. */
@@ -537,6 +660,29 @@ export class Combat {
         this.w.sfx('cast_arcane');
         break;
       }
+      case 'arcane_barrage': {
+        const n = Math.min(7, (def.count ?? 3) + Math.floor((rank - 1) / 2));
+        const spread = ((def.spreadDeg ?? 30) * Math.PI) / 180;
+        for (let i = 0; i < n; i++) this.firePlayer(spell, ox, oy, ang + (i - (n - 1) / 2) * (spread / (n - 1)), { ...common, homing: 3.6, texture: 'p_missile', hd: [1, 0.19] });
+        this.w.sfx('cast_arcane');
+        break;
+      }
+      case 'holy_wave': {
+        const n = rank >= 5 ? 3 : rank >= 3 ? 2 : 1;
+        for (let i = 0; i < n; i++) this.firePlayer(spell, ox, oy, ang + (i - (n - 1) / 2) * 0.32, { ...common, pierce: def.pierce ?? 5, texture: 'p_missile', hd: [6, 0.3] });
+        this.w.sfx('cast_arcane', 0.7);
+        break;
+      }
+      case 'hunter_arrow': {
+        const n = rank >= 4 ? 2 : 1;
+        for (let i = 0; i < n; i++) this.firePlayer(spell, ox, oy, ang + (n === 1 ? (Math.random() - 0.5) * 0.04 : (i - 0.5) * 0.12), { ...common, pierce: (def.pierce ?? 1) + Math.floor(rank / 3), texture: 'p_thorn', hd: [5, 0.2] });
+        this.w.sfx('arrow');
+        break;
+      }
+      case 'soul_skull':
+        this.firePlayer(spell, ox, oy, ang, { ...common, homing: 1.2 + rank * 0.1, explode: rank >= 3 ? 1 : 0, texture: 'p_dark', hd: [2, 0.26] });
+        this.w.sfx('curse');
+        break;
       case 'shadow_bolt':
         this.firePlayer(spell, ox, oy, ang, { ...common, homing: 1.6, texture: 'p_dark' });
         this.w.sfx('curse');

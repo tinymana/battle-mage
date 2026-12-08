@@ -51,6 +51,7 @@ try {
   check('the invite link opens the join screen with the PIN filled in', (await B.inputValue('#coop .pin-input')) === pin);
   await B.fill('#coop .name-input >> nth=0', 'ROBIN');
   await B.click('.hero-card[data-hero=ranger]');
+  await B.screenshot({ path: new URL('./out/coop-join.png', import.meta.url).pathname });
   await B.click('#btn-join');
   await B.waitForSelector('#coop-lobby', { timeout: 10000 });
   const lobbyOk = await waitFor(A, () => document.querySelector('#btn-coop-start')?.textContent?.includes('2 HEROES'));
