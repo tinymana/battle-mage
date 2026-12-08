@@ -466,3 +466,47 @@ def barrels():
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'barrels':
     barrels()
+
+
+# ───────── comic hit words + gore bursts ─────────
+COMIC_WORDS = {  # (sheet, row, col)
+    'pow': ('a', 3, 0), 'bam': ('a', 3, 1), 'boom': ('a', 3, 2), 'crash': ('a', 3, 3), 'smash': ('a', 3, 4), 'whack': ('a', 3, 5),
+    'kaboom': ('a', 3, 6), 'slurp': ('a', 4, 0), 'clang': ('a', 4, 1), 'crunch': ('a', 4, 2), 'thud': ('a', 4, 3), 'slash': ('a', 4, 4),
+    'burst': ('a', 4, 5), 'strike': ('a', 4, 6), 'poof': ('a', 4, 7), 'hit': ('a', 5, 0), 'zip': ('a', 5, 1), 'oof': ('a', 5, 2),
+    'bang': ('a', 5, 3), 'kapow': ('b', 3, 0), 'smack': ('b', 3, 1), 'zap': ('b', 3, 3), 'wham': ('b', 3, 5), 'thwack': ('b', 3, 7),
+    'splat': ('b', 4, 1), 'blam': ('b', 4, 4), 'shink': ('b', 4, 5), 'pop': ('b', 4, 6),
+    'dust': ('a', 0, 0), 'dust2': ('b', 0, 5), 'smoke': ('a', 0, 4),
+}
+GORE_BURST_ROWS = ['blood', 'slime', 'bones', 'dark', 'remains', 'meat']
+
+
+def pack(cells, cw, ch, anchor='center'):
+    sheet = Image.new('RGBA', (cw * len(cells), ch), (0, 0, 0, 0))
+    for i, img in enumerate(cells):
+        img = img.crop(bbox(img))
+        s = min((cw - 4) / img.width, (ch - 4) / img.height)
+        img = soft(img, (max(1, round(img.width * s)), max(1, round(img.height * s))))
+        y = (ch - img.height) // 2 if anchor == 'center' else ch - 2 - img.height
+        sheet.alpha_composite(img, (i * cw + (cw - img.width) // 2, y))
+    return sheet
+
+
+def comics():
+    sheets = {k: grid(os.path.join(SRC, f'comic_{k}.jpg'), 6, 8) for k in ('a', 'b')}
+    names = list(COMIC_WORDS)
+    cells = []
+    for n in names:
+        sh, r, c = COMIC_WORDS[n]
+        a, rb, cb = sheets[sh]
+        cells.append(cut(a, *rb[r], *cb[c]))
+    pack(cells, 160, 112).save(os.path.join(OUT, 'comic.png'), optimize=True)
+    a, rb, cb = grid(os.path.join(SRC, 'gore_bursts.jpg'), 6, 8)
+    bursts = [cut(a, *rb[r], *cb[c]) for r in range(6) for c in range(8)]
+    pack(bursts, 128, 96).save(os.path.join(OUT, 'gore_bursts.webp'), quality=90, method=6)
+    with open(os.path.join(OUT, 'comic.json'), 'w') as f:
+        json.dump({'comic': {'cw': 160, 'ch': 112, 'names': names}, 'bursts': {'cw': 128, 'ch': 96, 'rows': GORE_BURST_ROWS, 'cols': 8}}, f)
+    print('comics', len(names), 'bursts', len(bursts))
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'comics':
+    comics()

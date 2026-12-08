@@ -1,3 +1,4 @@
+import type { ComicFx } from './bursts';
 import type { SpellFx } from './spellfx';
 import type Phaser from 'phaser';
 import type { AnnouncerKey, SfxName, VoiceSlug } from '../audio/audio';
@@ -43,6 +44,7 @@ export interface World {
   readonly fx: Fx;
   readonly gore: GoreSystem;
   readonly spellFx: SpellFx;
+  readonly comic: ComicFx;
   readonly rng: { spawn: Rng; loot: Rng; ai: Rng };
   readonly runTime: number;
   readonly wave: number;

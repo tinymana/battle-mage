@@ -103,6 +103,7 @@ export class HazardSystem {
     this.skin(b);
     if (b.sprite.texture.key !== 'hdbarrel') b.sprite.setVisible(false);
     this.w.spellFx.blast('fire', b.x, b.y, 30, { burst: 0.35, hold: 0.2 });
+    this.w.comic.word('kaboom', b.x, b.y - 6, 1.3, true);
     this.w.fx.burst(b.x, b.y - 4, 0xff8a1c, 30, 150, 0.5, 2);
     this.w.fx.burst(b.x, b.y - 4, 0xffd060, 14, 90, 0.4);
     this.w.fx.ring(b.x, b.y, 38, 0xff6a1c, 0.25);

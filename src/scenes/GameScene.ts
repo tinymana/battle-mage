@@ -5,6 +5,7 @@
 import Phaser from 'phaser';
 import { applyHd, dir8, Pose } from '../art/hd';
 import { SpellFx } from '../game/spellfx';
+import { ComicFx, type ComicWord } from '../game/bursts';
 import { audio, type AnnouncerKey, type SfxName, type VoiceSlug } from '../audio/audio';
 import { torchPositions } from '../art/arena';
 import { ARENA, CURSE, DROPS, ESSENCE, PANIC, PLAYER, SCORING, xpToNext, RENDER_SCALE, RENDER_SCALE_FORCED } from '../config/balance';
@@ -61,6 +62,7 @@ export class GameScene extends Phaser.Scene implements World {
   livestock!: LivestockSystem;
   gore!: GoreSystem;
   spellFx!: SpellFx;
+  comic!: ComicFx;
   juice!: Juice;
   private rescueChain = 0;
   lives = SCORING.startLives;
@@ -165,6 +167,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.fx = new Fx(this);
     this.gore = new GoreSystem(this);
     this.spellFx = new SpellFx(this);
+    this.comic = new ComicFx(this);
     this.gore.enabled = loadSave().settings.gore;
     this.hdArt = loadSave().settings.hdArt;
     this.juice = new Juice(this);
@@ -326,6 +329,7 @@ export class GameScene extends Phaser.Scene implements World {
     }
     this.fx.text(p.x, p.y - 24, `-${Math.round(dmg)}`, '#ff5a5a');
     this.gore.playerHit(p.x, p.y, fromX, fromY, dmg);
+    if (dmg >= 15) this.comic.word('oof', p.x, p.y - 8, 1.1);
     this.juice.flash('red', 0.18);
     this.juice.kick(0.22);
     this.juice.stop(35);
@@ -374,6 +378,7 @@ export class GameScene extends Phaser.Scene implements World {
       this.juice.kick(0.15);
       if (d < 50 && Math.random() < 0.5) this.juice.splatter(1);
     } else if (d < 30 && Math.random() < 0.3) this.juice.splatter(1);
+    this.comicKill(e, element, overkill);
     const sh = this.build.mod('soulHarvest');
     if (sh) this.combat.souls = Math.min(20 + sh * 10, this.combat.souls + 1);
     if (this.build.hasFlag('voidEye') && Math.random() < 0.05) this.combat.miniSingularity(e.x, e.y);
@@ -425,6 +430,7 @@ export class GameScene extends Phaser.Scene implements World {
       this.hazards.setArena(def.arena);
       this.gore.clear();
       this.spellFx.clear();
+      this.comic.clear();
       this.cameras.main.fadeIn(600, 0, 0, 0);
       newArena = true;
     } else this.hazards.resetWave();
@@ -479,6 +485,25 @@ export class GameScene extends Phaser.Scene implements World {
     b.strokeRect(x0, y0, W - x0 * 2, H - ARENA.wallBottom - y0 + 2);
   }
   private playerDir = 4;
+
+  /** POW! KABOOM! CLANG!: words for the kills worth shouting about. */
+  private comicKill(e: Enemy, element: Element | null, overkill: boolean) {
+    const id = e.def.id;
+    const big = !!e.def.boss || !!e.champion || !!e.elite;
+    if (!big && !(overkill && Math.random() < 0.3) && Math.random() > 0.04) return;
+    const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
+    let w: ComicWord;
+    if (e.def.boss) w = 'kaboom';
+    else if (element === 'fire') w = pick(['boom', 'blam', 'bang']);
+    else if (element === 'lightning') w = 'zap';
+    else if (element === 'frost') w = pick(['shink', 'crash']);
+    else if (element === 'nature') w = pick(['splat', 'slurp']);
+    else if (id === 'skeleton') w = 'crunch';
+    else if (id === 'knight' || id === 'royal_guard' || id === 'king_captain' || id === 'black_knight') w = 'clang';
+    else if (id === 'imp') w = pick(['poof', 'pop']);
+    else w = pick(['pow', 'bam', 'wham', 'kapow', 'smash', 'whack', 'thwack', 'smack']);
+    this.comic.word(w, e.x, e.y - e.radius, e.def.boss ? 2.2 : big ? 1.3 : 1, !!e.def.boss);
+  }
 
   /** Soundtrack: the Mad King has his own theme, Eternal Chaos has its own, bosses get the boss track. */
   private musicFor(wave: number, boss: boolean): 'battle' | 'boss' | 'king' | 'chaos' {
@@ -1176,6 +1201,9 @@ export class GameScene extends Phaser.Scene implements World {
     this.gore.update(dt);
     this.spellFx.enabled = this.hdArt;
     this.spellFx.update(dt);
+    this.comic.enabled = this.hdArt;
+    this.comic.words = this.juice.enabled;
+    this.comic.update(dt);
     this.checkExtraLife();
     this.updateZoom(dt);
     if (this.player.alive && this.enemies.activeCount > 0) {

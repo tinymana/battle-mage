@@ -51,6 +51,10 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 
 **Tested:** `tests/e2e/arcade.mjs` (herd spawn, 1000/2000/3000 rescue chain, orc trample, witch hex, wave-clear party banner, combo tiers + KI pop + combo breaker, extra life at a score milestone, 360° aim on a fake non-standard pad, D-pad 8-way, animated score DOM).
 
+## v0.6.1 — KABOOM!
+- Comic hit words (comic_a/b sheets) and painted death bursts + remains (gore_bursts) via game/bursts.ts; words follow SCREEN EFFECTS, bursts follow BLOOD & GORE.
+- Banked art (art-src): props_barrels/nature/medieval/broken for destructible decor; classes_base/action (Wizard, Knight, Ranger, Necromancer, 8 dirs) for Phase 3 heroes and RACE mode.
+
 ## v0.6.0 — Spells with teeth
 - HD bolts (proj8, 8 facings + residual rotation), ground blasts (ground_fx) on impacts via game/spellfx.ts, HD barrels + debris.
 - PWA: generated service worker (scripts/sw-template.js), offline launch; music streams online only.

@@ -9,6 +9,7 @@
  * drawn to one Graphics; stains are pooled Images that fade to a floor tint.
  * Toggle with Options → BLOOD & GORE.
  */
+import { BurstRow, Remains } from './bursts';
 import Phaser from 'phaser';
 import { ARENA } from '../config/balance';
 import type { Element } from '../config/types';
@@ -105,6 +106,11 @@ const FLUID_OF: Record<string, Fluid> = {
   skeleton: 'bone', bone_pile: 'bone', imp: 'ichor', illusion: 'none',
 };
 
+/** Painted death bursts by monster: green goblinoids, shadowy casters, armour left behind by knights. */
+const SLIME_DEATH = new Set(['goblin', 'goblin_archer', 'orc', 'troll', 'goblin_king']);
+const DARK_DEATH = new Set(['imp', 'witch', 'grand_witch', 'necromancer', 'assassin', 'illusion']);
+const ARMORED = new Set(['knight', 'royal_guard', 'king_captain', 'black_knight']);
+
 const MAX_BITS = 800;
 const MAX_SPLATS = 220;
 const MAX_DROPS = 360;
@@ -146,6 +152,7 @@ export class GoreSystem {
   /** A kill: Smash TV burst. */
   kill(e: Enemy, element: Element | null, overkill = false): void {
     if (!this.enabled) return;
+    this.paintedDeath(e, element, overkill);
     const fluid = this.fluid(e);
     const p = this.w.player;
     let dx = e.x - p.x;
@@ -219,6 +226,42 @@ export class GoreSystem {
     return arr[Math.floor(Math.random() * arr.length)];
   }
 
+  /** Painted death burst by monster type, and what's left on the floor. */
+  private paintedDeath(e: Enemy, element: Element | null, overkill: boolean) {
+    const c = this.w.comic;
+    const id = e.def.id;
+    const size = (e.def.boss ? 3 : e.champion ? 1.8 : e.elite ? 1.4 : 1) * Math.max(0.8, e.radius / 7) * (overkill ? 1.2 : 1);
+    const cy = e.y - e.radius * 0.7;
+    if (element === 'frost' || e.frozenT > 0) return; // ice shatter has its own look
+    if (element === 'fire' || e.burnT > 0) {
+      c.burst(BurstRow.Meat, e.x, cy, size);
+      c.remain(Remains.Ash, e.x, e.y, size);
+      return;
+    }
+    if (id === 'dragon' || id === 'ancient_dragon' || e.def.boss) {
+      c.burst(BurstRow.Meat, e.x, cy, size);
+      c.remain(Math.random() < 0.5 ? Remains.Gore : Remains.Ribs, e.x, e.y, size);
+      return;
+    }
+    if (id === 'skeleton') {
+      c.burst(BurstRow.Bones, e.x, cy, size);
+      if (Math.random() < 0.5) c.remain(Remains.BonePile, e.x, e.y, size * 0.9);
+      return;
+    }
+    if (DARK_DEATH.has(id) || (id === 'mad_king' && e.phase === 3)) {
+      c.burst(BurstRow.Dark, e.x, cy, size);
+      return;
+    }
+    if (SLIME_DEATH.has(id)) {
+      c.burst(BurstRow.Slime, e.x, cy, size);
+      if (overkill && Math.random() < 0.5) c.remain(Remains.Ribs, e.x, e.y, size * 0.8);
+      return;
+    }
+    c.burst(BurstRow.Blood, e.x, cy, size);
+    if (ARMORED.has(id)) c.remain(Remains.Armor, e.x, e.y, size);
+    else if (overkill || Math.random() < 0.35) c.remain(Math.random() < 0.5 ? Remains.Meat : Remains.Gore, e.x, e.y, size * 0.85);
+  }
+
   /** A hi-res floor decal from the gore sheet (blood pools, spurts). */
   private hdDecal(name: string, x: number, y: number, scale: number, rot = (Math.random() - 0.5) * 0.5) {
     const img = this.recycle(this.splats, MAX_SPLATS, 'gore_hd');
@@ -274,7 +317,10 @@ export class GoreSystem {
 
   setEnabled(on: boolean): void {
     this.enabled = on;
-    if (!on) this.clear();
+    if (!on) {
+      this.clear();
+      this.w.comic.clear();
+    }
   }
 
   // ───────── sim ─────────

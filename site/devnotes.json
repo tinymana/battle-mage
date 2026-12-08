@@ -2,6 +2,25 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.6.1",
+      "date": "2026-12-07",
+      "title": "KABOOM!",
+      "items": [
+        {
+          "tag": "new",
+          "text": "Comic-book hit words pop on the big kills: BOOM! for fire, ZAP! for lightning, CLANG! on knights, CRUNCH! on skeletons, KABOOM! when a boss or a barrel goes up, and OOF! when you take a big hit."
+        },
+        {
+          "tag": "new",
+          "text": "Painted death explosions by monster: goblins and orcs burst in green slime, skeletons fly apart into bones, witches and imps vanish in shadow, and dragons go up in a meaty fireball."
+        },
+        {
+          "tag": "new",
+          "text": "Knights leave their armour on the floor, burnt monsters leave ash, and the big kills leave rib cages and gore behind."
+        }
+      ]
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-07",
       "title": "Spells with teeth",
