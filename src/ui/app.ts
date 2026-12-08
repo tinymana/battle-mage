@@ -27,6 +27,7 @@ import { commands, ui, type GameOverData, type HudState } from './bus';
 import { $, fmtNum, fmtTime, h, isTouchDevice } from './dom';
 import { SkillTreeView } from './skilltree';
 import { achievementToast, heroPicker, retroAchievements, towerBody } from './tower';
+import { padSetupBody } from './padSetup';
 import { TouchControls } from './touch';
 
 const SLOT_KEYS: Record<SlotId, string> = { primary: 'LMB', secondary: 'RMB', q: 'Q', e: 'E', ult: 'R' };
@@ -50,6 +51,7 @@ export class App {
     this.buildCallouts();
     this.buildMenu();
     setTimeout(() => retroAchievements(), 900);
+    this.watchPads();
     this.buildPause();
     this.buildRotate();
     this.applySettings(loadSave().settings);
@@ -835,6 +837,22 @@ export class App {
   }
 
   // ───────── secondary screens ─────────
+  private openPadSetup(auto = false) {
+    this.modal('padsetup', 'CONTROLLER SETUP', padSetupBody(this.input, auto));
+  }
+
+  /** A controller with an unusual layout: offer setup once (on the menu), or point to it mid-run. */
+  private padPrompted = new Set<string>();
+  private watchPads() {
+    window.addEventListener('gamepadconnected', (e) => {
+      const pad = (e as GamepadEvent).gamepad;
+      if (!pad || !this.input.needsSetup(pad) || this.padPrompted.has(pad.id)) return;
+      this.padPrompted.add(pad.id);
+      if (this.game.scene.isActive('game') || this.game.scene.isActive('guest')) this.callout('NEW CONTROLLER: CHECK OPTIONS > CONTROLLER SETUP', 'info');
+      else this.openPadSetup(true);
+    });
+  }
+
   private openOptions() {
     const save = loadSave();
     const s = save.settings;
@@ -892,6 +910,7 @@ export class App {
           h('div', {}, h('b', {}, 'CONTROLLER'), ' left stick move · right stick aim + fire · RT primary · LT secondary · A dash · X/Y abilities · B ultimate · LB/RB unleash · START pause'),
         ),
         h('div', { class: 'row', style: 'margin-top:10px' },
+          h('button', { class: 'px-btn small', id: 'btn-controller', onclick: () => this.openPadSetup() }, 'CONTROLLER SETUP'),
           h('button', { class: 'px-btn small', onclick: () => this.goFullscreen() }, 'FULLSCREEN'),
           h('button', { class: 'px-btn small danger', onclick: () => {
             if (confirm('Erase all records, essence and settings?')) {

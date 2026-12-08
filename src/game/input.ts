@@ -18,6 +18,38 @@ export interface InputFrame {
 }
 
 const DEADZONE = 0.18;
+const PAD_KEY = 'battle-mage.pads';
+
+/** A player-made right-stick setup: axis indices and whether each is reversed. */
+export interface PadMap {
+  rx: number;
+  ry: number;
+  ix: boolean;
+  iy: boolean;
+}
+
+interface AxisSeen {
+  /** Value when first seen: sticks rest near 0 at connect time, released triggers at -1. */
+  first: number;
+  lo: boolean;
+  hi: boolean;
+  /** Consecutive frames near 0 / pinned at -1. */
+  zeroRun: number;
+  lowRun: number;
+  /** Confirmed: went both ways, then settled back at 0 for a while. */
+  stick: boolean;
+  /** Confirmed: rests at -1, or reads outside -1..1 (a hat switch). */
+  trigger: boolean;
+}
+
+function loadPadMaps(): Record<string, PadMap> {
+  try {
+    const d = JSON.parse(localStorage.getItem(PAD_KEY) || '{}');
+    return d && typeof d === 'object' ? d : {};
+  } catch {
+    return {};
+  }
+}
 const FIRE_THRESHOLD = 0.32;
 
 export class InputManager {
@@ -28,29 +60,95 @@ export class InputManager {
   private touchAim = { x: 0, y: 0, active: false };
   private touchSecondary = false;
   private padPrev: boolean[] = [];
-  /** Resting value of each axis per pad (to spot triggers / hat axes on non-standard pads). */
-  private padRest = new Map<string, number[]>();
+
+  /** Right-stick axes the player set up for a controller (by controller id), from CONTROLLER SETUP. */
+  private padMaps: Record<string, PadMap> = loadPadMaps();
+  /** What each axis has done so far, per controller: the live way to tell sticks from triggers. */
+  private padSeen = new Map<string, AxisSeen[]>();
 
   /**
-   * Which axes are the right stick? The W3C "standard" mapping says 2/3, but
-   * plenty of pads report a non-standard layout: PlayStation / DirectInput
-   * pads use 2/5 (3 and 4 are the triggers), XInput pads in Firefox use 3/4
-   * (2 and 5 are triggers). Triggers rest at -1 and hats rest outside the
-   * stick range, so we pick the first two axes past the left stick that rest
-   * near zero.
+   * Which axes are the right stick? The W3C "standard" mapping says 2/3 and that's reliable. Other pads
+   * vary: PlayStation / DirectInput pads use 2/5 (3 and 4 are the triggers), XInput pads in Firefox use
+   * 3/4, generic pads 2/3. Worse, triggers often read 0 until first pulled, so they look like a resting
+   * stick. Order of trust: the player's own setup, the standard mapping, axes seen moving like a stick
+   * (both ways around a resting 0), then a guess from the usual layouts.
    */
   rightStickAxes(pad: Gamepad): [number, number] {
+    const map = this.padMaps[pad.id];
+    if (map) return [map.rx, map.ry];
     if (pad.mapping === 'standard' || pad.axes.length <= 4) return [2, 3];
-    let rest = this.padRest.get(pad.id);
-    if (!rest || rest.length !== pad.axes.length) {
-      rest = pad.axes.map((v) => v);
-      this.padRest.set(pad.id, rest);
-    }
+    const seen = this.seenFor(pad);
     const sticks: number[] = [];
-    for (let i = 2; i < pad.axes.length && sticks.length < 2; i++) if (Math.abs(rest[i]) < 0.5) sticks.push(i);
-    if (sticks.length < 2) return [2, 3];
-    return [sticks[0], sticks[1]];
+    for (let i = 2; i < pad.axes.length; i++) if (seen[i]?.stick) sticks.push(i);
+    if (sticks.length >= 2) return [sticks[0], sticks[1]];
+    const trig = (i: number) => !seen[i] || seen[i].trigger;
+    const layouts: [number, number][] = pad.axes.length >= 6 ? [[2, 5], [3, 4], [2, 3]] : [[2, 3], [3, 4]];
+    // A confirmed stick axis picks its layout; otherwise skip layouts that use a confirmed trigger.
+    if (sticks.length === 1) {
+      const hit = layouts.find(([a, b]) => (a === sticks[0] || b === sticks[0]) && !trig(a) && !trig(b));
+      if (hit) return hit;
+    }
+    return layouts.find(([a, b]) => !trig(a) && !trig(b)) ?? layouts[0];
   }
+
+  private seenFor(pad: Gamepad): AxisSeen[] {
+    let seen = this.padSeen.get(pad.id);
+    if (!seen || seen.length !== pad.axes.length) {
+      seen = pad.axes.map((v) => ({ first: v, lo: false, hi: false, zeroRun: 0, lowRun: 0, stick: false, trigger: Math.abs(v) > 1.05 || v < -0.9 }));
+      this.padSeen.set(pad.id, seen);
+    }
+    return seen;
+  }
+
+  /** Track how every axis behaves (cheap: a few compares per axis per frame). */
+  private watchAxes(pad: Gamepad) {
+    const seen = this.seenFor(pad);
+    pad.axes.forEach((v, i) => {
+      const a = seen[i];
+      if (Math.abs(v) > 1.05) {
+        a.trigger = true; // hat switch
+        return;
+      }
+      if (v < -0.55) a.lo = true;
+      if (v > 0.55) a.hi = true;
+      a.zeroRun = Math.abs(v) < 0.12 ? a.zeroRun + 1 : 0;
+      a.lowRun = v < -0.9 ? a.lowRun + 1 : 0;
+      // A stick goes both ways and comes back to rest at 0; a pulled trigger comes back to -1.
+      if (a.lo && a.hi && a.zeroRun >= 20) {
+        a.stick = true;
+        a.trigger = false;
+      }
+      if (!a.stick && a.hi && a.lowRun >= 45) a.trigger = true;
+    });
+  }
+
+  /** Save the player's right-stick setup for this controller. */
+  setPadMap(id: string, map: PadMap | null) {
+    if (map) this.padMaps[id] = map;
+    else delete this.padMaps[id];
+    try {
+      localStorage.setItem(PAD_KEY, JSON.stringify(this.padMaps));
+    } catch {
+      /* storage blocked */
+    }
+  }
+
+  padMapFor(id: string): PadMap | undefined {
+    return this.padMaps[id];
+  }
+
+  /** First connected controller (for the setup screen). */
+  firstPad(): Gamepad | null {
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const p of pads) if (p && p.connected) return p;
+    return null;
+  }
+
+  /** A non-standard controller with no setup yet: worth offering CONTROLLER SETUP. */
+  needsSetup(pad: Gamepad): boolean {
+    return pad.mapping !== 'standard' && pad.axes.length > 4 && !this.padMaps[pad.id];
+  }
+
   private lastAim = { x: 1, y: 0 };
   source: InputFrame['source'] = 'keyboard';
   enabled = true;
@@ -203,9 +301,11 @@ export class InputManager {
       if (!pad || !pad.connected) continue;
       const lx = pad.axes[0] ?? 0;
       const ly = pad.axes[1] ?? 0;
+      this.watchAxes(pad);
       const [ax2, ay2] = this.rightStickAxes(pad);
-      const rx = pad.axes[ax2] ?? 0;
-      const ry = pad.axes[ay2] ?? 0;
+      const map = this.padMaps[pad.id];
+      const rx = (pad.axes[ax2] ?? 0) * (map?.ix ? -1 : 1);
+      const ry = (pad.axes[ay2] ?? 0) * (map?.iy ? -1 : 1);
       const lm = Math.hypot(lx, ly);
       const rm = Math.hypot(rx, ry);
       const btn = (i: number) => !!pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.4);
