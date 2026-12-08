@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { applyHd, dir8, POSE_DODGE, POSE_HIT } from '../art/hd';
 import { drawAnimalBar } from '../game/livestock';
 import { audio, type AnnouncerKey, type MusicTrack, type SfxName } from '../audio/audio';
-import { ARENA, RENDER_SCALE } from '../config/balance';
+import { ARENA } from '../config/balance';
+import { renderScale } from '../core/quality';
 import { ENEMIES } from '../config/enemies';
 import type { Element } from '../config/types';
 import { ComicFx } from '../game/bursts';
@@ -99,7 +100,7 @@ export class GuestScene extends Phaser.Scene {
 
   create(): void {
     this.hdArt = loadSave().settings.hdArt;
-    this.cameras.main.setOrigin(0, 0).setZoom(RENDER_SCALE).setScroll(0, 0);
+    this.cameras.main.setOrigin(0, 0).setZoom(renderScale()).setScroll(0, 0);
     this.bg = this.add.image(0, 0, 'arena_goblin_forest').setOrigin(0).setDepth(-100);
     this.fx = new Fx(this);
     this.comic = new ComicFx(this);

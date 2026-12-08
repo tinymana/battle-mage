@@ -28,6 +28,7 @@ import { $, fmtNum, fmtTime, h, isTouchDevice } from './dom';
 import { SkillTreeView } from './skilltree';
 import { achievementToast, heroPicker, retroAchievements, towerBody } from './tower';
 import { padSetupBody } from './padSetup';
+import { applySetting, renderScale, type GraphicsSetting } from '../core/quality';
 import { TouchControls } from './touch';
 
 const SLOT_KEYS: Record<SlotId, string> = { primary: 'LMB', secondary: 'RMB', q: 'Q', e: 'E', ult: 'R' };
@@ -904,6 +905,20 @@ export class App {
         toggle('BLOOD & GORE', 'gore'),
         toggle('SCREEN EFFECTS', 'screenFx'),
         toggle('SHOW FPS', 'showFps'),
+        (() => {
+          const sel = h('select', { class: 'opt-select', id: 'opt-graphics' },
+            ...([['auto', 'AUTO'], ['high', 'HIGH (4X)'], ['balanced', 'BALANCED (3X)'], ['performance', 'PERFORMANCE (2X)']] as const).map(([v, l]) => h('option', { value: v }, l))) as HTMLSelectElement;
+          sel.value = s.graphics;
+          const now = h('span', { class: 'tiny muted', id: 'opt-graphics-now' }, ` NOW ${renderScale()}X`);
+          sel.addEventListener('change', () => {
+            s.graphics = sel.value as GraphicsSetting;
+            commit();
+            applySetting(this.game, s.graphics);
+            now.textContent = ` NOW ${renderScale()}X`;
+            audio.sfx('ui_click');
+          });
+          return h('label', { class: 'opt' }, h('span', {}, 'GRAPHICS', now), sel);
+        })(),
         h('div', { class: 'controls-help', style: 'margin-top:10px' },
           h('div', {}, h('b', {}, 'MOBILE'), ' left thumb anywhere = move · right thumb anywhere = aim & auto-fire · DASH / 2ND / Q / E / ULT buttons · tap PANIC bar or UNLEASH when full'),
           h('div', {}, h('b', {}, 'KEYBOARD'), ' WASD move · mouse aim · LMB primary · RMB secondary · arrow keys 8-way fire · SPACE dash · Q/E abilities · R ultimate · F unleash · ESC pause'),

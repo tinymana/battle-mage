@@ -542,3 +542,4 @@ img[src*="assets/icons/"] { image-rendering: auto; }
 .pad-bar b.on { background: var(--gold); }
 .pad-bar::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #888; }
 .pad-bar.stick { border-color: var(--gold); }
+.opt-select { font-family: inherit; font-size: 8px; background: #120a22; color: var(--gold); border: 2px solid #5a3a8a; padding: 4px; }

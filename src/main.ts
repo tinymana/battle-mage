@@ -2,7 +2,9 @@ import '@fontsource/press-start-2p/400.css';
 import './ui/styles.css';
 import Phaser from 'phaser';
 import { audio } from './audio/audio';
-import { ARENA, RENDER_SCALE } from './config/balance';
+import { ARENA } from './config/balance';
+import { initialScale } from './core/quality';
+import { loadSave } from './core/save';
 import { InputManager } from './game/input';
 import { BootScene } from './scenes/BootScene';
 import { GuestScene } from './scenes/GuestScene';
@@ -11,6 +13,7 @@ import { App } from './ui/app';
 
 const root = document.getElementById('game-root')!;
 const input = new InputManager(root);
+const BOOT_SCALE = initialScale(loadSave().settings.graphics);
 
 try {
   audio.voiceAnnouncer = localStorage.getItem('battle-mage.voice') !== '0';
@@ -21,8 +24,8 @@ try {
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: root,
-  width: ARENA.width * RENDER_SCALE,
-  height: ARENA.height * RENDER_SCALE,
+  width: ARENA.width * BOOT_SCALE,
+  height: ARENA.height * BOOT_SCALE,
   backgroundColor: '#05030a',
   pixelArt: true,
   roundPixels: true,

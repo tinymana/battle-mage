@@ -13,7 +13,8 @@ import { CoopHost } from '../net/coopHost';
 import type { CoopSession } from '../net/coop';
 import { audio, type AnnouncerKey, type SfxName, type VoiceSlug } from '../audio/audio';
 import { torchPositions } from '../art/arena';
-import { ARENA, CURSE, DROPS, ESSENCE, PANIC, PLAYER, SCORING, xpToNext, RENDER_SCALE, RENDER_SCALE_FORCED } from '../config/balance';
+import { ARENA, CURSE, DROPS, ESSENCE, PANIC, PLAYER, SCORING, xpToNext } from '../config/balance';
+import { FrameWatch, renderScale } from '../core/quality';
 import { ENEMIES } from '../config/enemies';
 import { DISCIPLINES, SKILL_NODES } from '../config/skills';
 import { SPELLS } from '../config/spells';
@@ -202,7 +203,8 @@ export class GameScene extends Phaser.Scene implements World {
     }
     this.tele = this.add.graphics().setDepth(0);
     // Draw the 480x240 world at RENDER_SCALE x detail (camera zoom from the top-left).
-    this.cameras.main.setOrigin(0, 0).setZoom(RENDER_SCALE).setScroll(0, 0);
+    this.cameras.main.setOrigin(0, 0).setZoom(renderScale()).setScroll(0, 0);
+    this.frameWatch = new FrameWatch(this.game, () => loadSave().settings.graphics);
     this.fx = new Fx(this);
     this.gore = new GoreSystem(this);
     this.spellFx = new SpellFx(this);
@@ -1394,20 +1396,11 @@ export class GameScene extends Phaser.Scene implements World {
     return { scale: this.cameras.main.zoom, foes: this.enemies.list.filter((e) => e.active).length, objects: this.children.list.filter((c) => (c as Phaser.GameObjects.Image).visible).length };
   }
 
-  /** If the device can't keep up at full detail, drop to 2x once (world size never changes). */
-  private perf = { t: 0, frames: 0, done: RENDER_SCALE_FORCED || RENDER_SCALE <= 2 };
+  /** AUTO graphics: step render detail down a level if the device can't keep up (world size never changes). */
+  private frameWatch: FrameWatch | null = null;
   private watchPerformance(real: number) {
-    if (this.perf.done || this.runTime < 4 || document.hidden) return;
-    this.perf.t += real;
-    this.perf.frames++;
-    if (this.perf.t < 3) return;
-    const fps = this.perf.frames / this.perf.t;
-    this.perf.t = 0;
-    this.perf.frames = 0;
-    if (fps >= 40) return;
-    this.perf.done = true;
-    this.scale.resize(W * 2, H * 2);
-    this.cameras.main.setZoom(2);
+    if (this.runTime < 4 || document.hidden || this.paused || this.over) return;
+    this.frameWatch?.feed(real * 1000);
   }
 
   /** One simulation tick. */
@@ -1794,7 +1787,7 @@ export class GameScene extends Phaser.Scene implements World {
         return ok;
       },
     };
-    (window as unknown as { __BM: unknown }).__BM = this.debug ? { ...api, ...cheats } : api;
+    (window as unknown as { __BM: unknown }).__BM = this.debug ? { ...api, ...cheats, scene: this } : api;
   }
 
   /** Expose the last input frame (for tests). */

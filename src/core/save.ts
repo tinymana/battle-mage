@@ -22,6 +22,8 @@ export interface Settings {
   screenFx: boolean;
   /** Performance readout in the corner (for device testing). */
   showFps: boolean;
+  /** Render detail: auto (adapts to the device), high 4x, balanced 3x, performance 2x. */
+  graphics: 'auto' | 'high' | 'balanced' | 'performance';
 }
 
 export interface RunSummary {
@@ -101,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hdArt: true,
   screenFx: true,
   showFps: false,
+  graphics: 'auto',
 };
 
 export function emptyRecords(): Records {

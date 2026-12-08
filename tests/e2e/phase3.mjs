@@ -147,6 +147,24 @@ try {
   check('the Battle Mage dashes with his new dodge art', mageDodge);
   await wait(500);
   check('...and goes back to his normal sprite after', (await p2.evaluate(() => window.__BM.state().hd.player)) === 'hd_wizard');
+  // ── Graphics quality (no ?rs= pin): PERFORMANCE draws at 2x and new runs keep the camera matched ──
+  const p3 = await ctx.newPage();
+  p3.on('pageerror', (e) => errors.push(e.message));
+  await p3.goto(`http://localhost:${PORT}/?debug=1`);
+  await p3.waitForSelector('#btn-play', { timeout: 15000 });
+  await p3.click('text=OPTIONS');
+  await p3.selectOption('#opt-graphics', 'performance');
+  const cw = await p3.evaluate(() => document.querySelector('canvas').width);
+  check('Options > GRAPHICS: PERFORMANCE drops the canvas to 2x (960 px)', cw === 960, String(cw));
+  await p3.evaluate(() => document.querySelectorAll('.modal .close').forEach((b) => b.click()));
+  await p3.click('#btn-play');
+  await p3.click('#mode-standard');
+  await waitFor(p3, () => !!window.__BM && window.__BM.state().wave === 1, null, 15000);
+  const zoom = await p3.evaluate(() => window.__BM.scene.cameras.main.zoom);
+  check('...and a new run uses the matching 2x camera (whole arena visible)', zoom === 2, String(zoom));
+  const saved = await p3.evaluate(() => JSON.parse(localStorage.getItem('battle-mage.save')).settings.graphics);
+  check('...saved as the graphics setting', saved === 'performance', saved);
+  await p3.close();
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
 } catch (e) {

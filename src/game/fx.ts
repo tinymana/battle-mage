@@ -3,7 +3,6 @@
  * screen shake and flashes. Purely cosmetic randomness uses Math.random.
  */
 import Phaser from 'phaser';
-import { RENDER_SCALE } from '../config/balance';
 
 interface Particle {
   active: boolean;
@@ -19,11 +18,67 @@ interface Particle {
   sprite: Phaser.GameObjects.Image;
 }
 
+/** Floating combat text uses a bitmap font made from Press Start 2P at start-up. */
+const PX_FONT = 'pxfont';
+/** Glyph size in the font texture (the 8 px world font drawn at 4x for crisp hi-res). */
+const GLYPH = 32;
+const CELL_W = 36;
+const CELL_H = 40;
+const CHARS = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
+const PER_ROW = 16;
+
+function drawGlyphs(ctx: CanvasRenderingContext2D) {
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.font = `${GLYPH}px "Press Start 2P", monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#140c1c';
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < CHARS.length; i++) {
+    const x = (i % PER_ROW) * CELL_W + CELL_W / 2;
+    const y = Math.floor(i / PER_ROW) * CELL_H + CELL_H / 2 + 2;
+    ctx.strokeText(CHARS[i], x, y);
+    ctx.fillText(CHARS[i], x, y);
+  }
+}
+
+/** Build the bitmap font once per game (redrawn when the web font finishes loading). */
+function ensurePixelFont(scene: Phaser.Scene) {
+  if (scene.cache.bitmapFont.exists(PX_FONT)) return;
+  const tex = scene.textures.createCanvas(`${PX_FONT}_img`, CELL_W * PER_ROW, CELL_H * Math.ceil(CHARS.length / PER_ROW));
+  if (!tex) return;
+  drawGlyphs(tex.getContext());
+  tex.refresh();
+  tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+  const data = Phaser.GameObjects.RetroFont.Parse(scene, {
+    image: `${PX_FONT}_img`, width: CELL_W, height: CELL_H, chars: CHARS, charsPerRow: PER_ROW,
+    'spacing.x': 0, 'spacing.y': 0, 'offset.x': 0, 'offset.y': 0, lineSpacing: 0,
+  });
+  scene.cache.bitmapFont.add(PX_FONT, data);
+  const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+  if (fonts && !fonts.check(`${GLYPH}px "Press Start 2P"`)) {
+    fonts.load(`${GLYPH}px "Press Start 2P"`).then(() => {
+      drawGlyphs(tex.getContext());
+      tex.refresh();
+    }).catch(() => {});
+  }
+}
+
+function cssColor(c: string): number {
+  const m = /^#?([0-9a-f]{6})$/i.exec(c);
+  if (m) return parseInt(m[1], 16);
+  const s = /^#?([0-9a-f]{3})$/i.exec(c);
+  if (s) return parseInt(s[1].split('').map((ch) => ch + ch).join(''), 16);
+  return 0xffffff;
+}
+
 interface FloatText {
   active: boolean;
   t: number;
   vy: number;
-  obj: Phaser.GameObjects.Text;
+  obj: Phaser.GameObjects.BitmapText;
 }
 
 interface Arc {
@@ -55,12 +110,9 @@ export class Fx {
       this.parts.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, drag: 0, grav: 0, size: 1, sprite });
     }
     for (let i = 0; i < MAX_TEXTS; i++) {
-      const obj = scene.add
-        .text(0, 0, '', { fontFamily: '"Press Start 2P", monospace', fontSize: '8px', color: '#ffffff', stroke: '#140c1c', strokeThickness: 2 })
-        .setOrigin(0.5)
-        .setDepth(9000)
-        .setVisible(false)
-        .setResolution(RENDER_SCALE);
+      // Bitmap font: drawn once, so a new number costs no text rendering or texture upload.
+      ensurePixelFont(scene);
+      const obj = scene.add.bitmapText(0, 0, PX_FONT, '').setOrigin(0.5).setDepth(9000).setVisible(false).setLetterSpacing(-5);
       this.texts.push({ active: false, t: 0, vy: 0, obj });
     }
     this.arcGfx = scene.add.graphics().setDepth(6000).setBlendMode(Phaser.BlendModes.ADD);
@@ -113,12 +165,11 @@ export class Fx {
     t.vy = big ? -18 : -30;
     t.obj
       .setText(str)
-      .setColor(color)
-      .setFontSize(big ? 12 : 8)
+      .setTint(cssColor(color))
       .setPosition(x + (Math.random() - 0.5) * 6, y)
       .setVisible(true)
       .setAlpha(1)
-      .setScale(big ? 1.2 : 1);
+      .setScale((big ? 12 * 1.2 : 8) / GLYPH);
   }
 
   /** Jagged lightning between two points. */

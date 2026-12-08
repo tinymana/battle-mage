@@ -7,6 +7,14 @@
       "title": "The Wizard Tower",
       "items": [
         {
+          "tag": "improved",
+          "text": "Phone performance: new OPTIONS > GRAPHICS (AUTO, HIGH 4x, BALANCED 3x, PERFORMANCE 2x). AUTO starts at full detail and steps down one level at a time when the frame rate dips, and remembers what suits your device. Floating combat text now uses a pre-drawn pixel font, so busy fights don't stutter while drawing numbers."
+        },
+        {
+          "tag": "fix",
+          "text": "After the game lowered its resolution for performance, the next run could zoom in on one corner of the arena. Fixed."
+        },
+        {
           "tag": "fix",
           "text": "Controllers: the right stick now aims in every direction on controllers that don't use the standard layout (some Xbox-style, PlayStation and generic pads only aimed left and right). The game learns which axes are the stick as you play, and the new OPTIONS > CONTROLLER SETUP lets you set it in two pushes, with a live arrow to check."
         },
