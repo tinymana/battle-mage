@@ -172,7 +172,7 @@ export class App {
       col,
       h('div', { class: 'tagline' }, 'SURVIVE THE HORDES', h('br'), 'LEVEL YOUR MAGIC', h('br'), 'DEFEAT THE KING'),
       h('div', { class: 'studio' }, 'TINY MANA STUDIOS'),
-      h('div', { class: 'version' }, `v${__APP_VERSION__} · THE KING'S WAR`),
+      h('div', { class: 'version' }, `v${__APP_VERSION__} · STARFALL`),
     );
     document.body.append(menu);
     this.screens.menu = menu;

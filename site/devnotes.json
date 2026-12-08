@@ -8,6 +8,10 @@
       "items": [
         {
           "tag": "new",
+          "text": "New name, new look: the game is now BATTLE MAGE: STARFALL, with fresh title art on the main menu, a clean emblem logo and new share images."
+        },
+        {
+          "tag": "new",
           "text": "Painted HUD: an ornate health and mana frame, a bat-winged boss bar, gold spell slots and a coin for gold, all from the new UI art."
         },
         {
