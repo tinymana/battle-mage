@@ -221,6 +221,23 @@ def from_walk(chars, name, key):
     chars[key] = c
 
 
+# monsters_core: 4 monsters x (idle row, attack row), 8 columns. No back views are drawn: column 4 is used for north.
+MONSTER_ROWS = {'goblin': 0, 'skeleton': 2, 'orc': 4}
+MONSTER_COLS = [4, 3, 2, 1, 0, 5, 6, 7]  # our facings N, NE, E, SE, S, SW, W, NW -> sheet column
+ATTACK_KEYS = set(MONSTER_ROWS)
+
+
+def from_monsters(chars):
+    a, rb, cb = grid(os.path.join(SRC, 'monsters_core.jpg'), 8, 8)
+    for key, row in MONSTER_ROWS.items():
+        c = Char(key)
+        for d, col in enumerate(MONSTER_COLS):
+            idle = cut(a, *rb[row], *cb[col])
+            atk = cut(a, *rb[row + 1], *cb[col])
+            c.dirs[d] = [(idle, *anchor(idle)), (atk, *anchor(atk))]
+        chars[key] = c
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     chars = {}
@@ -233,9 +250,12 @@ def main():
     for name, key in [('knight', 'knight'), ('king_corrupt', 'mad_king_corrupt'), ('wolf', 'wolf'), ('cow', 'cow'), ('chicken', 'chicken')]:
         from_walk(chars, name, key)
     chars['knight'].poses = []  # walking knight is a different design from the pose sheet
+    from_monsters(chars)  # goblin, skeleton, orc: 8-way idle + 8-way attack
     meta = {}
     for key in sorted(chars):
         meta[key] = chars[key].build()
+        if key in ATTACK_KEYS:
+            meta[key]['attack'] = 1  # column 1 of each facing is the attack frame, not a walk cycle
         m = meta[key]
         print(f"{key:18s} {m['cols']}x{m['rows']} cells {m['cw']}x{m['ch']}  frames {m['frames']} poses {m['poses']}")
     with open(os.path.join(OUT, 'hd.json'), 'w') as f:
@@ -510,3 +530,54 @@ def comics():
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'comics':
     comics()
+
+
+# ───────── pickups ─────────
+PICKUP_CELLS = [  # name, sheet, row, col
+    ('heart', 'items_loot', 0, 0), ('coin', 'items_loot', 1, 0),
+    ('xp_blue', 'items_pickups', 1, 1), ('xp_purple', 'items_loot', 3, 3), ('xp_gold', 'items_pickups', 1, 0),
+    ('chest_common', 'items_loot', 5, 0), ('chest_rare', 'items_loot', 5, 1), ('chest_epic', 'items_pickups', 5, 4),
+    ('chest_legendary', 'items_loot', 5, 2), ('chest_mythic', 'items_pickups', 5, 6),
+]
+
+
+def pickups():
+    grids = {}
+    cells = []
+    for name, sheet, r, c in PICKUP_CELLS:
+        if sheet not in grids:
+            grids[sheet] = grid(os.path.join(SRC, f'{sheet}.jpg'), 6, 8)
+        a, rb, cb = grids[sheet]
+        cells.append(cut(a, *rb[r], *cb[c]))
+    pack(cells, 64, 64).save(os.path.join(OUT, 'pickups.png'), optimize=True)
+    with open(os.path.join(OUT, 'pickups.json'), 'w') as f:
+        json.dump({'cell': 64, 'names': [n for n, *_ in PICKUP_CELLS]}, f)
+    print('pickups', len(cells))
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'pickups':
+    pickups()
+
+
+# ───────── the King's balcony ─────────
+# king_balcony: 2 x 4. idle, shout, point, pound | scepter up, scepter strike, hurt, defeated.
+KING_POSES = ['idle', 'shout', 'point', 'pound', 'scepter', 'strike', 'hurt', 'defeated']
+
+
+def king_balcony():
+    a, rb, cb = grid(os.path.join(SRC, 'king_balcony.jpg'), 2, 4)
+    cells = [cut(a, *rb[r], *cb[c]) for r in range(2) for c in range(4)]
+    # Shared scale so the balcony doesn't change size between poses: fit the widest pose.
+    crops = [im.crop(bbox(im)) for im in cells]
+    s = min(184 / max(im.width for im in crops), 176 / max(im.height for im in crops))
+    cw, ch = 192, 184
+    sheet = Image.new('RGBA', (cw * len(crops), ch), (0, 0, 0, 0))
+    for i, im in enumerate(crops):
+        im = soft(im, (round(im.width * s), round(im.height * s)))
+        sheet.alpha_composite(im, (i * cw + (cw - im.width) // 2, ch - 2 - im.height))
+    sheet.save(os.path.join(OUT, 'king_balcony.png'), optimize=True)
+    print('king balcony', sheet.size)
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'king':
+    king_balcony()

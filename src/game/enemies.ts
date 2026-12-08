@@ -704,6 +704,10 @@ export class EnemySystem {
     else if (st === 'cast' || st === 'summon' || st === 'raise') pose = Pose.Special1;
     else if (st.startsWith('cast') || st === 'beams' || st === 'rain' || st === 'shadow') pose = Pose.Special2;
     else if (st === 'breath' || st === 'transform' || st === 'enrage' || st === 'reveal') pose = Pose.Special3;
+    // Melee monsters swing when they're on top of the wizard (most attack by contact, with no wind-up state).
+    if (pose < 0 && e.def.behavior !== 'archer' && e.def.behavior !== 'witch' && !e.def.boss && Math.hypot(pdx, pdy) < e.radius + 14) {
+      pose = Math.floor(e.animT * 4) % 2 ? Pose.Attack1 : Pose.Attack2;
+    }
     const res = applyHd(s, key, { dir, moving, t: e.animT, pose, west: e.facing < 0 }, 1, this.w.hdArt);
     return res ? { bob: res.bob, scale: m.scale } : null;
   }

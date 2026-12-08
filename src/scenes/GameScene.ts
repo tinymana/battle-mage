@@ -6,6 +6,8 @@ import Phaser from 'phaser';
 import { applyHd, dir8, Pose } from '../art/hd';
 import { SpellFx } from '../game/spellfx';
 import { ComicFx, type ComicWord } from '../game/bursts';
+import PICKUPS_META from '../../public/assets/hd/pickups.json';
+import { KingBalcony } from '../game/king';
 import { audio, type AnnouncerKey, type SfxName, type VoiceSlug } from '../audio/audio';
 import { torchPositions } from '../art/arena';
 import { ARENA, CURSE, DROPS, ESSENCE, PANIC, PLAYER, SCORING, xpToNext, RENDER_SCALE, RENDER_SCALE_FORCED } from '../config/balance';
@@ -41,6 +43,8 @@ const WX = ARENA.wallX;
 const WT = ARENA.wallTop;
 const WB = ARENA.wallBottom;
 const MAX_PICKUPS = 320;
+const PICKUP_FRAME = Object.fromEntries(PICKUPS_META.names.map((n, i) => [n, i])) as Record<string, number>;
+const CHEST_OF: Record<string, string> = { common: 'common', uncommon: 'common', rare: 'rare', epic: 'epic', legendary: 'legendary', mythic: 'mythic' };
 
 export interface GameStartData {
   mode: 'standard' | 'daily';
@@ -63,6 +67,7 @@ export class GameScene extends Phaser.Scene implements World {
   gore!: GoreSystem;
   spellFx!: SpellFx;
   comic!: ComicFx;
+  king!: KingBalcony;
   juice!: Juice;
   private rescueChain = 0;
   lives = SCORING.startLives;
@@ -168,6 +173,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.gore = new GoreSystem(this);
     this.spellFx = new SpellFx(this);
     this.comic = new ComicFx(this);
+    this.king = new KingBalcony(this);
     this.gore.enabled = loadSave().settings.gore;
     this.hdArt = loadSave().settings.hdArt;
     this.juice = new Juice(this);
@@ -330,6 +336,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.fx.text(p.x, p.y - 24, `-${Math.round(dmg)}`, '#ff5a5a');
     this.gore.playerHit(p.x, p.y, fromX, fromY, dmg);
     if (dmg >= 15) this.comic.word('oof', p.x, p.y - 8, 1.1);
+    this.king.react('point', 1.3);
     this.juice.flash('red', 0.18);
     this.juice.kick(0.22);
     this.juice.stop(35);
@@ -363,6 +370,7 @@ export class GameScene extends Phaser.Scene implements World {
     const overkill = e.hp < -e.maxHp * 0.6;
     this.fx.shake(0.8 + Math.min(2.5, this.streak / 35));
     if (def.boss) {
+      this.king.react('hurt', 2.4, true);
       this.juice.stop(280);
       this.juice.kick(1.2);
       this.juice.flash('gold', 0.3);
@@ -441,6 +449,9 @@ export class GameScene extends Phaser.Scene implements World {
     const toKing = KING_WAVE - def.wave;
     const sub = def.wave === KING_WAVE ? 'THE MAD KING AWAITS' : def.wave > KING_WAVE ? 'ETERNAL CHAOS' : newArena ? `${ARENA_NAMES[def.arena]} · ${def.title}` : def.boss ? def.title : def.wave > CAMPAIGN_FINAL_WAVE ? `${def.title} · ${toKing} to the King` : def.title;
     ui.emit('banner', { title: `WAVE ${def.wave}`, subtitle: sub, boss: !!def.boss, party: !def.boss });
+    this.king.setArena(def.arena);
+    this.king.setHidden(def.wave >= KING_WAVE);
+    this.king.react(def.boss ? 'scepter' : Math.random() < 0.5 ? 'shout' : 'point', def.boss ? 3.5 : 2.6, true);
     this.rescueChain = 0;
     if (def.wave > 1) this.sfx('wave_start');
     const herd = livestockFor(def.wave, def.cadence);
@@ -542,6 +553,7 @@ export class GameScene extends Phaser.Scene implements World {
       this.fx.ring(p.x, p.y - 6, 30 + this.comboTier * 3, cols[this.comboTier % cols.length], 0.35);
       this.sfx('combo');
       ui.emit('comboTier', { name, hits: this.streak, level: this.comboTier });
+      if (this.comboTier >= 3) this.king.react('pound', 1.6);
       this.juice.kick(0.35);
       this.juice.flash('gold', 0.1);
       if (this.runTime - this.lastComboAnnounceT > 1.4) {
@@ -855,6 +867,7 @@ export class GameScene extends Phaser.Scene implements World {
   /** Spend a spare life: back on your feet with a shockwave, the rescue bonus resets. */
   private useLife() {
     const p = this.player;
+    this.king.react('strike', 2.2, true);
     this.juice.stop(220);
     this.juice.kick(1.1);
     this.juice.flash('white', 0.3);
@@ -989,7 +1002,13 @@ export class GameScene extends Phaser.Scene implements World {
     const s = pop * (0.3 + Math.random() * 0.7);
     Object.assign(pk, { active: true, kind, x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, value, life: kind === 'item' ? 999 : DROPS.crystalLifetime, magnet: kind !== 'item' && this.waves.phase === 'recovery', bob: Math.random() * 6, item });
     const tex = kind === 'item' && item ? `i_${item.slot}` : kind === 'gold' ? 'coin' : kind === 'heart' ? 'heart' : value >= 10 ? 'crystal_gold' : value >= 5 ? 'crystal_purple' : 'crystal_blue';
-    pk.sprite.setTexture(tex).setVisible(true).setAlpha(1).setPosition(x, y).clearTint();
+    pk.sprite.setTexture(tex).setVisible(true).setAlpha(1).setPosition(x, y).clearTint().setScale(1);
+    // Painted pickups: hearts, coins, gems for XP, and gear drops as a treasure chest by rarity.
+    if (this.hdArt && this.textures.exists('hdpickups')) {
+      const [name, scale] =
+        kind === 'item' && item ? [`chest_${CHEST_OF[item.rarity]}`, 0.24] : kind === 'gold' ? ['coin', 0.13] : kind === 'heart' ? ['heart', 0.17] : value >= 10 ? ['xp_gold', 0.15] : value >= 5 ? ['xp_purple', 0.13] : ['xp_blue', 0.11];
+      pk.sprite.setTexture('hdpickups', PICKUP_FRAME[name]).setScale(scale);
+    }
     if (kind === 'item' && item) {
       this.fx.burst(x, y, RARITY[item.rarity].tint, 20, 80, 0.6);
       if (item.rarity === 'legendary' || item.rarity === 'mythic') {
@@ -1204,6 +1223,8 @@ export class GameScene extends Phaser.Scene implements World {
     this.comic.enabled = this.hdArt;
     this.comic.words = this.juice.enabled;
     this.comic.update(dt);
+    this.king.enabled = this.hdArt;
+    this.king.update(dt);
     this.checkExtraLife();
     this.updateZoom(dt);
     if (this.player.alive && this.enemies.activeCount > 0) {

@@ -60,14 +60,15 @@
   "scale": 0.25
  },
  "goblin": {
-  "cols": 5,
-  "rows": 9,
-  "cw": 156,
-  "ch": 74,
-  "frames": 1,
-  "poses": 5,
-  "originY": 0.972972972972973,
-  "scale": 0.25
+  "cols": 2,
+  "rows": 8,
+  "cw": 146,
+  "ch": 67,
+  "frames": 2,
+  "poses": 0,
+  "originY": 0.9701492537313433,
+  "scale": 0.25,
+  "attack": 1
  },
  "goblin_archer": {
   "cols": 5,
@@ -160,14 +161,15 @@
   "scale": 0.25
  },
  "orc": {
-  "cols": 5,
-  "rows": 9,
-  "cw": 174,
-  "ch": 105,
-  "frames": 1,
-  "poses": 5,
-  "originY": 0.9809523809523809,
-  "scale": 0.25
+  "cols": 2,
+  "rows": 8,
+  "cw": 162,
+  "ch": 91,
+  "frames": 2,
+  "poses": 0,
+  "originY": 0.978021978021978,
+  "scale": 0.25,
+  "attack": 1
  },
  "royal_archer": {
   "cols": 5,
@@ -190,14 +192,15 @@
   "scale": 0.25
  },
  "skeleton": {
-  "cols": 5,
-  "rows": 9,
-  "cw": 152,
-  "ch": 77,
-  "frames": 1,
-  "poses": 5,
-  "originY": 0.974025974025974,
-  "scale": 0.25
+  "cols": 2,
+  "rows": 8,
+  "cw": 108,
+  "ch": 70,
+  "frames": 2,
+  "poses": 0,
+  "originY": 0.9714285714285714,
+  "scale": 0.25,
+  "attack": 1
  },
  "troll": {
   "cols": 5,

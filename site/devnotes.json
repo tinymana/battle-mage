@@ -2,6 +2,25 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.6.2",
+      "date": "2026-12-07",
+      "title": "The King is watching",
+      "items": [
+        {
+          "tag": "new",
+          "text": "The Mad King watches from his balcony on the castle wall. He shouts as each wave begins, pounds the ledge when your combo gets big, raises his scepter for boss waves, flinches when a boss falls and laughs when you get hit."
+        },
+        {
+          "tag": "new",
+          "text": "Painted pickups: hearts, gold coins, and gems for XP. Gear drops as a treasure chest that shows its rarity, from a wooden chest up to the red-gold legendary one."
+        },
+        {
+          "tag": "improved",
+          "text": "Goblins, skeletons and orcs are redrawn with attacks in all 8 directions, and every melee monster swings at you up close."
+        }
+      ]
+    },
+    {
       "version": "0.6.1",
       "date": "2026-12-07",
       "title": "KABOOM!",

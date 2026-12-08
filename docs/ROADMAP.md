@@ -51,6 +51,10 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 
 **Tested:** `tests/e2e/arcade.mjs` (herd spawn, 1000/2000/3000 rescue chain, orc trample, witch hex, wave-clear party banner, combo tiers + KI pop + combo breaker, extra life at a score milestone, 360° aim on a fake non-standard pad, D-pad 8-way, animated score DOM).
 
+## v0.6.2 — The King is watching
+- King balcony heckler (game/king.ts) in stone arenas; HD pickups (pickups.png: hearts, coins, XP gems, rarity chests); goblin/skeleton/orc from monsters_core with 8-way attack frames (meta.attack); melee contact swing.
+- Banked (art-src): monsters_bosses/elites/wild/dark/crypt (20 new monsters), ui_frames, spawn_portals, traps, items_loot/pickups.
+
 ## v0.6.1 — KABOOM!
 - Comic hit words (comic_a/b sheets) and painted death bursts + remains (gore_bursts) via game/bursts.ts; words follow SCREEN EFFECTS, bursts follow BLOOD & GORE.
 - Banked art (art-src): props_barrels/nature/medieval/broken for destructible decor; classes_base/action (Wizard, Knight, Ranger, Necromancer, 8 dirs) for Phase 3 heroes and RACE mode.

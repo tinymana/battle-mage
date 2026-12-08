@@ -87,7 +87,10 @@ try {
   const gains = [];
   for (let i = 0; i < 3; i++) {
     const before = (await state(page)).score;
+    // Clear the field first so nothing tramples the animal before we reach it.
+    await page.evaluate(() => window.__BM.killAll && window.__BM.killAll());
     const a = (await state(page)).animals[0];
+    if (!a) break;
     await page.evaluate(({ x, y }) => window.__BM.tp(x, y), a);
     await waitFor(page, (n) => window.__BM.state().rescued >= n, i + 1, 3000);
     gains.push((await state(page)).score - before);

@@ -16,6 +16,8 @@ export interface HdMeta {
   poses: number;
   originY: number;
   scale: number;
+  /** 8-way attack art: column 1 of each facing is the attack frame (any pose shows it). */
+  attack?: number;
 }
 
 export const HD_META = HD_JSON as Record<string, HdMeta>;
@@ -47,7 +49,9 @@ export function loadHd(scene: Phaser.Scene): void {
     scene.load.spritesheet('hdbarrel', 'assets/hd/barrels.png', { frameWidth: 72, frameHeight: 72 });
     scene.load.spritesheet('hdcomic', 'assets/hd/comic.png', { frameWidth: 160, frameHeight: 112 });
     scene.load.spritesheet('hdbursts', 'assets/hd/gore_bursts.webp', { frameWidth: 128, frameHeight: 96 });
-    queued += 5;
+    scene.load.spritesheet('hdpickups', 'assets/hd/pickups.png', { frameWidth: 64, frameHeight: 64 });
+    scene.load.spritesheet('hdking', 'assets/hd/king_balcony.png', { frameWidth: 192, frameHeight: 184 });
+    queued += 7;
   }
   // Painted arenas (1920x960, shown at 1/4): floors fitted to ARENA.wallX/wallTop/wallBottom by scripts.
   for (const a of ARENA_ART) {
@@ -59,7 +63,7 @@ export function loadHd(scene: Phaser.Scene): void {
   if (!queued) return;
   scene.load.on(Phaser.Loader.Events.FILE_COMPLETE, (k: string) => {
     // Smooth filtering: the atlases are drawn at 4x and shown at 1/4, sometimes scaled for elites and bosses.
-    if (k.startsWith('hd_') || k.startsWith('arenahd_') || k === 'hdproj' || k === 'hdground' || k === 'hdcomic' || k === 'hdbursts') scene.textures.get(k).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    if (k.startsWith('hd_') || k.startsWith('arenahd_') || k === 'hdproj' || k === 'hdground' || k === 'hdcomic' || k === 'hdbursts' || k === 'hdpickups' || k === 'hdking') scene.textures.get(k).setFilter(Phaser.Textures.FilterMode.LINEAR);
   });
   scene.load.start();
 }
@@ -108,7 +112,15 @@ export function applyHd(s: Phaser.GameObjects.Sprite, key: string, st: HdState, 
   let frame: number;
   let flip = false;
   let res = NO_BOB;
-  if (st.pose >= 0 && m.poses > 0) {
+  if (m.attack) {
+    // Idle or attack, facing any of 8 ways; walking gets the procedural hop.
+    frame = st.dir * m.cols + (st.pose >= 0 ? 1 : 0);
+    if (st.moving && st.pose < 0) {
+      const ph = st.t * 13;
+      res = { bob: Math.abs(Math.sin(ph)) * 1.6 };
+      s.setAngle(Math.sin(ph) * 5);
+    } else s.setAngle(0);
+  } else if (st.pose >= 0 && m.poses > 0) {
     frame = 8 * m.cols + Math.min(st.pose, m.poses - 1);
     flip = st.west;
     s.setAngle(0);
