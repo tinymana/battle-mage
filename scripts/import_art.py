@@ -1213,3 +1213,39 @@ def medals():
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'medals':
     medals()
+
+
+PAD_ICONS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'ls', 'rs', 'dpad', 'menu']
+
+
+def pad_icons():
+    """pad_icons.jpg: 12 controller button icons in a row on magenta -> public/assets/ui/pad_<name>.png (48 px tall)."""
+    arr = np.asarray(Image.open(os.path.join(SRC, 'pad_icons.jpg')).convert('RGB'))
+    bg = np.median(np.concatenate([arr[:20].reshape(-1, 3), arr[-20:].reshape(-1, 3)]), axis=0)
+    k = key_distance(arr, bg)
+    fg = k[..., 3] > 60
+    cols = np.where(fg.sum(0) > 2)[0]
+    runs, start = [], cols[0]
+    for a, b in zip(cols, cols[1:]):
+        if b - a > 12:
+            runs.append((start, a)); start = b
+    runs.append((start, cols[-1]))
+    assert len(runs) == len(PAD_ICONS), (len(runs), runs)
+    for name, (x0, x1) in zip(PAD_ICONS, runs):
+        ys = np.where(fg[:, x0:x1 + 1].sum(1) > 0)[0]
+        sub = k[ys[0]:ys[-1] + 1, x0:x1 + 1].copy()
+        # Pixel art: hard alpha, and pull any leftover magenta out of the edge pixels.
+        sub[..., 3] = np.where(sub[..., 3] > 150, 255, 0)
+        rgb = sub[..., :3]
+        spill = np.minimum(rgb[..., 0], rgb[..., 2]) - rgb[..., 1]
+        mask = spill > 40
+        rgb[mask, 0] = np.minimum(rgb[mask, 0], rgb[mask, 1] + 40)
+        rgb[mask, 2] = np.minimum(rgb[mask, 2], rgb[mask, 1] + 40)
+        piece = Image.fromarray(sub.astype(np.uint8), 'RGBA')
+        piece = piece.resize((round(piece.width * 48 / piece.height), 48), Image.NEAREST)
+        piece.save(os.path.join(ROOT, 'public', 'assets', 'ui', f'pad_{name}.png'), optimize=True)
+    print('pad icons', len(runs))
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'pad_icons':
+    pad_icons()

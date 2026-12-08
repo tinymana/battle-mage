@@ -1,0 +1,31 @@
+// HUD with a controller: slot hints should show pad button icons.
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright-core';
+const server = spawn('npx', ['vite', 'preview', '--port', '4254', '--strictPort'], { stdio: 'ignore' });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await wait(1500);
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 640 } });
+await ctx.addInitScript(() => {
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false }));
+  window.__pad = { id: 'Xbox Wireless Controller', axes: [0, 0, 0, 0], buttons, mapping: 'standard' };
+  navigator.getGamepads = () => [{ id: window.__pad.id, index: 0, connected: true, mapping: 'standard', axes: window.__pad.axes, buttons, timestamp: performance.now() }];
+});
+const page = await ctx.newPage();
+await page.goto('http://localhost:4254/?debug=1&rs=2');
+await page.waitForSelector('#btn-play');
+await page.click('#btn-play');
+await page.click('#mode-standard');
+await page.waitForFunction(() => window.__BM && window.__BM.state().wave === 1, null, { timeout: 30000 });
+await page.evaluate(() => { window.__BM.god(true); window.__pad.axes[0] = 0.8; });
+await wait(600);
+await page.evaluate(() => { window.__pad.axes[0] = 0; });
+await wait(3000);
+const pad = await page.evaluate(() => document.body.classList.contains('padmode'));
+await page.screenshot({ path: '/tmp/shots/padhud.png' });
+console.log(JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.slot .key')].map((k) => { const i = k.querySelector('.pad-ic'); const r = i.getBoundingClientRect(); return { d: getComputedStyle(i).display, w: r.width, h: r.height, y: r.top, nat: i.naturalWidth }; }))));
+await page.keyboard.press('KeyW');
+await wait(300);
+const kb = await page.evaluate(() => document.body.classList.contains('padmode'));
+console.log(JSON.stringify({ padModeAfterStick: pad, padModeAfterKey: kb }));
+await browser.close(); server.kill();

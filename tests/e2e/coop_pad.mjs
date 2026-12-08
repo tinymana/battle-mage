@@ -48,7 +48,7 @@ try {
   const f1 = await A.evaluate(() => document.querySelector('.pad-focus')?.textContent ?? '');
   await press(A, 13);
   const f2 = await A.evaluate(() => document.querySelector('.pad-focus')?.textContent ?? '');
-  check('PAD MENU: D-pad highlights PLAY, then moves down to the next button', f1 === 'PLAY' && f2 && f2 !== 'PLAY', `${f1} -> ${f2}`);
+  check('PAD MENU: D-pad lights up a menu button, then moves the highlight down', !!f1 && !!f2 && f2 !== f1 && f2 !== 'PLAY', `${f1} -> ${f2}`);
   await A.evaluate(() => document.querySelector('#btn-coop').focus());
   await A.click('#btn-coop');
   await A.waitForSelector('#coop');

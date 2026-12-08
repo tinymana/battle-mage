@@ -56,6 +56,7 @@ try {
   let down = await push(page, 5, 1);
   let right = await push(page, 2, 1);
   check('PlayStation-style pad, untouched triggers: right stick aims UP', up.y < -0.9, JSON.stringify(up));
+  check('playing on a pad switches the HUD to controller button icons', await page.evaluate(() => document.body.classList.contains('padmode') && getComputedStyle(document.querySelector('.slot .key .pad-ic')).display !== 'none'));
   check('...DOWN', down.y > 0.9, JSON.stringify(down));
   check('...RIGHT', right.x > 0.9, JSON.stringify(right));
   // Pull both triggers once: they rest at -1 from then on (how Chrome reports them).

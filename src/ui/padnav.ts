@@ -11,6 +11,8 @@ const FIRST_REPEAT = 0.32;
 const REPEAT = 0.13;
 
 export interface PadNavHooks {
+  /** Any pad input at all (switches the UI to controller hints). */
+  onPad?(): void;
   /** B / back: close the top panel (or resume from pause). */
   back(): void;
 }
@@ -108,6 +110,7 @@ export function startPadNav(hooks: PadNavHooks): void {
       if (Math.abs(lx) > Math.abs(ly)) dx = Math.sign(lx);
       else dy = Math.sign(ly);
     }
+    if (dx || dy || pad.buttons.some((_, i) => btn(i))) hooks.onPad?.();
     const a = edge(0);
     const b = edge(1);
     for (let i = 0; i < pad.buttons.length; i++) prev[i] = btn(i);

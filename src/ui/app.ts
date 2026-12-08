@@ -35,6 +35,11 @@ import { applySetting, renderScale, type GraphicsSetting } from '../core/quality
 import { TouchControls } from './touch';
 
 const SLOT_KEYS: Record<SlotId, string> = { primary: 'LMB', secondary: 'RMB', q: 'Q', e: 'E', ult: 'R' };
+/** Controller button shown on each slot when playing on a pad (icons in public/assets/ui/pad_*.png). */
+const SLOT_PAD: Record<SlotId, string> = { primary: 'rt', secondary: 'lt', q: 'x', e: 'y', ult: 'b' };
+const padIcon = (name: string) => h('img', { class: 'pad-ic', src: `assets/ui/pad_${name}.png`, alt: name.toUpperCase() });
+/** A key hint that swaps to a controller icon in pad mode. */
+const keyHint = (key: string, pad: string) => [h('span', { class: 'kb' }, key), padIcon(pad)];
 
 export class App {
   private touch: TouchControls;
@@ -57,7 +62,9 @@ export class App {
     this.buildMenu();
     setTimeout(() => retroAchievements(), 900);
     this.watchPads();
+    this.trackPadMode();
     startPadNav({
+      onPad: () => this.setPadMode(true),
       back: () => {
         const pause = this.screens.pause;
         const top = [...document.querySelectorAll('.screen.dim:not(.hidden)')].pop() as HTMLElement | undefined;
@@ -312,7 +319,7 @@ export class App {
       ),
       h('div', { class: 'tiny muted' }, 'HERO'),
       picker,
-      h('div', { class: 'tiny muted' }, this.touchMode ? 'LEFT THUMB: MOVE · RIGHT THUMB: AIM + FIRE · buttons: dash & spells' : 'WASD MOVE · MOUSE AIM · LMB FIRE · ARROWS = 8-WAY FIRE · SPACE DASH · Q/E/R SPELLS · F UNLEASH'),
+      h('div', { class: 'tiny muted' }, this.touchMode ? 'LEFT THUMB: MOVE · RIGHT THUMB: AIM + FIRE · buttons: dash & spells' : this.padMode ? 'LEFT STICK MOVE · RIGHT STICK AIM + FIRE · A DASH · X/Y/B SPELLS · LB/RB UNLEASH' : 'WASD MOVE · MOUSE AIM · LMB FIRE · ARROWS = 8-WAY FIRE · SPACE DASH · Q/E/R SPELLS · F UNLEASH'),
     );
   }
 
@@ -430,11 +437,11 @@ export class App {
     r.boss = h('div', { class: 'boss-bar hidden' }, r.bossName, r.bossBar);
     r.spellbar = h('div', { class: 'spellbar' });
     for (const s of ['primary', 'secondary', 'q', 'e', 'ult'] as SlotId[]) {
-      const el = h('div', { class: 'slot', 'data-slot': s }, h('img', { alt: '' }), h('div', { class: 'cd' }), h('div', { class: 'key' }, SLOT_KEYS[s]));
+      const el = h('div', { class: 'slot', 'data-slot': s }, h('img', { alt: '' }), h('div', { class: 'cd' }), h('div', { class: 'key' }, ...keyHint(SLOT_KEYS[s], SLOT_PAD[s])));
       r[`slot_${s}`] = el;
       r.spellbar.append(el);
     }
-    const dashSlot = h('div', { class: 'slot' }, h('img', { alt: '', src: iconUrl('dash') }), h('div', { class: 'cd' }), h('div', { class: 'key' }, 'SPC'));
+    const dashSlot = h('div', { class: 'slot' }, h('img', { alt: '', src: iconUrl('dash') }), h('div', { class: 'cd' }), h('div', { class: 'key' }, ...keyHint('SPC', 'a')));
     r.slot_dash = dashSlot;
     r.spellbar.append(dashSlot);
     r.recText = h('div', {});
@@ -490,7 +497,7 @@ export class App {
     }
     this.text(r.wave, `WAVE ${s.wave}`);
     this.text(r.sub, s.recovery !== null ? `NEXT WAVE IN ${Math.ceil(s.recovery)}` : `FOES ${s.remaining} · ${fmtTime(s.time)}`);
-    this.setBar(r.panic, s.panic, s.panicMax, s.panicActive ? `UNLEASHED ${s.panicLeft.toFixed(1)}` : s.panic >= s.panicMax ? (this.touchMode ? 'TAP: UNLEASH!' : 'F: UNLEASH!') : 'PANIC');
+    this.setBar(r.panic, s.panic, s.panicMax, s.panicActive ? `UNLEASHED ${s.panicLeft.toFixed(1)}` : s.panic >= s.panicMax ? (this.touchMode ? 'TAP: UNLEASH!' : this.padMode ? 'LB/RB: UNLEASH!' : 'F: UNLEASH!') : 'PANIC');
     r.panic.classList.toggle('full', s.panic >= s.panicMax && !s.panicActive);
     r.panic.classList.toggle('active', s.panicActive);
     this.ticker.set(s.score);
@@ -948,6 +955,26 @@ export class App {
 
   /** A controller with an unusual layout: offer setup once (on the menu), or point to it mid-run. */
   private padPrompted = new Set<string>();
+  /** Controller in use: key hints switch to button icons (body.padmode); keyboard or mouse switches back. */
+  padMode = false;
+
+  setPadMode(on: boolean): void {
+    if (on === this.padMode) return;
+    this.padMode = on;
+    document.body.classList.toggle('padmode', on);
+  }
+
+  private trackPadMode() {
+    window.addEventListener('keydown', () => this.setPadMode(false), { capture: true });
+    window.addEventListener('pointerdown', () => this.setPadMode(false), { capture: true });
+    window.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (Math.abs(e.movementX) + Math.abs(e.movementY) > 3)) this.setPadMode(false); });
+    const tick = () => {
+      if (this.input.source === 'gamepad') this.setPadMode(true);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
   private watchPads() {
     window.addEventListener('gamepadconnected', (e) => {
       const pad = (e as GamepadEvent).gamepad;
