@@ -126,18 +126,29 @@ export interface WaveParams {
 
 const OPENING: Record<Cadence, number> = { standard: 0.4, heavy: 0.3, swarm: 0.5, ranged: 0.35, champion: 0.25, boss: 0.15, king: 0, chaos: 0.45 };
 
-export function waveParams(wave: number, cadence: Cadence = 'standard'): WaveParams {
+/**
+ * The difficulty curve (v1.0 retune: players out-scaled the old one, which only reached 1.5x enemy
+ * health by wave 40). Health rises on a gentle quadratic through the hand-built table (about 1.5x at
+ * wave 10, 2.3x at 20, 4.3x at 40) and keeps multiplying on each loop and into Eternal Chaos. Damage,
+ * speed, attack rate, spawn pace, head count and elite odds all climb from the start.
+ * Co-op crews (2-4 heroes) face tougher, bigger hordes: see CREW.
+ */
+export const CREW = { hpPerHero: 0.5, countPerHero: 0.3 };
+
+export function waveParams(wave: number, cadence: Cadence = 'standard', crew = 1): WaveParams {
   const w = Math.max(1, wave);
   const L = loopIndex(w);
   const chaos = Math.max(0, w - KING_WAVE);
+  const t = Math.min(w, TABLE_END) - 1;
+  const extra = Math.max(0, Math.min(4, crew) - 1);
   return {
-    hpMult: (1 + 0.014 * (Math.min(w, TABLE_END) - 1)) * (1 + 0.16 * L) * (1 + 0.05 * chaos),
-    speedMult: Math.min(1.55, 1 + 0.004 * (w - 1)),
-    damageMult: Math.min(3.2, 1 + 0.012 * (w - 1)),
-    attackRate: Math.min(1.8, 1 + 0.004 * (w - 1)),
-    intervalMult: Math.max(0.45, 1 - 0.003 * (w - 1)),
-    countMult: 1 + Math.min(0.6, 0.03 * L) + Math.min(1, 0.02 * chaos),
-    eliteChance: w <= 10 ? 0 : Math.min(0.4, 0.02 + 0.0025 * (w - 10)),
+    hpMult: (1 + 0.05 * t + 0.0009 * t * t) * (1 + 0.3 * L) * (1 + 0.06 * chaos) * (1 + CREW.hpPerHero * extra),
+    speedMult: Math.min(1.6, 1 + 0.006 * (w - 1)),
+    damageMult: Math.min(4, 1 + 0.022 * (w - 1)),
+    attackRate: Math.min(2, 1 + 0.008 * (w - 1)),
+    intervalMult: Math.max(0.4, 1 - 0.006 * (w - 1)),
+    countMult: (1 + Math.min(0.4, 0.01 * (w - 1)) + Math.min(0.6, 0.03 * L) + Math.min(1, 0.02 * chaos)) * (1 + CREW.countPerHero * extra),
+    eliteChance: w <= 4 ? 0 : Math.min(0.45, 0.03 + 0.005 * (w - 5)),
     opening: w === 1 ? 0.3 : OPENING[cadence],
   };
 }
@@ -220,13 +231,13 @@ const ENTRY: Partial<Record<EnemyId, { entry: EntryKind; burst: number; interval
 /** Never materialised inside the arena at wave start (they make an entrance). */
 const NO_OPENING = new Set<EnemyId>(['dragon', 'troll', 'royal_guard', 'king_captain', 'necromancer', 'witch']);
 
-function buildWave(wave: number, row: WaveRow, rng: Rng, arena: ArenaKey = row.arena): WaveDef {
-  const params = waveParams(wave, row.cadence);
+function buildWave(wave: number, row: WaveRow, rng: Rng, arena: ArenaKey = row.arena, crew = 1): WaveDef {
+  const params = waveParams(wave, row.cadence, crew);
   const opening: WaveDef['opening'] = [];
   const groups: SpawnGroup[] = [];
   let delay = 0;
   for (const [id, base] of Object.entries(row.roster) as [EnemyId, number][]) {
-    const count = Math.max(1, Math.round(base * (wave === row.row ? 1 : params.countMult)));
+    const count = Math.max(1, Math.round(base * params.countMult));
     const e = ENTRY[id] ?? { entry: 'edge' as EntryKind, burst: 4, interval: 3 };
     const open = NO_OPENING.has(id) ? 0 : Math.floor(count * params.opening);
     if (open > 0) opening.push({ enemy: id, count: open });
@@ -238,7 +249,8 @@ function buildWave(wave: number, row: WaveRow, rng: Rng, arena: ArenaKey = row.a
   }
   return {
     wave, row: row.row <= TABLE_END ? row.row : null, title: row.title, arena, cadence: row.cadence, boss: row.boss,
-    bossHp: (row.bossHp ?? 1) * params.hpMult,
+    // Bosses take three quarters of the health ramp, so late bosses stay a fight, not a sponge.
+    bossHp: (row.bossHp ?? 1) * (1 + (params.hpMult - 1) * 0.75),
     champions: row.champions ?? [], opening, groups, params, hpScale: params.hpMult, tint: waveTint(wave),
   };
 }
@@ -246,21 +258,22 @@ function buildWave(wave: number, row: WaveRow, rng: Rng, arena: ArenaKey = row.a
 const CHAOS_BOSSES: EnemyId[] = ['black_knight', 'ancient_dragon', 'grand_witch', 'goblin_king'];
 
 /** Eternal Chaos: two random rows smashed together, bosses every 10th wave. */
-function chaosWave(wave: number, rng: Rng): WaveDef {
+function chaosWave(wave: number, rng: Rng, crew = 1): WaveDef {
   const a = WAVE_TABLE[rng.int(10, TABLE_END - 1)];
   const b = WAVE_TABLE[rng.int(10, TABLE_END - 1)];
   const roster: Roster = {};
   for (const r of [a.roster, b.roster]) for (const [k, v] of Object.entries(r) as [EnemyId, number][]) roster[k] = Math.round(((roster[k] ?? 0) + v) * 0.75);
   const boss = wave % 10 === 0 ? rng.pick(CHAOS_BOSSES) : undefined;
   const row = R(wave, boss ? 'Eternal Chaos · Boss' : 'Eternal Chaos', 'eternal_void', boss ? 'boss' : 'chaos', roster, { boss, champions: wave % 5 === 0 && !boss ? [rng.pick(Object.keys(roster) as EnemyId[])] : [] });
-  return buildWave(wave, row, rng, 'eternal_void');
+  return buildWave(wave, row, rng, 'eternal_void', crew);
 }
 
-export function getWave(wave: number, rng: Rng): WaveDef {
-  if (wave === KING_WAVE) return buildWave(wave, KING_ROW, rng);
-  if (wave > KING_WAVE) return chaosWave(wave, rng);
+/** `crew` = heroes in the arena (co-op); 1 for solo. */
+export function getWave(wave: number, rng: Rng, crew = 1): WaveDef {
+  if (wave === KING_WAVE) return buildWave(wave, KING_ROW, rng, KING_ROW.arena, crew);
+  if (wave > KING_WAVE) return chaosWave(wave, rng, crew);
   const row = WAVE_TABLE[tableRow(wave)! - 1];
-  return buildWave(wave, row, rng);
+  return buildWave(wave, row, rng, row.arena, crew);
 }
 
 /** Required (non-summon) enemies in a wave, boss included. */

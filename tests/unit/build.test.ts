@@ -146,6 +146,21 @@ describe('Waves', () => {
     expect(getWave(61, new Rng(1)).hpScale).toBeGreaterThan(getWave(41, new Rng(1)).hpScale);
     expect(getWave(21, new Rng(1)).tint).not.toBe(getWave(22, new Rng(1)).tint);
   });
+  it('difficulty ramps through the campaign and co-op crews face a bigger, tougher horde', () => {
+    let prev = 0;
+    for (let w = 1; w <= 40; w++) { const hp = waveParams(w).hpMult; expect(hp).toBeGreaterThan(prev); prev = hp; }
+    expect(waveParams(10).hpMult).toBeGreaterThan(1.4);
+    expect(waveParams(40).hpMult).toBeGreaterThan(4);
+    expect(waveParams(40).damageMult).toBeGreaterThan(1.8);
+    expect(waveParams(5).eliteChance).toBeGreaterThan(0);
+    // A later wave of the same cadence brings more enemies than the first pass of its row.
+    expect(requiredCount(getWave(39, new Rng(1)))).toBeGreaterThan(Object.values(WAVE_TABLE[38].roster).reduce((a, b) => a + (b ?? 0), 0));
+    // Crew of 4: more health and more bodies than solo.
+    expect(waveParams(20, 'standard', 4).hpMult).toBeGreaterThan(waveParams(20).hpMult * 2);
+    expect(requiredCount(getWave(19, new Rng(1), 4))).toBeGreaterThan(requiredCount(getWave(19, new Rng(1), 1)) * 1.5);
+    // Bosses take part of the ramp so they don't turn into sponges.
+    expect(getWave(40, new Rng(1)).bossHp).toBeLessThan(waveParams(40).hpMult);
+  });
   it('tier points rise', () => {
     for (let i = 1; i < TIER_POINTS.length; i++) expect(TIER_POINTS[i]).toBeGreaterThan(TIER_POINTS[i - 1]);
   });

@@ -52,6 +52,8 @@ export interface World {
   onFusion?(f: FusionDef): void;
   /** Run fn once per standing hero with `player` pointed at it (co-op: zones and hazards hit everyone). */
   eachHero?(fn: (p: PlayerState) => void): void;
+  /** Heroes in the arena (co-op crew size); 1 solo. Scales wave health and head count. */
+  crewSize?(): number;
   focus?(e: Enemy | null): void;
   /** Co-op: other heroes in the arena (for enemy shots and pickups). */
   otherHeroes?(): PlayerState[];

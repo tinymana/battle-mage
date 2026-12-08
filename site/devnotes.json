@@ -7,6 +7,10 @@
       "title": "Polish pass",
       "items": [
         {
+          "tag": "improved",
+          "text": "Tougher, steeper difficulty curve: enemies now get much stronger as you go (about 2.3x health by wave 20 and 4.3x by wave 40, up from 1.5x), hit harder, arrive faster and in bigger numbers, and elite enemies start showing up from wave 5. Online co-op now scales with your crew: each extra hero adds 50% enemy health and 30% more enemies."
+        },
+        {
           "tag": "new",
           "text": "New name, new look: the game is now BATTLE MAGE: STARFALL, with fresh title art on the main menu, a clean emblem logo and new share images."
         },

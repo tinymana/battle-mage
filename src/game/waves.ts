@@ -55,7 +55,7 @@ export class WaveDirector {
 
   start(wave: number): void {
     this.wave = wave;
-    const def = getWave(wave, this.w.rng.spawn.fork(`wave-${wave}`));
+    const def = getWave(wave, this.w.rng.spawn.fork(`wave-${wave}`), this.w.crewSize?.() ?? 1);
     this.def = def;
     this.phase = 'active';
     this.t = 0;

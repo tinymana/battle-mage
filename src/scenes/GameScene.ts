@@ -294,6 +294,10 @@ export class GameScene extends Phaser.Scene implements World {
     this.coop?.focus(e);
   }
 
+  crewSize(): number {
+    return this.coop ? Math.max(1, this.coop.session.players.length) : 1;
+  }
+
   eachHero(fn: (p: PlayerState) => void): void {
     const host = this.coop ? this.coop.hostSt : this.player;
     if (!this.coop?.hostDown) fn(host);
