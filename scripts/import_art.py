@@ -904,7 +904,7 @@ def mage_action():
     path = os.path.join(OUT, 'hd.json')
     meta = json.load(open(path))
     a, rb, cb = grid(os.path.join(SRC, 'mage_action.jpg'), 2, 8)
-    HEIGHT['mage_action'] = HEIGHT['wizard'] * 1.07  # his old staff reaches above the hat; match the body instead
+    HEIGHT['mage_action'] = HEIGHT['wizard']  # hat to feet, same as his walk sheet
     c = Char('mage_action')
     c.ref_count = 1
     for d, col in enumerate(MONSTER_COLS):
