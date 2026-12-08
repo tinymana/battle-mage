@@ -20,7 +20,9 @@ import type { World } from './world';
 
 const W = ARENA.width;
 const H = ARENA.height;
-const WALL = ARENA.wall;
+const WX = ARENA.wallX;
+const WT = ARENA.wallTop;
+const WB = ARENA.wallBottom;
 
 export type AnimalKind = 'cow' | 'chicken';
 
@@ -88,8 +90,8 @@ export class LivestockSystem {
       let x = W / 2;
       let y = H / 2;
       for (let t = 0; t < 20; t++) {
-        x = rng.range(WALL + 20, W - WALL - 20);
-        y = rng.range(WALL + 22, H - WALL - 10);
+        x = rng.range(WX + 20, W - WX - 20);
+        y = rng.range(WT + 22, H - WB - 10);
         const inPool = this.hazards.layout.pools.some((pl) => ((x - pl.x) / (pl.rx + 10)) ** 2 + ((y - pl.y) / (pl.ry + 8)) ** 2 < 1);
         // Not right on top of the wizard: you should have to go and get them.
         if (!inPool && Math.hypot(x - p.x, y - p.y) > 60) break;
@@ -208,10 +210,10 @@ export class LivestockSystem {
       a.hopT = Math.max(0, a.hopT - dt);
       a.x += vx * dt;
       a.y += vy * dt;
-      if (a.x < WALL + 8 || a.x > W - WALL - 8) a.vx = -a.vx;
-      if (a.y < WALL + 12 || a.y > H - WALL - 2) a.vy = -a.vy;
-      a.x = Phaser.Math.Clamp(a.x, WALL + 8, W - WALL - 8);
-      a.y = Phaser.Math.Clamp(a.y, WALL + 12, H - WALL - 2);
+      if (a.x < WX + 8 || a.x > W - WX - 8) a.vx = -a.vx;
+      if (a.y < WT + 12 || a.y > H - WB - 2) a.vy = -a.vy;
+      a.x = Phaser.Math.Clamp(a.x, WX + 8, W - WX - 8);
+      a.y = Phaser.Math.Clamp(a.y, WT + 12, H - WB - 2);
       const moving = Math.abs(vx) + Math.abs(vy) > 1;
       if (moving) a.dir = dir8(vx, vy);
       const hd = applyHd(a.sprite, a.kind, { dir: a.dir, moving, t: this.w.runTime * (a.kind === 'chicken' ? 1.4 : 0.8), pose: -1, west: vx < 0 }, 1, this.w.hdArt);

@@ -13,7 +13,9 @@ import type { World } from './world';
 const MAX_ALLIES = 40;
 const W = ARENA.width;
 const H = ARENA.height;
-const WALL = ARENA.wall;
+const WX = ARENA.wallX;
+const WT = ARENA.wallTop;
+const WB = ARENA.wallBottom;
 
 interface Ally {
   active: boolean;
@@ -51,7 +53,7 @@ export class AllySystem {
       let a = this.list.find((al) => !al.active);
       if (!a) a = this.list.reduce((m, al) => (al.life < m.life ? al : m));
       const ang = (i / Math.max(1, n)) * Math.PI * 2;
-      Object.assign(a, { active: true, kind, x: Phaser.Math.Clamp(x + Math.cos(ang) * 16, WALL + 6, W - WALL - 6), y: Phaser.Math.Clamp(y + Math.sin(ang) * 12, WALL + 10, H - WALL - 2), vx: 0, vy: 0, dmg, life: life + Math.random(), cd: 0, anim: Math.random() });
+      Object.assign(a, { active: true, kind, x: Phaser.Math.Clamp(x + Math.cos(ang) * 16, WX + 6, W - WX - 6), y: Phaser.Math.Clamp(y + Math.sin(ang) * 12, WT + 10, H - WB - 2), vx: 0, vy: 0, dmg, life: life + Math.random(), cd: 0, anim: Math.random() });
       a.sprite.setTexture(kind === 'wolf' ? 'wolf' : 'skeleton', 0).setVisible(true).setTint(kind === 'wolf' ? 0xffffff : 0x9affc8).setAlpha(1);
       a.shadow.setVisible(true);
       this.w.fx.burst(a.x, a.y - 6, kind === 'wolf' ? 0x8ae050 : 0x7aff8a, 10, 50, 0.4);
@@ -104,8 +106,8 @@ export class AllySystem {
       const sp = d < 6 ? 0 : speed;
       a.vx += ((dx / d) * sp - a.vx) * Math.min(1, dt * 10);
       a.vy += ((dy / d) * sp - a.vy) * Math.min(1, dt * 10);
-      a.x = Phaser.Math.Clamp(a.x + a.vx * dt, WALL + 6, W - WALL - 6);
-      a.y = Phaser.Math.Clamp(a.y + a.vy * dt, WALL + 10, H - WALL - 2);
+      a.x = Phaser.Math.Clamp(a.x + a.vx * dt, WX + 6, W - WX - 6);
+      a.y = Phaser.Math.Clamp(a.y + a.vy * dt, WT + 10, H - WB - 2);
       const moving = Math.abs(a.vx) + Math.abs(a.vy) > 8;
       const hd = applyHd(a.sprite, a.kind === 'wolf' ? 'wolf' : 'skeleton', { dir: moving ? dir8(a.vx, a.vy) : 4, moving, t: a.anim, pose: -1, west: a.vx < 0 }, 1, this.w.hdArt);
       if (!hd) a.sprite.setFrame(moving ? Math.floor(a.anim * 9) % 2 : 0).setFlipX(a.vx < 0).setScale(1);

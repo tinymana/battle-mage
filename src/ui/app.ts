@@ -802,7 +802,7 @@ export class App {
         toggle('CRT SCANLINES', 'crt'),
         toggle('SCREEN SHAKE', 'screenShake'),
         toggle('DAMAGE NUMBERS', 'damageNumbers'),
-        toggle('HI-RES CHARACTERS', 'hdArt'),
+        toggle('HI-RES ART', 'hdArt'),
         toggle('BLOOD & GORE', 'gore'),
         toggle('SCREEN EFFECTS', 'screenFx'),
         h('div', { class: 'controls-help', style: 'margin-top:10px' },

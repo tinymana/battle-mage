@@ -19,7 +19,9 @@ import type { World } from './world';
 const MARGIN = 90;
 const W = ARENA.width;
 const H = ARENA.height;
-const WALL = ARENA.wall;
+const WX = ARENA.wallX;
+const WT = ARENA.wallTop;
+const WB = ARENA.wallBottom;
 const MAX_ENEMY_RADIUS = 18;
 
 export interface SpawnOpts {
@@ -87,7 +89,7 @@ export class EnemySystem {
       tx: 0, ty: 0, burnDps: 0, burnT: 0, chill: 0, chillT: 0, frozenT: 0, flashT: 0, elite,
       reassembled: false, pile: false, required: opts.required ?? !def.summon, spawnT: 0.25, airborne: 0,
       invuln: false, phase: 1, animT: this.w.rng.ai.next(), jitter: this.w.rng.ai.range(-1, 1),
-      ownerId: opts.ownerId ?? -1, inside: x > WALL && x < W - WALL && y > WALL && y < H - WALL,
+      ownerId: opts.ownerId ?? -1, inside: x > WX && x < W - WX && y > WT && y < H - WB,
       dmgMult: opts.dmgMult ?? params.damageMult, age: 0, count: 0, sx: x, sy: y,
       poisonDps: 0, poisonT: 0, hexT: 0, rootT: 0, rate: opts.rate ?? params.attackRate, champion: !!opts.champion,
       squad: -1, lastHitT: 99, faceA: 0, cloaked: false,
@@ -438,14 +440,14 @@ export class EnemySystem {
 
       // Walls: enemies walk in from outside, then stay inside.
       if (!e.inside) {
-        if (e.x > WALL + e.radius && e.x < W - WALL - e.radius && e.y > WALL + e.radius && e.y < H - WALL - e.radius) e.inside = true;
+        if (e.x > WX + e.radius && e.x < W - WX - e.radius && e.y > WT + e.radius && e.y < H - WB - e.radius) e.inside = true;
       }
       if (e.def.flying) {
         e.x = Phaser.Math.Clamp(e.x, -30, W + 30);
         e.y = Phaser.Math.Clamp(e.y, 10, H + 10);
       } else if (e.inside && e.airborne <= 0) {
-        e.x = Phaser.Math.Clamp(e.x, WALL + e.radius, W - WALL - e.radius);
-        e.y = Phaser.Math.Clamp(e.y, WALL + e.radius, H - WALL - 2);
+        e.x = Phaser.Math.Clamp(e.x, WX + e.radius, W - WX - e.radius);
+        e.y = Phaser.Math.Clamp(e.y, WT + e.radius, H - WB - 2);
       }
 
       // Contact damage.
@@ -635,8 +637,8 @@ export class EnemySystem {
           // Blink away.
           this.w.fx.burst(e.x, e.y - 10, 0xff5ad8, 14, 70);
           for (let tries = 0; tries < 8; tries++) {
-            const tx = this.w.rng.ai.range(WALL + 30, W - WALL - 30);
-            const ty = this.w.rng.ai.range(WALL + 30, H - WALL - 30);
+            const tx = this.w.rng.ai.range(WX + 30, W - WX - 30);
+            const ty = this.w.rng.ai.range(WT + 30, H - WB - 30);
             if (Math.hypot(tx - p.x, ty - p.y) > 140) {
               e.x = tx;
               e.y = ty;

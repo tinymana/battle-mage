@@ -18,7 +18,9 @@ import type { World } from './world';
 
 const W = ARENA.width;
 const H = ARENA.height;
-const WALL = ARENA.wall;
+const WX = ARENA.wallX;
+const WT = ARENA.wallTop;
+const WB = ARENA.wallBottom;
 /** Robotron-style safe zone: nothing materialises this close to the player. */
 const SAFE_RADIUS = 90;
 
@@ -65,8 +67,8 @@ export class WaveDirector {
         let x = W / 2;
         let y = H / 2;
         for (let tries = 0; tries < 16; tries++) {
-          x = rng.range(WALL + 18, W - WALL - 18);
-          y = rng.range(WALL + 20, H - WALL - 12);
+          x = rng.range(WX + 18, W - WX - 18);
+          y = rng.range(WT + 20, H - WB - 12);
           if (Math.hypot(x - p.x, (y - p.y) * 1.2) >= SAFE_RADIUS) break;
         }
         this.combat.spawnZone(o.enemy, x, y, 'warp', this.rollElite(def.params.eliteChance), true, 1, 0.55 + rng.next() * 0.5, false, this.takeChampion(o.enemy));
@@ -162,7 +164,8 @@ export class WaveDirector {
           y += rng.range(-4, 4) * (i % 3);
         } else {
           let s = side;
-          const along = rng.range(0.08, 0.92);
+          // Through that wall's door (Smash TV), fanned out so a burst comes in as a crowd, not a queue.
+          const along = 0.5 + rng.range(-1, 1) * (s === 0 || s === 2 ? 0.07 : 0.12);
           x = s === 0 || s === 2 ? along * W : s === 1 ? W + 10 + r : -10 - r;
           y = s === 1 || s === 3 ? along * H : s === 2 ? H + 10 + r : -10 - r;
           if (Math.hypot(x - p.x, y - p.y) < 70) {
@@ -180,8 +183,8 @@ export class WaveDirector {
         let x = W / 2;
         let y = H / 2;
         for (let tries = 0; tries < 12; tries++) {
-          x = rng.range(WALL + 24, W - WALL - 24);
-          y = rng.range(WALL + 24, H - WALL - 16);
+          x = rng.range(WX + 24, W - WX - 24);
+          y = rng.range(WT + 24, H - WB - 16);
           if (Math.hypot(x - p.x, y - p.y) >= minD) break;
         }
         this.combat.spawnZone(group.enemy, x, y, entry, elite, true, 1, WAVES.telegraphTime + rng.range(0, 0.3), false, champion);

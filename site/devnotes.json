@@ -2,6 +2,25 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.5.1",
+      "date": "2026-12-07",
+      "title": "Painted arenas",
+      "items": [
+        {
+          "tag": "new",
+          "text": "All six arenas are repainted in hi-res: the palisade Goblin Forest, the Royal Courtyard, the Haunted Graveyard, the Dragon's Lair, the King's Throne Room and the Eternal Void."
+        },
+        {
+          "tag": "new",
+          "text": "Monsters storming in from a wall now pour through its door, Smash TV style."
+        },
+        {
+          "tag": "improved",
+          "text": "The fighting floor now sits inside the walls, so the health bars, score and spell bar never cover the action."
+        }
+      ]
+    },
+    {
       "version": "0.5.0",
       "date": "2026-12-07",
       "title": "The new look",

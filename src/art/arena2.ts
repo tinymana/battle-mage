@@ -12,6 +12,9 @@ import { makeCanvas } from './pixel';
 const W = ARENA.width;
 const H = ARENA.height;
 const WALL = ARENA.wall;
+const WX = ARENA.wallX;
+const WT = ARENA.wallTop;
+const WB = ARENA.wallBottom;
 
 export interface Pool {
   x: number;
@@ -49,8 +52,8 @@ export function arenaLayout(key: ArenaKey): ArenaLayout {
   const place = (n: number, pad: number, fn: (x: number, y: number) => void) => {
     let placed = 0;
     for (let t = 0; t < 200 && placed < n; t++) {
-      const x = rng.range(WALL + 30 + pad, W - WALL - 30 - pad);
-      const y = rng.range(WALL + 26 + pad * 0.6, H - WALL - 20 - pad * 0.6);
+      const x = rng.range(WX + 24 + pad, W - WX - 24 - pad);
+      const y = rng.range(WT + 22 + pad * 0.6, H - WB - 16 - pad * 0.6);
       if (!clearOfCenterAndGates(x, y, pad)) continue;
       if (out.pools.some((p) => Math.hypot(p.x - x, p.y - y) < p.rx + pad + 20)) continue;
       if (out.runes.some((p) => Math.hypot(p.x - x, p.y - y) < 40)) continue;
@@ -289,8 +292,8 @@ function paintLair(layout: ArenaLayout): HTMLCanvasElement {
   drawPools(ctx, rng, layout);
   // Hoard: gold and bones.
   for (let i = 0; i < 60; i++) {
-    const x = rng.range(WALL + 6, W - WALL - 6);
-    const y = rng.range(WALL + 6, H - WALL - 6);
+    const x = rng.range(WX + 6, W - WX - 6);
+    const y = rng.range(WT + 6, H - WB - 6);
     if (Math.hypot(x - W / 2, y - H / 2) < 70) continue;
     if (rng.chance(0.6)) px(ctx, x, y, 2, 2, rng.pick(['#ffc83d', '#c7851c', '#ffd060']));
     else px(ctx, x, y, 4, 1, '#cfc6b0');

@@ -20,6 +20,9 @@ export interface HdMeta {
 
 export const HD_META = HD_JSON as Record<string, HdMeta>;
 
+/** Arenas with painted backgrounds. */
+export const ARENA_ART = ['goblin_forest', 'royal_courtyard', 'haunted_graveyard', 'dragons_lair', 'kings_throne_room', 'eternal_void'] as const;
+
 export const enum Pose {
   Attack1 = 0,
   Attack2 = 1,
@@ -37,10 +40,17 @@ export function loadHd(scene: Phaser.Scene): void {
     scene.load.spritesheet(tex, `assets/hd/${key}.png`, { frameWidth: m.cw, frameHeight: m.ch });
     queued++;
   }
+  // Painted arenas (1920x960, shown at 1/4): floors fitted to ARENA.wallX/wallTop/wallBottom by scripts.
+  for (const a of ARENA_ART) {
+    const tex = `arenahd_${a}`;
+    if (scene.textures.exists(tex)) continue;
+    scene.load.image(tex, `assets/hd/arena_${a}.webp`);
+    queued++;
+  }
   if (!queued) return;
   scene.load.on(Phaser.Loader.Events.FILE_COMPLETE, (k: string) => {
     // Smooth filtering: the atlases are drawn at 4x and shown at 1/4, sometimes scaled for elites and bosses.
-    if (k.startsWith('hd_')) scene.textures.get(k).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    if (k.startsWith('hd_') || k.startsWith('arenahd_')) scene.textures.get(k).setFilter(Phaser.Textures.FilterMode.LINEAR);
   });
   scene.load.start();
 }

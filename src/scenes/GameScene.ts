@@ -35,7 +35,9 @@ const W = ARENA.width;
 /** Sounds loud enough to punch the screen (barrel shockwave strength). */
 const BIG_SOUNDS: Partial<Record<SfxName, number>> = { explosion: 0.4, meteor: 0.55, thunder: 0.45, nova: 0.25, smash: 0.3, boss_roar: 0.4, breath: 0.2, trap: 0.15 };
 const H = ARENA.height;
-const WALL = ARENA.wall;
+const WX = ARENA.wallX;
+const WT = ARENA.wallTop;
+const WB = ARENA.wallBottom;
 const MAX_PICKUPS = 320;
 
 export interface GameStartData {
@@ -416,7 +418,7 @@ export class GameScene extends Phaser.Scene implements World {
     let newArena = false;
     if (def.arena !== this.arenaKey) {
       this.arenaKey = def.arena;
-      this.bg.setTexture(`arena_${def.arena}`);
+      this.syncArenaArt();
       this.hazards.setArena(def.arena);
       this.gore.clear();
       this.cameras.main.fadeIn(600, 0, 0, 0);
@@ -424,8 +426,8 @@ export class GameScene extends Phaser.Scene implements World {
     } else this.hazards.resetWave();
     // Robotron-style border colour that changes every wave.
     this.border.clear();
-    this.border.lineStyle(2, def.tint, 0.55);
-    this.border.strokeRect(ARENA.wall - 3, ARENA.wall - 3, W - (ARENA.wall - 3) * 2, H - (ARENA.wall - 3) * 2);
+    this.borderTint = def.tint;
+    this.drawBorder();
     const toKing = KING_WAVE - def.wave;
     const sub = def.wave === KING_WAVE ? 'THE MAD KING AWAITS' : def.wave > KING_WAVE ? 'ETERNAL CHAOS' : newArena ? `${ARENA_NAMES[def.arena]} · ${def.title}` : def.boss ? def.title : def.wave > CAMPAIGN_FINAL_WAVE ? `${def.title} · ${toKing} to the King` : def.title;
     ui.emit('banner', { title: `WAVE ${def.wave}`, subtitle: sub, boss: !!def.boss, party: !def.boss });
@@ -448,6 +450,30 @@ export class GameScene extends Phaser.Scene implements World {
   }
 
   hdArt = true;
+  private borderTint = 0xffffff;
+  private paintedArena = false;
+
+  /** Painted arena if it's loaded and hi-res art is on; otherwise the procedural pixel arena with torch glows. */
+  private syncArenaArt() {
+    const hd = `arenahd_${this.arenaKey}`;
+    const want = this.hdArt && this.textures.exists(hd) ? hd : `arena_${this.arenaKey}`;
+    if (this.bg.texture.key === want) return;
+    const painted = want === hd;
+    this.bg.setTexture(want).setScale(painted ? 0.25 : 1);
+    this.paintedArena = painted;
+    for (const t of this.torches) t.setVisible(!painted);
+    this.drawBorder();
+  }
+
+  /** Robotron-style border in the wave colour, around the walkable floor. Fainter over painted walls. */
+  private drawBorder() {
+    const b = this.border;
+    b.clear();
+    b.lineStyle(this.paintedArena ? 1 : 2, this.borderTint, this.paintedArena ? 0.35 : 0.55);
+    const x0 = ARENA.wallX + 2;
+    const y0 = ARENA.wallTop + 8;
+    b.strokeRect(x0, y0, W - x0 * 2, H - ARENA.wallBottom - y0 + 2);
+  }
   private playerDir = 4;
 
   /** Soundtrack: the Mad King has his own theme, Eternal Chaos has its own, bosses get the boss track. */
@@ -671,8 +697,8 @@ export class GameScene extends Phaser.Scene implements World {
       const dy = ml > 0.2 ? f.moveY / ml : p.aimY;
       const dist = 110 + 20 * tp;
       this.fx.burst(p.x, p.y - 8, 0xff7ad8, 16, 70, 0.4);
-      p.x = Phaser.Math.Clamp(p.x + dx * dist, WALL + p.radius, W - WALL - p.radius);
-      p.y = Phaser.Math.Clamp(p.y + dy * dist, WALL + 14, H - WALL - 2);
+      p.x = Phaser.Math.Clamp(p.x + dx * dist, WX + p.radius, W - WX - p.radius);
+      p.y = Phaser.Math.Clamp(p.y + dy * dist, WT + 14, H - WB - 2);
       p.invulnT = Math.max(p.invulnT, 0.3);
       p.dashCd = PLAYER.dash.cooldown * 1.2 * (1 - st.cooldownReduction);
       this.fx.burst(p.x, p.y - 8, 0xff7ad8, 24, 90, 0.4);
@@ -711,8 +737,8 @@ export class GameScene extends Phaser.Scene implements World {
       p.vx += (tx - p.vx) * k;
       p.vy += (ty - p.vy) * k;
     }
-    p.x = Phaser.Math.Clamp(p.x + p.vx * dt, WALL + p.radius, W - WALL - p.radius);
-    p.y = Phaser.Math.Clamp(p.y + p.vy * dt, WALL + 14, H - WALL - 2);
+    p.x = Phaser.Math.Clamp(p.x + p.vx * dt, WX + p.radius, W - WX - p.radius);
+    p.y = Phaser.Math.Clamp(p.y + p.vy * dt, WT + 14, H - WB - 2);
 
     // Spells.
     this.combat.updateBoltSlot('primary', f.firing, dt, PLAYER.fallbackSpell);
@@ -969,8 +995,8 @@ export class GameScene extends Phaser.Scene implements World {
         pk.vy *= Math.max(0, 1 - 5 * dt);
         if (this.waves.phase === 'active') pk.life -= dt * 0.2;
       }
-      pk.x = Phaser.Math.Clamp(pk.x + pk.vx * dt, WALL, W - WALL);
-      pk.y = Phaser.Math.Clamp(pk.y + pk.vy * dt, WALL + 4, H - WALL);
+      pk.x = Phaser.Math.Clamp(pk.x + pk.vx * dt, WX, W - WX);
+      pk.y = Phaser.Math.Clamp(pk.y + pk.vy * dt, WT + 4, H - WB);
       if (p.alive && d < 9) {
         this.collect(pk);
         continue;
@@ -1093,6 +1119,7 @@ export class GameScene extends Phaser.Scene implements World {
       if (this.over) return;
     }
     this.renderPlayer(this.lastFrame ?? polled, real);
+    this.syncArenaArt();
     for (let i = 0; i < this.torches.length; i++) this.torches[i].setAlpha(0.35 + Math.sin(this.runTime * 9 + i * 1.7) * 0.1 + Math.random() * 0.08);
     if (!this.player.alive) {
       this.deathT -= real * this.simSpeed;
@@ -1365,7 +1392,7 @@ export class GameScene extends Phaser.Scene implements World {
         bossState: self.enemies.boss?.state ?? null, bossPhase: self.enemies.boss?.phase ?? null, arena: self.arenaKey, allies: self.allies.count,
         gear: self.build.equipped().map((g) => g.key), bag: self.build.bag.length, souls: self.combat.souls, kingTime: self.kingTime,
         pickups: self.pickups.filter((pk) => pk.active).map((pk) => pk.kind), title: self.waves.def?.title ?? '',
-        hd: { player: self.playerSprite.texture.key, enemies: self.enemies.list.filter((e) => e.active).map((e) => e.sprite.texture.key), animals: self.livestock.list.filter((a) => a.active).map((a) => a.sprite.texture.key) },
+        hd: { arena: self.bg.texture.key, player: self.playerSprite.texture.key, enemies: self.enemies.list.filter((e) => e.active).map((e) => e.sprite.texture.key), animals: self.livestock.list.filter((a) => a.active).map((a) => a.sprite.texture.key) },
         music: audio.musicState(), gore: self.gore.stats(), streak: self.streak, comboTier: self.comboTier, lives: self.lives, nextLifeAt: self.nextLifeAt, rescued: self.livestock.rescued, lost: self.livestock.lost, herd: self.livestock.total,
         animals: self.livestock.list.filter((a) => a.active && a.leaving <= 0).map((a) => ({ kind: a.kind, x: a.x, y: a.y })),
       }),

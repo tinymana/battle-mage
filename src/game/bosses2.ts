@@ -14,7 +14,9 @@ import type { World } from './world';
 
 const W = ARENA.width;
 const H = ARENA.height;
-const WALL = ARENA.wall;
+const WX = ARENA.wallX;
+const WT = ARENA.wallTop;
+const WB = ARENA.wallBottom;
 
 function set(e: Enemy, s: string) {
   e.state = s;
@@ -72,7 +74,7 @@ function blackKnight(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: numbe
       e.vy = 0;
       if (e.stateT > 1.1) {
         e.invuln = false;
-        for (let i = 0; i < 4; i++) sys.combat.spawnZone('knight', i < 2 ? WALL + 30 : W - WALL - 30, i % 2 ? H - 40 : 50, 'warp', null, false, 0.8, 0.9);
+        for (let i = 0; i < 4; i++) sys.combat.spawnZone('knight', i < 2 ? WX + 30 : W - WX - 30, i % 2 ? H - 40 : 50, 'warp', null, false, 0.8, 0.9);
         w.callout('TO ARMS!', 'warn');
         set(e, 'advance');
         e.timer = 1;
@@ -140,7 +142,7 @@ function blackKnight(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: numbe
       if (Math.hypot(p.x - e.x, p.y - e.y) < e.radius + p.radius + 4 && e.attackCd <= 0) {
         if (w.damagePlayer(P.chargeDamage * e.dmgMult, e.x, e.y)) e.attackCd = 1;
       }
-      const wall = e.x <= WALL + e.radius + 1 || e.x >= W - WALL - e.radius - 1 || e.y <= WALL + e.radius + 1 || e.y >= H - WALL - 3;
+      const wall = e.x <= WX + e.radius + 1 || e.x >= W - WX - e.radius - 1 || e.y <= WT + e.radius + 1 || e.y >= H - WB - 3;
       if (wall || e.stateT > 1.4) {
         e.count--;
         w.fx.shake(wall ? 5 : 2);
@@ -246,7 +248,7 @@ function ancientDragon(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: num
         const r = 70 + w.rng.ai.next() * 80;
         const gx = e.x + Math.cos(ang - 0.25) * r;
         const gy = e.y + Math.sin(ang - 0.25) * r;
-        if (gx > WALL && gx < W - WALL && gy > WALL && gy < H - WALL) sys.combat.addZone({ kind: 'fire_ground', x: gx, y: gy, r: 18, dur: 5, dmg: 10 * e.dmgMult });
+        if (gx > WX && gx < W - WX && gy > WT && gy < H - WB) sys.combat.addZone({ kind: 'fire_ground', x: gx, y: gy, r: 18, dur: 5, dmg: 10 * e.dmgMult });
       }
       if (e.stateT > dur) {
         set(e, 'circle');
@@ -310,8 +312,8 @@ function ancientDragon(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: num
       if (e.timer2 <= 0 && e.count < n) {
         e.timer2 = 0.22;
         e.count++;
-        const x = Math.max(WALL + 16, Math.min(W - WALL - 16, p.x + (w.rng.ai.next() - 0.5) * 160));
-        const y = Math.max(WALL + 16, Math.min(H - WALL - 8, p.y + (w.rng.ai.next() - 0.5) * 110));
+        const x = Math.max(WX + 16, Math.min(W - WX - 16, p.x + (w.rng.ai.next() - 0.5) * 160));
+        const y = Math.max(WT + 16, Math.min(H - WB - 8, p.y + (w.rng.ai.next() - 0.5) * 110));
         sys.combat.addZone({ kind: 'smash', x, y, r: 20, dur: 1, dmg: 18 * e.dmgMult, owner: -1 });
       }
       if (e.count >= n && e.stateT > n * 0.22 + 1) {
@@ -379,7 +381,7 @@ function madKing(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number, d
     if (e.timer2 <= 0) {
       e.timer2 = 10;
       w.callout('GUARDS! SEIZE HIM!', 'warn');
-      const gate = w.rng.ai.next() < 0.5 ? WALL + 10 : W - WALL - 10;
+      const gate = w.rng.ai.next() < 0.5 ? WX + 10 : W - WX - 10;
       const leader = sys.spawnEnemy('royal_guard', gate, H / 2, {});
       leader.squad = leader.id;
       for (let i = 1; i < 4; i++) {
@@ -469,7 +471,7 @@ function madKing(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number, d
         if (Math.hypot(p.x - e.x, p.y - e.y) < e.radius + p.radius + 4 && e.attackCd <= 0) {
           if (w.damagePlayer(30 * e.dmgMult, e.x, e.y)) e.attackCd = 1;
         }
-        const wall = e.x <= WALL + e.radius + 1 || e.x >= W - WALL - e.radius - 1 || e.y <= WALL + e.radius + 1 || e.y >= H - WALL - 3;
+        const wall = e.x <= WX + e.radius + 1 || e.x >= W - WX - e.radius - 1 || e.y <= WT + e.radius + 1 || e.y >= H - WB - 3;
         if (wall || e.stateT > 1.3) {
           w.fx.shake(5);
           ring(sys, e.x, e.y - 8, 12, 80, 12 * e.dmgMult);
@@ -579,8 +581,8 @@ function madKing(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number, d
         e.vy = 0;
         if (e.stateT < dt * 1.5) {
           for (let k = 0; k < 4; k++) {
-            const x = w.rng.ai.range(WALL + 40, W - WALL - 40);
-            const y = w.rng.ai.range(WALL + 40, H - WALL - 30);
+            const x = w.rng.ai.range(WX + 40, W - WX - 40);
+            const y = w.rng.ai.range(WT + 40, H - WB - 30);
             sys.combat.spawnZone(k % 2 ? 'assassin' : 'imp', x, y, 'portal', null, false, 1, 1);
           }
           w.callout('THE VOID OPENS!', 'warn');
@@ -618,8 +620,8 @@ function madKing(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number, d
         if (e.stateT > 0.4 && e.count === 0) {
           w.fx.burst(e.x, e.y - 14, 0xb05aff, 30, 100);
           for (let t = 0; t < 10; t++) {
-            const x = w.rng.ai.range(WALL + 40, W - WALL - 40);
-            const y = w.rng.ai.range(60, H - WALL - 30);
+            const x = w.rng.ai.range(WX + 40, W - WX - 40);
+            const y = w.rng.ai.range(60, H - WB - 30);
             if (Math.hypot(x - p.x, y - p.y) > 120) {
               e.x = x;
               e.y = y;

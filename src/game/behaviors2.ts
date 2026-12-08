@@ -11,7 +11,9 @@ import type { World } from './world';
 
 const W = ARENA.width;
 const H = ARENA.height;
-const WALL = ARENA.wall;
+const WX = ARENA.wallX;
+const WT = ARENA.wallTop;
+const WB = ARENA.wallBottom;
 
 function set(e: Enemy, s: string) {
   e.state = s;
@@ -78,7 +80,7 @@ export function behave2(sys: EnemySystem, w: World, e: Enemy, dt: number, dtc: n
         if (Math.hypot(p.x - e.x, p.y - e.y) < e.radius + p.radius + 4 && e.attackCd <= 0) {
           if (w.damagePlayer(P.chargeDamage * e.dmgMult, e.x, e.y)) e.attackCd = 1;
         }
-        const hitWall = e.x <= WALL + e.radius + 1 || e.x >= W - WALL - e.radius - 1 || e.y <= WALL + e.radius + 1 || e.y >= H - WALL - 3;
+        const hitWall = e.x <= WX + e.radius + 1 || e.x >= W - WX - e.radius - 1 || e.y <= WT + e.radius + 1 || e.y >= H - WB - 3;
         if (e.stateT > P.chargeTime || hitWall) {
           set(e, hitWall ? 'stunned' : 'recover');
           if (hitWall) {

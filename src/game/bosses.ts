@@ -10,7 +10,9 @@ import type { World } from './world';
 
 const W = ARENA.width;
 const H = ARENA.height;
-const WALL = ARENA.wall;
+const WX = ARENA.wallX;
+const WT = ARENA.wallTop;
+const WB = ARENA.wallBottom;
 
 function setState(e: Enemy, s: string) {
   e.state = s;
@@ -87,8 +89,8 @@ function goblinKing(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number
       if (e.stateT > 0.3) {
         e.sx = e.x;
         e.sy = e.y;
-        e.tx = Math.max(WALL + 24, Math.min(W - WALL - 24, p.x));
-        e.ty = Math.max(WALL + 24, Math.min(H - WALL - 8, p.y));
+        e.tx = Math.max(WX + 24, Math.min(W - WX - 24, p.x));
+        e.ty = Math.max(WT + 24, Math.min(H - WB - 8, p.y));
         sys.combat.addZone({ kind: 'leap', x: e.tx, y: e.ty, r: P.leapRadius, dur: P.leapWindup / fast, dmg: P.leapDamage, owner: e.id, a: e.phase === 2 ? 16 : P.shockwaveBullets });
         w.sfx('telegraph');
         setState(e, 'leap_air');
@@ -126,13 +128,13 @@ function goblinKing(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number
       if (e.stateT > 0.8) {
         const n = P.summonCount + (e.phase === 2 ? 4 : 0);
         for (let i = 0; i < n; i++) {
-          const x = w.rng.ai.range(WALL + 30, W - WALL - 30);
-          const y = w.rng.ai.range(WALL + 30, H - WALL - 30);
+          const x = w.rng.ai.range(WX + 30, W - WX - 30);
+          const y = w.rng.ai.range(WT + 30, H - WB - 30);
           if (Math.hypot(x - p.x, y - p.y) < 60) continue;
           sys.combat.spawnZone('goblin', x, y, 'burrow', null, false, 1.1, 0.9);
         }
         if (e.phase === 2) {
-          for (let i = 0; i < 2; i++) sys.combat.spawnZone('goblin_archer', w.rng.ai.range(60, W - 60), i ? WALL + 30 : H - WALL - 30, 'burrow', null, false, 1, 0.9);
+          for (let i = 0; i < 2; i++) sys.combat.spawnZone('goblin_archer', w.rng.ai.range(60, W - 60), i ? WT + 30 : H - WB - 30, 'burrow', null, false, 1, 0.9);
         }
         w.callout('TO ME, MY HORDE!', 'warn');
         w.voice('gk_summon');
@@ -163,8 +165,8 @@ function goblinKing(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number
     case 'spin': {
       e.vx = e.sx;
       e.vy = e.sy;
-      if (e.x < WALL + e.radius + 2 || e.x > W - WALL - e.radius - 2) e.sx *= -1;
-      if (e.y < WALL + e.radius + 2 || e.y > H - WALL - 4) e.sy *= -1;
+      if (e.x < WX + e.radius + 2 || e.x > W - WX - e.radius - 2) e.sx *= -1;
+      if (e.y < WT + e.radius + 2 || e.y > H - WB - 4) e.sy *= -1;
       e.attackCd = Math.min(e.attackCd, 0.2);
       if (Math.random() < dt * 30) w.fx.spawn(e.x, e.y - 8, (Math.random() - 0.5) * 50, -10, 0xc7851c, 0.3);
       if (e.stateT > 1.1) {
@@ -246,8 +248,8 @@ function grandWitch(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number
         for (let i = 0; i < n; i++) {
           const ox = i === 0 ? 0 : w.rng.ai.range(-80, 80);
           const oy = i === 0 ? 0 : w.rng.ai.range(-55, 55);
-          const x = Math.max(WALL + 20, Math.min(W - WALL - 20, p.x + ox));
-          const y = Math.max(WALL + 20, Math.min(H - WALL - 10, p.y + oy));
+          const x = Math.max(WX + 20, Math.min(W - WX - 20, p.x + ox));
+          const y = Math.max(WT + 20, Math.min(H - WB - 10, p.y + oy));
           sys.combat.addZone({ kind: 'curse_zone', x, y, r: 26, dur: 1.15 + i * 0.06, dmg: P.zoneDamage, owner: e.id });
         }
         w.sfx('curse');
@@ -285,8 +287,8 @@ function grandWitch(sys: EnemySystem, w: World, e: Enemy, dt: number, dx: number
           let x = 0;
           let y = 0;
           for (let t = 0; t < 10; t++) {
-            x = w.rng.ai.range(WALL + 40, W - WALL - 40);
-            y = w.rng.ai.range(WALL + 50, H - WALL - 30);
+            x = w.rng.ai.range(WX + 40, W - WX - 40);
+            y = w.rng.ai.range(WT + 50, H - WB - 30);
             if (Math.hypot(x - p.x, y - p.y) > 110 && spots.every(([sx, sy]) => Math.hypot(sx - x, sy - y) > 70)) break;
           }
           spots.push([x, y]);

@@ -60,6 +60,7 @@ try {
   const hdOk = await waitFor(page, () => window.__BM.state().hd.player === 'hd_wizard', null, 15000);
   const hd = (await state(page)).hd;
   check('hi-res atlases stream in and replace the pixel wizard', hdOk, hd.player);
+  check('the painted arena replaces the pixel floor', hd.arena === 'arenahd_goblin_forest', hd.arena);
   await page.evaluate(() => { for (const id of ['goblin', 'orc', 'skeleton', 'witch', 'knight']) window.__BM.spawnAt(id, 200 + Math.random() * 120, 80 + Math.random() * 80); });
   await page.waitForTimeout(600);
   const hd2 = (await state(page)).hd;

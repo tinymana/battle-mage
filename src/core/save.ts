@@ -16,7 +16,7 @@ export interface Settings {
   damageNumbers: boolean;
   /** Smash TV-style blood, gibs and floor stains. */
   gore: boolean;
-  /** Hi-res painted characters (off = the original pixel sprites). */
+  /** Hi-res painted characters and arenas (off = the original pixel art). */
   hdArt: boolean;
   /** Hit-stop, shockwave distortion, flashes, blood on the screen. */
   screenFx: boolean;

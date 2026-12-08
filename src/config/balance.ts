@@ -8,8 +8,12 @@ import type { Stats, StatKey } from './types';
 export const ARENA = {
   width: 480,
   height: 240,
-  /** Inset of the walkable area from the canvas edge. */
+  /** Wall thickness of the procedural pixel arenas. */
   wall: 14,
+  /** Walkable insets, matched to the painted arenas' wall bases (3/4 view: the top wall is tallest). */
+  wallX: 28,
+  wallTop: 28,
+  wallBottom: 28,
 };
 
 export const PLAYER_BASE: Stats = {

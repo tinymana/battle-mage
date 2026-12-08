@@ -16,7 +16,9 @@ import type { World } from './world';
 
 const W = ARENA.width;
 const H = ARENA.height;
-const WALL = ARENA.wall;
+const WX = ARENA.wallX;
+const WT = ARENA.wallTop;
+const WB = ARENA.wallBottom;
 const MAX_PROJ = 700;
 
 export interface ZoneInit {
@@ -235,7 +237,7 @@ export class Combat {
 
   /** Telegraphed spawn (portal / burrow) that produces an enemy when it completes. */
   spawnZone(enemy: EnemyId, x: number, y: number, entry: EntryKind, elite: EliteMod | null, required: boolean, hpScale: number, dur = 0.85, raise = false, champion = false): void {
-    const z = this.addZone({ kind: 'spawn', x: Math.max(WALL + 10, Math.min(W - WALL - 10, x)), y: Math.max(WALL + 12, Math.min(H - WALL - 6, y)), r: 10, dur });
+    const z = this.addZone({ kind: 'spawn', x: Math.max(WX + 10, Math.min(W - WX - 10, x)), y: Math.max(WT + 12, Math.min(H - WB - 6, y)), r: 10, dur });
     z.spawn = { enemy, elite, required, hpScale, champion };
     z.a = raise ? 3 : entry === 'burrow' ? 1 : entry === 'warp' ? 2 : 0;
   }
@@ -291,8 +293,8 @@ export class Combat {
     const inferno = 1 + 0.3 * this.w.build.mod('inferno');
     switch (spell) {
       case 'flame_wall': {
-        const cx = Phaser.Math.Clamp(pl.x + ax * 52, WALL + 8, W - WALL - 8);
-        const cy = Phaser.Math.Clamp(pl.y + ay * 52, WALL + 8, H - WALL - 4);
+        const cx = Phaser.Math.Clamp(pl.x + ax * 52, WX + 8, W - WX - 8);
+        const cy = Phaser.Math.Clamp(pl.y + ay * 52, WT + 8, H - WB - 4);
         const n = Math.round((def.count ?? 9) * inferno * st.area);
         const pts = [];
         for (let i = 0; i < n; i++) {
@@ -329,8 +331,8 @@ export class Combat {
         break;
       }
       case 'blizzard': {
-        const tx = Phaser.Math.Clamp(pl.x + ax * 105, WALL + 20, W - WALL - 20);
-        const ty = Phaser.Math.Clamp(pl.y + ay * 105, WALL + 20, H - WALL - 10);
+        const tx = Phaser.Math.Clamp(pl.x + ax * 105, WX + 20, W - WX - 20);
+        const ty = Phaser.Math.Clamp(pl.y + ay * 105, WT + 20, H - WB - 10);
         this.addZone({ kind: 'blizzard', x: tx, y: ty, r: (def.radius ?? 60) * st.area, dur: def.duration ?? 5, dmg: base });
         this.w.sfx('cast_frost');
         break;
@@ -360,8 +362,8 @@ export class Combat {
         this.w.sfx('thunder');
         break;
       case 'hex': {
-        const tx = Phaser.Math.Clamp(pl.x + ax * 95, WALL + 20, W - WALL - 20);
-        const ty = Phaser.Math.Clamp(pl.y + ay * 95, WALL + 20, H - WALL - 10);
+        const tx = Phaser.Math.Clamp(pl.x + ax * 95, WX + 20, W - WX - 20);
+        const ty = Phaser.Math.Clamp(pl.y + ay * 95, WT + 20, H - WB - 10);
         const r = (def.radius ?? 54) * st.area;
         for (const e of this.enemies.inCircle(tx, ty, r, this.hitBuf).slice()) {
           this.hit(e, base, 'dark', spell);
@@ -372,16 +374,16 @@ export class Combat {
         break;
       }
       case 'poison_cloud': {
-        const tx = Phaser.Math.Clamp(pl.x + ax * 90, WALL + 20, W - WALL - 20);
-        const ty = Phaser.Math.Clamp(pl.y + ay * 90, WALL + 20, H - WALL - 10);
+        const tx = Phaser.Math.Clamp(pl.x + ax * 90, WX + 20, W - WX - 20);
+        const ty = Phaser.Math.Clamp(pl.y + ay * 90, WT + 20, H - WB - 10);
         const plague = this.w.build.mod('plague');
         this.addZone({ kind: 'poison_cloud', x: tx, y: ty, r: (def.radius ?? 46) * st.area * (1 + 0.2 * plague), dur: def.duration ?? 6, dmg: base });
         this.w.sfx('burn');
         break;
       }
       case 'entangle': {
-        const tx = Phaser.Math.Clamp(pl.x + ax * 90, WALL + 20, W - WALL - 20);
-        const ty = Phaser.Math.Clamp(pl.y + ay * 90, WALL + 20, H - WALL - 10);
+        const tx = Phaser.Math.Clamp(pl.x + ax * 90, WX + 20, W - WX - 20);
+        const ty = Phaser.Math.Clamp(pl.y + ay * 90, WT + 20, H - WB - 10);
         const r = (def.radius ?? 52) * st.area;
         const dur = (def.duration ?? 2.2) * (1 + 0.3 * this.w.build.mod('overgrowth'));
         for (const e of this.enemies.inCircle(tx, ty, r, this.hitBuf).slice()) {
@@ -429,15 +431,15 @@ export class Combat {
         this.w.sfx('cast_arcane', 0.6);
         break;
       case 'gravity_vortex': {
-        const tx = Phaser.Math.Clamp(pl.x + ax * 100, WALL + 20, W - WALL - 20);
-        const ty = Phaser.Math.Clamp(pl.y + ay * 100, WALL + 20, H - WALL - 10);
+        const tx = Phaser.Math.Clamp(pl.x + ax * 100, WX + 20, W - WX - 20);
+        const ty = Phaser.Math.Clamp(pl.y + ay * 100, WT + 20, H - WB - 10);
         this.addZone({ kind: 'vortex', x: tx, y: ty, r: (def.radius ?? 70) * st.area, dur: def.duration ?? 3, dmg: base });
         this.w.sfx('nova');
         break;
       }
       case 'arcane_singularity': {
-        const tx = Phaser.Math.Clamp(pl.x + ax * 110, WALL + 30, W - WALL - 30);
-        const ty = Phaser.Math.Clamp(pl.y + ay * 110, WALL + 30, H - WALL - 20);
+        const tx = Phaser.Math.Clamp(pl.x + ax * 110, WX + 30, W - WX - 30);
+        const ty = Phaser.Math.Clamp(pl.y + ay * 110, WT + 30, H - WB - 20);
         this.addZone({ kind: 'singularity', x: tx, y: ty, r: (def.radius ?? 120) * st.area, dur: def.duration ?? 5, dmg: base });
         this.w.callout('ARCANE SINGULARITY!', 'big');
         this.w.sfx('nova');
@@ -778,8 +780,8 @@ export class Combat {
         case 'ball': {
           z.x += z.a * dt;
           z.y += z.b * dt;
-          if (z.x < WALL || z.x > W - WALL) z.a *= -1;
-          if (z.y < WALL || z.y > H - WALL) z.b *= -1;
+          if (z.x < WX || z.x > W - WX) z.a *= -1;
+          if (z.y < WT || z.y > H - WB) z.b *= -1;
           if (!z.sprite) z.sprite = this.w.phaser.add.image(z.x, z.y, 'p_ball').setBlendMode(Phaser.BlendModes.ADD).setDepth(4000);
           z.sprite.setPosition(z.x, z.y).setScale(1.3 + Math.sin(z.t * 20) * 0.25);
           if (Math.random() < dt * 30) this.w.fx.spawn(z.x, z.y, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60, 0x9fe8ff, 0.2);
