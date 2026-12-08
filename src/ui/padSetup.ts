@@ -2,9 +2,11 @@
  * CONTROLLER SETUP: for controllers that don't use the browser's standard layout. The player pushes the
  * right stick UP, then RIGHT; we record which axes moved (and which way) for that controller.
  * Also shows a live aim arrow so anyone can check their stick in two seconds.
+ * SET UP BUTTONS teaches the face buttons, bumpers, triggers and START the same way, for pads whose
+ * buttons the browser numbers differently (common on Mac).
  */
 import { audio } from '../audio/audio';
-import type { InputManager, PadMap } from '../game/input';
+import { PAD_BUTTONS, type InputManager, type PadButton, type PadMap } from '../game/input';
 import { h } from './dom';
 
 type Step = 'test' | 'up' | 'right' | 'done';
@@ -19,11 +21,15 @@ export function padSetupBody(input: InputManager, auto = false): HTMLElement {
   const bars = h('div', { class: 'pad-bars' });
   const setupBtn = h('button', { class: 'px-btn primary', id: 'btn-pad-setup' }, 'SET UP RIGHT STICK') as HTMLButtonElement;
   const resetBtn = h('button', { class: 'px-btn small', id: 'btn-pad-reset' }, 'USE AUTOMATIC') as HTMLButtonElement;
+  const btnBtn = h('button', { class: 'px-btn', id: 'btn-pad-buttons' }, 'SET UP BUTTONS') as HTMLButtonElement;
+  const skipBtn = h('button', { class: 'px-btn small', id: 'btn-pad-skip', style: 'display:none' }, 'SKIP') as HTMLButtonElement;
+  const btnPrompt = h('div', { class: 'pad-btn-prompt', id: 'pad-btn-prompt' });
   root.append(
     name, layout,
     h('div', { class: 'pad-row' }, dial, h('div', { class: 'pad-side' }, prompt, bars)),
-    h('div', { class: 'row', style: 'margin-top:8px' }, setupBtn, resetBtn),
-    h('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Aiming goes the wrong way or only left and right? Press SET UP RIGHT STICK, then push the stick when asked. It is saved for this controller.'),
+    h('div', { class: 'row', style: 'margin-top:8px' }, setupBtn, btnBtn, resetBtn),
+    h('div', { class: 'row pad-btn-row' }, btnPrompt, skipBtn),
+    h('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Aiming goes the wrong way or only left and right? Press SET UP RIGHT STICK. Buttons doing the wrong thing (dash, spells, LB/RB unleash)? Press SET UP BUTTONS and press each one when asked. Both are saved for this controller.'),
   );
 
   let step: Step = auto ? 'up' : 'test';
@@ -48,14 +54,66 @@ export function padSetupBody(input: InputManager, auto = false): HTMLElement {
   };
   resetBtn.onclick = () => {
     const pad = input.firstPad();
-    if (pad) input.setPadMap(pad.id, null);
+    if (pad) {
+      input.setPadMap(pad.id, null);
+      input.setPadButtons(pad.id, null);
+    }
     audio.sfx('ui_back');
     begin('test');
   };
   if (auto) begin('up');
 
+  // ── button teaching ──
+  let teach = -1;
+  let taught: Partial<Record<PadButton, number>> = {};
+  let held = new Set<number>();
+  let teachT = 0;
+  const LABEL: Record<PadButton, string> = { a: 'A (dash)', b: 'B (ultimate)', x: 'X (spell)', y: 'Y (spell)', lb: 'LB (unleash)', rb: 'RB (unleash)', lt: 'LT (second spell)', rt: 'RT (fire)', start: 'START / MENU (pause)' };
+  const ICON: Record<PadButton, string> = { a: 'a', b: 'b', x: 'x', y: 'y', lb: 'lb', rb: 'rb', lt: 'lt', rt: 'rt', start: 'menu' };
+  const showTeach = () => {
+    if (teach < 0) {
+      btnPrompt.replaceChildren();
+      skipBtn.style.display = 'none';
+      delete document.body.dataset.padCapture;
+      return;
+    }
+    const b = PAD_BUTTONS[teach];
+    btnPrompt.replaceChildren(h('img', { src: `assets/ui/pad_${ICON[b]}.png`, alt: '', class: 'pad-btn-ic' }), h('span', {}, `Press ${LABEL[b]}`), h('span', { class: 'tiny muted' }, `  ${teach + 1}/${PAD_BUTTONS.length}`));
+    skipBtn.style.display = '';
+    teachT = performance.now();
+  };
+  const nextTeach = () => {
+    teach++;
+    if (teach >= PAD_BUTTONS.length) {
+      const pad = input.firstPad();
+      if (pad) input.setPadButtons(pad.id, taught);
+      teach = -1;
+      showTeach();
+      audio.sfx('level_up');
+      btnPrompt.textContent = 'BUTTONS SAVED for this controller.';
+      return;
+    }
+    showTeach();
+  };
+  btnBtn.onclick = () => {
+    audio.sfx('ui_click');
+    const pad = input.firstPad();
+    if (!pad) return;
+    taught = {};
+    held = new Set(pad.buttons.map((b, i) => (b.pressed ? i : -1)).filter((i) => i >= 0));
+    document.body.dataset.padCapture = '1';
+    teach = -1;
+    nextTeach();
+  };
+  skipBtn.onclick = () => {
+    if (teach >= 0) nextTeach();
+  };
+
   const tick = () => {
-    if (!root.isConnected) return;
+    if (!root.isConnected) {
+      delete document.body.dataset.padCapture;
+      return;
+    }
     requestAnimationFrame(tick);
     const pad = input.firstPad();
     if (!pad) {
@@ -67,6 +125,25 @@ export function padSetupBody(input: InputManager, auto = false): HTMLElement {
       return;
     }
     setupBtn.disabled = false;
+    if (teach >= 0) {
+      // Waiting for a fresh press of a button not taught yet; let go before the next one.
+      const used = new Set(Object.values(taught));
+      for (let i = 0; i < pad.buttons.length; i++) {
+        const on = !!pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.5);
+        if (!on) {
+          held.delete(i);
+          continue;
+        }
+        if (held.has(i) || used.has(i)) continue;
+        held.add(i);
+        taught[PAD_BUTTONS[teach]] = i;
+        audio.sfx('ui_click');
+        nextTeach();
+        break;
+      }
+      // Some pads report the triggers as axes, not buttons: skip them on their own after a while.
+      if (teach >= 0 && (PAD_BUTTONS[teach] === 'lt' || PAD_BUTTONS[teach] === 'rt') && performance.now() - teachT > 8000) nextTeach();
+    }
     name.textContent = pad.id.replace(/\s*\(.*?Vendor.*?\)/i, '').slice(0, 60).toUpperCase();
     const saved = input.padMapFor(pad.id);
     const [ax, ay] = input.rightStickAxes(pad);

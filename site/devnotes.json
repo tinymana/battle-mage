@@ -31,6 +31,10 @@
           "text": "Controller button icons: play on a controller and the spell and dash slots show the right buttons (RT, LT, X, Y, B, A) instead of keyboard keys, along with the UNLEASH and controls hints. Touch the keyboard or mouse and they switch straight back."
         },
         {
+          "tag": "fixed",
+          "text": "Controllers whose buttons the browser numbers differently (common on Mac) can now be taught in Options > CONTROLLER SETUP > SET UP BUTTONS: press each button when asked and it is saved for that controller. Fixes LB/RB UNLEASH (and other buttons) doing the wrong thing on those pads."
+        },
+        {
           "tag": "improved",
           "text": "Tougher, steeper difficulty curve: enemies now get much stronger as you go (about 2.3x health by wave 20 and 4.3x by wave 40, up from 1.5x), hit harder, arrive faster and in bigger numbers, and elite enemies start showing up from wave 5. Online co-op now scales with your crew: each extra hero adds 50% enemy health and 30% more enemies."
         },

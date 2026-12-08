@@ -13,6 +13,8 @@ const REPEAT = 0.13;
 export interface PadNavHooks {
   /** Any pad input at all (switches the UI to controller hints). */
   onPad?(): void;
+  /** Index of A / B on this pad (follows the player's button setup). */
+  button?(pad: Gamepad, name: 'a' | 'b'): number;
   /** B / back: close the top panel (or resume from pause). */
   back(): void;
 }
@@ -98,6 +100,11 @@ export function startPadNav(hooks: PadNavHooks): void {
     let pad: Gamepad | null = null;
     for (const p of pads) if (p && p.connected) { pad = p; break; }
     if (!pad) return;
+    // CONTROLLER SETUP is listening for raw button presses: stay out of its way.
+    if (document.body.dataset.padCapture) {
+      for (let i = 0; i < pad.buttons.length; i++) prev[i] = !!pad.buttons[i]?.pressed;
+      return;
+    }
     const btn = (i: number) => !!pad!.buttons[i] && (pad!.buttons[i].pressed || pad!.buttons[i].value > 0.5);
     const edge = (i: number) => btn(i) && !prev[i];
     const root = activeRoot();
@@ -111,8 +118,8 @@ export function startPadNav(hooks: PadNavHooks): void {
       else dy = Math.sign(ly);
     }
     if (dx || dy || pad.buttons.some((_, i) => btn(i))) hooks.onPad?.();
-    const a = edge(0);
-    const b = edge(1);
+    const a = edge(hooks.button?.(pad, 'a') ?? 0);
+    const b = edge(hooks.button?.(pad, 'b') ?? 1);
     for (let i = 0; i < pad.buttons.length; i++) prev[i] = btn(i);
     if (!root) {
       setCurrent(null);

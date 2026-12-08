@@ -126,6 +126,32 @@ try {
   await page.waitForFunction(() => !!window.__BM && window.__BM.state().wave === 1, null, { timeout: 15000 });
   up = await push(page, 6, 1);
   check('in game, that pad now aims UP with its setup', up.y < -0.9, JSON.stringify(up));
+
+  // 6. Mac-style pad: LB/RB numbered 6/7 (where the standard layout has the triggers). Teach the buttons, then LB unleashes.
+  await page.evaluate(() => window.__BM.quit && window.__BM.quit());
+  await page.goto(GAME);
+  await page.waitForSelector('#btn-play', { timeout: 15000 });
+  await setPad(page, 'Fake Mac Xbox Pad', [0, 0, 0, 0, 0, 0]);
+  await page.evaluate(() => { for (let i = 0; i < 17; i++) window.__pad.buttons[i] = { pressed: false, value: 0, touched: false }; });
+  await page.click('text=OPTIONS');
+  await page.click('#btn-controller');
+  await page.waitForSelector('#btn-pad-buttons');
+  await page.click('#btn-pad-buttons');
+  const tap = (i) => page.evaluate(async (i) => { window.__pad.buttons[i] = { pressed: true, value: 1, touched: true }; await new Promise((r) => setTimeout(r, 160)); window.__pad.buttons[i] = { pressed: false, value: 0, touched: false }; await new Promise((r) => setTimeout(r, 160)); }, i);
+  for (const i of [0, 1, 3, 4, 6, 7, 8, 9, 11]) await tap(i); // A B X Y LB RB LT RT START
+  await page.waitForFunction(() => document.querySelector('#pad-btn-prompt')?.textContent?.includes('SAVED'), null, { timeout: 5000 }).catch(() => {});
+  const savedBtns = await page.evaluate(() => JSON.parse(localStorage.getItem('battle-mage.padButtons') || '{}')['Fake Mac Xbox Pad']);
+  check('SET UP BUTTONS saves the taught layout (LB = 6, RB = 7)', savedBtns?.lb === 6 && savedBtns?.rb === 7 && savedBtns?.a === 0, JSON.stringify(savedBtns));
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => document.querySelectorAll('.modal .close').forEach((b) => b.click()));
+  await page.click('#btn-play');
+  await page.click('#mode-standard');
+  await page.waitForFunction(() => !!window.__BM && window.__BM.state().wave === 1, null, { timeout: 15000 });
+  await page.evaluate(() => { window.__BM.god(true); window.__BM.panic(); });
+  await wait(200);
+  await tap(6);
+  await wait(300);
+  check('...and that pad\'s LB now UNLEASHES', await page.evaluate(() => window.__BM.state().panicActive));
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
 } catch (e) {

@@ -65,6 +65,7 @@ export class App {
     this.trackPadMode();
     startPadNav({
       onPad: () => this.setPadMode(true),
+      button: (pad, name) => this.input.buttonIndex(pad, name),
       back: () => {
         const pause = this.screens.pause;
         const top = [...document.querySelectorAll('.screen.dim:not(.hidden)')].pop() as HTMLElement | undefined;

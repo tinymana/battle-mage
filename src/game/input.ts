@@ -19,6 +19,21 @@ export interface InputFrame {
 
 const DEADZONE = 0.18;
 const PAD_KEY = 'battle-mage.pads';
+const PAD_BTN_KEY = 'battle-mage.padButtons';
+
+/** Controller buttons the game uses, by their Xbox names. */
+export type PadButton = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'start';
+export const PAD_BUTTONS: PadButton[] = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'start'];
+/** Standard (W3C) button indices. */
+export const STANDARD_BUTTONS: Record<PadButton, number> = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, start: 9 };
+
+function loadPadButtons(): Record<string, Partial<Record<PadButton, number>>> {
+  try {
+    return JSON.parse(localStorage.getItem(PAD_BTN_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
 
 /** A player-made right-stick setup: axis indices and whether each is reversed. */
 export interface PadMap {
@@ -65,6 +80,27 @@ export class InputManager {
   private padMaps: Record<string, PadMap> = loadPadMaps();
   /** What each axis has done so far, per controller: the live way to tell sticks from triggers. */
   private padSeen = new Map<string, AxisSeen[]>();
+  /** Button layouts the player taught in CONTROLLER SETUP (by controller id). */
+  private padButtons = loadPadButtons();
+
+  /** Index of a named button on this controller: the player's setup, else the standard layout. */
+  buttonIndex(pad: Gamepad, b: PadButton): number {
+    return this.padButtons[pad.id]?.[b] ?? STANDARD_BUTTONS[b];
+  }
+
+  setPadButtons(id: string, map: Partial<Record<PadButton, number>> | null) {
+    if (map) this.padButtons[id] = map;
+    else delete this.padButtons[id];
+    try {
+      localStorage.setItem(PAD_BTN_KEY, JSON.stringify(this.padButtons));
+    } catch {
+      /* storage blocked */
+    }
+  }
+
+  padButtonsFor(id: string): Partial<Record<PadButton, number>> | undefined {
+    return this.padButtons[id];
+  }
 
   /**
    * Which axes are the right stick? The W3C "standard" mapping says 2/3 and that's reliable. Other pads
@@ -146,7 +182,7 @@ export class InputManager {
 
   /** A non-standard controller with no setup yet: worth offering CONTROLLER SETUP. */
   needsSetup(pad: Gamepad): boolean {
-    return pad.mapping !== 'standard' && pad.axes.length > 4 && !this.padMaps[pad.id];
+    return pad.mapping !== 'standard' && ((pad.axes.length > 4 && !this.padMaps[pad.id]) || !this.padButtons[pad.id]);
   }
 
   private lastAim = { x: 1, y: 0 };
@@ -333,15 +369,17 @@ export class InputManager {
         frame.hasAim = true;
         frame.firing = true;
       }
-      if (btn(7)) frame.firing = true;
-      if (btn(6)) frame.secondaryHeld = true;
-      if (edge(6)) frame.pressed.add('secondary');
-      if (edge(0)) frame.pressed.add('dash');
-      if (edge(2)) frame.pressed.add('q');
-      if (edge(3)) frame.pressed.add('e');
-      if (edge(1)) frame.pressed.add('ult');
-      if (edge(4) || edge(5) || edge(10) || edge(11)) frame.pressed.add('unleash');
-      if (edge(9)) frame.pressed.add('pause');
+      const B = (n: PadButton) => this.buttonIndex(pad, n);
+      if (btn(B('rt'))) frame.firing = true;
+      if (btn(B('lt'))) frame.secondaryHeld = true;
+      if (edge(B('lt'))) frame.pressed.add('secondary');
+      if (edge(B('a'))) frame.pressed.add('dash');
+      if (edge(B('x'))) frame.pressed.add('q');
+      if (edge(B('y'))) frame.pressed.add('e');
+      if (edge(B('b'))) frame.pressed.add('ult');
+      const taught = !!this.padButtons[pad.id];
+      if (edge(B('lb')) || edge(B('rb')) || (!taught && (edge(10) || edge(11)))) frame.pressed.add('unleash');
+      if (edge(B('start'))) frame.pressed.add('pause');
       this.padPrev = pad.buttons.map((_, i) => btn(i));
       break;
     }

@@ -616,3 +616,7 @@ body.padmode .kb { display: none; }
 body.padmode .slot .key { bottom: calc(var(--u) * -0.5); line-height: 0; }
 .slot .key .pad-ic { position: static; left: auto; top: auto; width: auto; padding: 0; height: calc(var(--u) * 9); min-height: 18px; filter: drop-shadow(0 1px 1px #000); }
 body.padmode .slot .key .pad-ic { display: inline-block; }
+
+.pad-btn-row { margin-top: 6px; align-items: center; gap: 10px; min-height: 30px; }
+.pad-btn-prompt { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--gold); }
+.pad-btn-ic { height: 28px; image-rendering: pixelated; }
