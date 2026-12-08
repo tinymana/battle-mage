@@ -94,7 +94,9 @@ try {
   await page.click('text=OPTIONS');
   await page.click('#btn-controller');
   await page.waitForSelector('#pad-setup');
-  check('Options has CONTROLLER SETUP showing the controller', (await page.textContent('#pad-setup')).includes('FAKE WEIRD PAD'));
+  await page.waitForFunction(() => document.querySelector('#pad-setup')?.textContent?.includes('FAKE WEIRD PAD'), null, { timeout: 5000 }).catch(() => {});
+  const setupText = await page.textContent('#pad-setup');
+  check('Options has CONTROLLER SETUP showing the controller', setupText.includes('FAKE WEIRD PAD'), setupText.slice(0, 160));
   await page.click('#btn-pad-setup');
   await wait(150);
   await axis(page, 6, 1); // this pad's "up" reads positive

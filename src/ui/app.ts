@@ -2,6 +2,7 @@
  * HTML UI controller: main menu, mode select, HUD, pause, game over, options,
  * bestiary, records, Wizard Tower, callouts and the touch overlay.
  */
+import { startPadNav } from './padnav';
 import { CUTSCENES, playCutscene, type CutsceneId } from './cutscene';
 import { openCoop } from './coopUi';
 import type { CoopSession } from '../net/coop';
@@ -56,6 +57,17 @@ export class App {
     this.buildMenu();
     setTimeout(() => retroAchievements(), 900);
     this.watchPads();
+    startPadNav({
+      back: () => {
+        const pause = this.screens.pause;
+        const top = [...document.querySelectorAll('.screen.dim:not(.hidden)')].pop() as HTMLElement | undefined;
+        if (!top) return;
+        if (top.id === 'gameover') return;
+        if (pause && top === pause) commands.emit('pause', false);
+        else this.closeTopModal();
+        audio.sfx('ui_click');
+      },
+    });
     this.buildPause();
     this.buildRotate();
     this.applySettings(loadSave().settings);

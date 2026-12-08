@@ -23,6 +23,10 @@
           "text": "Hero marker: a pulsing gold ring under your hero, an outline glow, and an arrow overhead when you are swarmed. When enemies pile on, your hero and the ring are drawn on top so you never lose yourself in the crowd. Toggle it in Options > PLAYER MARKER."
         },
         {
+          "tag": "new",
+          "text": "Full controller support in every menu: D-pad or left stick moves a gold highlight, A selects, B goes back, left/right adjusts sliders. Works in the co-op lobby, the Wizard Tower, the skill tree, options and pause, on host and guest."
+        },
+        {
           "tag": "improved",
           "text": "Tougher, steeper difficulty curve: enemies now get much stronger as you go (about 2.3x health by wave 20 and 4.3x by wave 40, up from 1.5x), hit harder, arrive faster and in bigger numbers, and elite enemies start showing up from wave 5. Online co-op now scales with your crew: each extra hero adds 50% enemy health and 30% more enemies."
         },

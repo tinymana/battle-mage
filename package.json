@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build && node scripts/assemble-site.mjs",
     "preview": "vite preview --host",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e/playtest.mjs && node tests/e2e/phase2.mjs && node tests/e2e/arcade.mjs && node tests/e2e/coop.mjs && node tests/e2e/phase3.mjs && node tests/e2e/controller.mjs",
+    "test:e2e": "node tests/e2e/playtest.mjs && node tests/e2e/phase2.mjs && node tests/e2e/arcade.mjs && node tests/e2e/coop.mjs && node tests/e2e/coop_pad.mjs && node tests/e2e/phase3.mjs && node tests/e2e/controller.mjs",
     "typecheck": "tsc --noEmit",
     "manifest": "vite-node scripts/export-manifest.ts",
     "site:serve": "vite preview --outDir dist --port 4180",

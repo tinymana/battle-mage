@@ -605,3 +605,6 @@ img[src*="assets/icons/"] { image-rendering: auto; }
 /* Titles earned past the Mad King */
 .wiz-title { color: #ffd34a; font-size: 11px; letter-spacing: 1px; text-shadow: 2px 2px 0 #000, 0 0 10px rgba(255, 200, 80, 0.5); margin: 4px 0; }
 .wiz-title-tag { color: #ffd34a; font-size: 0.8em; }
+
+/* Controller menu navigation highlight */
+.pad-focus { outline: 3px solid #ffd34a !important; outline-offset: 2px; box-shadow: 0 0 14px rgba(255, 210, 80, 0.75) !important; position: relative; z-index: 1; }
