@@ -896,3 +896,31 @@ def hero_actions():
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'hero_actions':
     hero_actions()
+
+
+def mage_action():
+    """The Battle Mage's dodge + hit poses (8 facings) as a small separate atlas, mage_action:
+    column 0 = hit, column 1 = dodge. Scaled so the standing hit pose matches his 22 px height."""
+    path = os.path.join(OUT, 'hd.json')
+    meta = json.load(open(path))
+    a, rb, cb = grid(os.path.join(SRC, 'mage_action.jpg'), 2, 8)
+    HEIGHT['mage_action'] = HEIGHT['wizard'] * 1.07  # his old staff reaches above the hat; match the body instead
+    c = Char('mage_action')
+    c.ref_count = 1
+    for d, col in enumerate(MONSTER_COLS):
+        hit = cut(a, *rb[1], *cb[col])
+        dodge = cut(a, *rb[0], *cb[col])
+        c.dirs[d] = [(hit, *anchor(hit)), (dodge, *anchor(dodge))]
+    m = c.build()
+    png = os.path.join(OUT, 'mage_action.png')
+    Image.open(png).save(os.path.join(OUT, 'mage_action.webp'), quality=88, method=6)
+    os.remove(png)
+    m.update({'attack': 1, 'hit': 0, 'dodge': 1, 'ext': 'webp'})
+    meta['mage_action'] = m
+    print('mage_action', m['cols'], m['rows'], m['cw'], m['ch'], os.path.getsize(os.path.join(OUT, 'mage_action.webp')) // 1024, 'KB')
+    with open(path, 'w') as f:
+        json.dump(meta, f, indent=1)
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'mage_action':
+    mage_action()

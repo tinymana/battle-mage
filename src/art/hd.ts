@@ -111,7 +111,12 @@ const NO_BOB: HdResult = { bob: 0 };
 export const POSE_DODGE = 100;
 export const POSE_HIT = 101;
 
+/** Atlases whose dodge/hit poses live in a separate sheet. */
+const ACTION_ALT: Record<string, string> = { wizard: 'mage_action' };
+
 export function applyHd(s: Phaser.GameObjects.Sprite, key: string, st: HdState, baseScale: number, enabled: boolean): HdResult | null {
+  const alt = ACTION_ALT[key];
+  if (alt && (st.pose === POSE_DODGE || st.pose === POSE_HIT) && s.scene.textures.exists(`hd_${alt}`)) key = alt;
   const m = HD_META[key];
   const tex = `hd_${key}`;
   if (!enabled || !m || !s.scene.textures.exists(tex)) {

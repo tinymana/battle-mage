@@ -1324,5 +1324,19 @@
   "dodge": 2,
   "hit": 3,
   "ext": "webp"
+ },
+ "mage_action": {
+  "cols": 2,
+  "rows": 8,
+  "cw": 126,
+  "ch": 120,
+  "frames": 2,
+  "poses": 0,
+  "originY": 0.9833333333333333,
+  "scale": 0.25,
+  "attack": 1,
+  "hit": 0,
+  "dodge": 1,
+  "ext": "webp"
  }
 }

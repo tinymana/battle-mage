@@ -1597,7 +1597,7 @@ export class GameScene extends Phaser.Scene implements World {
     const pose = p.dashT > 0 ? Pose.Special2 : p.castAnimT > 0 ? p.castPose : -1;
     const cls = this.build.cls;
     if (p.hitT) p.hitT = Math.max(0, p.hitT - this.game.loop.delta / 1000);
-    const heroPose = cls.sprite === 'wizard' ? pose : p.dashT > 0 ? POSE_DODGE : (p.hitT ?? 0) > 0 ? POSE_HIT : p.castAnimT > 0 || (f.firing && p.boltTimers.primary > 0) ? 0 : -1;
+    const heroPose = p.dashT > 0 ? POSE_DODGE : (p.hitT ?? 0) > 0 ? POSE_HIT : cls.sprite === 'wizard' ? pose : p.castAnimT > 0 || (f.firing && p.boltTimers.primary > 0) ? 0 : -1;
     const hd = applyHd(s, cls.sprite, { dir, moving, t: this.runTime, pose: heroPose, west: p.facing < 0 }, 1, this.hdArt);
     if (!hd) {
       const frame = p.castAnimT > 0 ? 2 : moving ? (Math.floor(this.runTime * 8) % 2) : 0;

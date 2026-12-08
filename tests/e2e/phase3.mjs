@@ -135,6 +135,16 @@ try {
   await p2.click('#btn-play');
   await p2.waitForSelector('#modes .hero-tile');
   await p2.screenshot({ path: new URL('./out/phase3-picker.png', import.meta.url).pathname });
+  await p2.click('#mode-standard');
+  await waitFor(p2, () => !!window.__BM && window.__BM.state().wave === 1 && window.__BM.state().hd.player === 'hd_wizard', null, 15000);
+  await p2.keyboard.down('d');
+  await p2.keyboard.press('Space');
+  let mageDodge = false;
+  for (let i = 0; i < 12 && !mageDodge; i++) { mageDodge = await p2.evaluate(() => window.__BM.state().hd.player === 'hd_mage_action' && window.__BM.state().hd.playerFrame % 2 === 1); await wait(25); }
+  await p2.keyboard.up('d');
+  check('the Battle Mage dashes with his new dodge art', mageDodge);
+  await wait(500);
+  check('...and goes back to his normal sprite after', (await p2.evaluate(() => window.__BM.state().hd.player)) === 'hd_wizard');
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
 } catch (e) {
