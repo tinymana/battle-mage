@@ -3,6 +3,9 @@
  * bestiary, records, Wizard Tower, callouts and the touch overlay.
  */
 import { CUTSCENES, playCutscene, type CutsceneId } from './cutscene';
+import { openCoop } from './coopUi';
+import type { CoopSession } from '../net/coop';
+import type { GuestStartData } from '../scenes/GuestScene';
 import type Phaser from 'phaser';
 import { audio } from '../audio/audio';
 import { iconUrl, portraitUrl } from '../art/textures';
@@ -58,6 +61,9 @@ export class App {
     game.scale.on('resize', () => this.layout());
     setTimeout(() => this.layout(), 100);
     this.showMenu();
+    // Invite links (…/play/?join=1234) open straight into the co-op join screen.
+    const joinPin = new URLSearchParams(location.search).get('join');
+    if (joinPin && /^\d{4}$/.test(joinPin)) setTimeout(() => this.openCoop(joinPin), 250);
   }
 
   // ───────── layout: keep the HUD glued to the letterboxed canvas ─────────
@@ -148,6 +154,7 @@ export class App {
       h('button', { class: 'px-btn', onclick: () => this.skills.open(new Build(this.selectedClass), { readOnly: true, onClose: () => {} }) }, 'SKILL TREE'),
       h('button', { class: 'px-btn', onclick: () => this.openTower() }, 'WIZARD TOWER'),
       h('button', { class: 'px-btn', onclick: () => this.openBestiary() }, 'BESTIARY'),
+      h('button', { class: 'px-btn', id: 'btn-coop', onclick: () => this.openCoop() }, 'CO-OP'),
       h('button', { class: 'px-btn', id: 'btn-story', onclick: () => this.openStory() }, 'STORY'),
       h('button', { class: 'px-btn', onclick: () => this.openRecords() }, 'LEADERBOARDS'),
       h('button', { class: 'px-btn', onclick: () => this.openOptions() }, 'OPTIONS'),
@@ -237,8 +244,17 @@ export class App {
     playCutscene(id, done);
   }
 
-  startGame(data: Omit<GameStartData, 'debug'>): void {
-    if (data.mode === 'standard' && this.storyDue('intro')) {
+  /** Online co-op lobby (HOST / JOIN). */
+  openCoop(joinPin?: string): void {
+    openCoop({
+      modal: (id, title, ...body) => this.modal(id, title, ...body),
+      startHost: (session) => this.startGame({ mode: 'standard', coop: session }),
+      startGuest: (session) => this.startGame({ mode: 'standard', guest: session }),
+    }, joinPin);
+  }
+
+  startGame(data: Omit<GameStartData, 'debug'> & { guest?: CoopSession }): void {
+    if (data.mode === 'standard' && !data.coop && this.storyDue('intro')) {
       this.story('intro', () => this.startGame(data));
       return;
     }
@@ -251,7 +267,9 @@ export class App {
     if (this.touchMode) this.goFullscreen();
     const mgr = this.game.scene;
     if (mgr.isActive('game') || mgr.isPaused('game')) mgr.stop('game');
-    mgr.start('game', { ...data, classId: this.selectedClass, debug: this.debug } satisfies GameStartData);
+    if (mgr.isActive('guest')) mgr.stop('guest');
+    if (data.guest) mgr.start('guest', { session: data.guest } satisfies GuestStartData);
+    else mgr.start('game', { ...data, classId: this.selectedClass, debug: this.debug } satisfies GameStartData);
     this.inGame = true;
     this.paused = false;
     this.hudEl.classList.remove('hidden');
@@ -279,6 +297,7 @@ export class App {
   private quitToMenu() {
     const mgr = this.game.scene;
     if (mgr.isActive('game') || mgr.isPaused('game')) mgr.stop('game');
+    if (mgr.isActive('guest') || mgr.isPaused('guest')) mgr.stop('guest');
     this.skills.el.classList.add('hidden');
     this.showMenu();
   }
@@ -752,7 +771,7 @@ export class App {
         h('div', { class: 'go-grid' }, left, right),
         globalBox,
         h('div', { class: 'row' },
-          h('button', { class: 'px-btn primary', id: 'btn-again', onclick: () => { scr.remove(); this.startGame({ mode: d.mode }); } }, 'PLAY AGAIN'),
+          h('button', { class: 'px-btn primary', id: 'btn-again', onclick: () => { scr.remove(); if (d.coop) { this.quitToMenu(); this.openCoop(); } else this.startGame({ mode: d.mode }); } }, d.coop ? 'CO-OP AGAIN' : 'PLAY AGAIN'),
           h('button', { class: 'px-btn', onclick: () => { scr.remove(); this.quitToMenu(); this.openTower(); } }, 'WIZARD TOWER'),
           h('button', { class: 'px-btn', onclick: () => { scr.remove(); this.quitToMenu(); } }, 'MENU'),
         ),
@@ -771,17 +790,23 @@ export class App {
       return;
     }
     if (d.wave < 2 && d.score <= 0) return;
+    if (d.coopGuest) {
+      box.replaceChildren(h('div', { class: 'tiny gold' }, 'YOUR HOST POSTS THE CREW\'S RUN TO THE CO-OP BOARD'),
+        h('button', { class: 'px-btn small', onclick: () => this.openRecords('coop') }, 'VIEW CO-OP BOARD'));
+      return;
+    }
     const send = async (name: string) => {
       box.replaceChildren(h('div', { class: 'tiny muted' }, 'SENDING TO THE TOP WIZ BOARD...'));
-      const ok = await lb.submit({ runId: d.runId, name, wave: d.wave, score: d.score, seconds: d.time, classId: this.selectedClass, board: d.mode, day: dailyKey(), kingSeconds: d.kingTime });
+      const board: Board = d.coop ? 'coop' : d.mode;
+      const ok = await lb.submit({ runId: d.runId, name, wave: d.wave, score: d.score, seconds: d.time, classId: this.selectedClass, board, day: dailyKey(), kingSeconds: d.kingTime, crew: d.coop?.crew, players: d.coop?.players });
       if (!ok) {
         box.replaceChildren(h('div', { class: 'tiny muted' }, 'Could not reach the global board. Your personal records are saved.'));
         return;
       }
-      const rows = await lb.top(d.mode, 'wave', 100, dailyKey());
-      const me = rows?.find((r) => r.name === name);
-      box.replaceChildren(h('div', { class: 'small gold' }, me ? `TOP WIZ RANK #${me.rank} · ${name}` : `RUN RECORDED · ${name}`),
-        h('button', { class: 'px-btn small', onclick: () => this.openRecords(d.mode === 'daily' ? 'daily' : 'wiz') }, 'VIEW BOARD'));
+      const rows = await lb.top(board, 'wave', 100, dailyKey());
+      const me = d.coop ? rows?.find((r) => (r.crew ?? '') === d.coop!.crew.toUpperCase()) : rows?.find((r) => r.name === name);
+      box.replaceChildren(h('div', { class: 'small gold' }, me ? `${d.coop ? 'CO-OP' : 'TOP WIZ'} RANK #${me.rank} · ${d.coop ? d.coop.crew : name}` : `RUN RECORDED · ${name}`),
+        h('button', { class: 'px-btn small', onclick: () => this.openRecords(d.coop ? 'coop' : d.mode === 'daily' ? 'daily' : 'wiz') }, 'VIEW BOARD'));
     };
     const save = loadSave();
     if (save.wizardName) {
@@ -930,12 +955,12 @@ export class App {
     );
   }
 
-  private openRecords(start: 'wiz' | 'score' | 'daily' | 'personal' = 'wiz') {
+  private openRecords(start: 'wiz' | 'score' | 'daily' | 'coop' | 'personal' = 'wiz') {
     const save = loadSave();
     const body = h('div', { class: 'scroll', style: 'max-height:74vh' });
     const lb = globalLeaderboard();
     const tabs = (cur: string) => h('div', { class: 'row tabs' },
-      ...([['wiz', 'TOP WIZ'], ['score', 'HIGH SCORES'], ['daily', 'DAILY'], ['personal', 'PERSONAL']] as const).map(([k, label]) =>
+      ...([['wiz', 'TOP WIZ'], ['score', 'HIGH SCORES'], ['daily', 'DAILY'], ['coop', 'CO-OP'], ['personal', 'PERSONAL']] as const).map(([k, label]) =>
         h('button', { class: `px-btn small ${cur === k ? 'primary' : ''}`, onclick: () => show(k) }, label)));
     const globalTable = (rows: GlobalRow[], order: Order) => {
       const t = h('table', { class: 'rec board' }, h('tr', {}, h('th', {}, '#'), h('th', {}, 'WIZARD'), h('th', {}, order === 'wave' ? 'WAVE' : 'SCORE'), h('th', {}, order === 'wave' ? 'SCORE' : 'WAVE'), h('th', {}, 'TIME')));
@@ -944,14 +969,14 @@ export class App {
         const king = r.wave >= 256;
         t.append(h('tr', { class: mine ? 'mine' : '' },
           h('td', {}, String(r.rank)),
-          h('td', {}, `${king ? '♛ ' : ''}${r.name}`),
+          h('td', {}, `${king ? '♛ ' : ''}${r.crew ?? r.name}`),
           h('td', {}, order === 'wave' ? String(r.wave) : fmtNum(r.score)),
           h('td', {}, order === 'wave' ? fmtNum(r.score) : String(r.wave)),
           h('td', {}, fmtTime(r.seconds))));
       }
       return t;
     };
-    const show = async (k: 'wiz' | 'score' | 'daily' | 'personal') => {
+    const show = async (k: 'wiz' | 'score' | 'daily' | 'coop' | 'personal') => {
       if (k === 'personal') {
         const r = save.records.standard;
         const top = h('table', { class: 'rec' }, h('tr', {}, h('th', {}, '#'), h('th', {}, 'SCORE'), h('th', {}, 'WAVE'), h('th', {}, 'TIME'), h('th', {}, 'DATE')));
@@ -960,9 +985,9 @@ export class App {
           h('div', { class: 'tiny gold', style: 'margin-top:10px' }, `DAILY · TODAY ${fmtNum(save.records.daily.byDay[dailyKey()] ?? 0)}`), this.recordsTable(save.records.daily));
         return;
       }
-      const board: Board = k === 'daily' ? 'daily' : 'standard';
+      const board: Board = k === 'daily' ? 'daily' : k === 'coop' ? 'coop' : 'standard';
       const order: Order = k === 'score' ? 'score' : 'wave';
-      const blurb = k === 'wiz' ? 'The wizards who made it the farthest. Wave 256 is the Mad King; beyond lies Eternal Chaos.' : k === 'score' ? 'Highest scores of all time.' : `Today's seeded challenge (${dailyKey()}): same waves for everyone.`;
+      const blurb = k === 'coop' ? 'Online co-op crews: the farthest any team of 2–4 heroes has fought together.' : k === 'wiz' ? 'The wizards who made it the farthest. Wave 256 is the Mad King; beyond lies Eternal Chaos.' : k === 'score' ? 'Highest scores of all time.' : `Today's seeded challenge (${dailyKey()}): same waves for everyone.`;
       body.replaceChildren(tabs(k), h('div', { class: 'tiny muted' }, blurb), h('div', { class: 'tiny muted' }, 'LOADING...'));
       const rows = lb ? await lb.top(board, order, 50, dailyKey()) : null;
       if (!body.isConnected) return;

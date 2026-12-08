@@ -1268,5 +1268,53 @@
   "scale": 0.25,
   "attack": 1,
   "ext": "webp"
+ },
+ "hero_wizard": {
+  "cols": 2,
+  "rows": 8,
+  "cw": 180,
+  "ch": 96,
+  "frames": 2,
+  "poses": 0,
+  "originY": 0.9791666666666666,
+  "scale": 0.25,
+  "attack": 1,
+  "ext": "webp"
+ },
+ "hero_knight": {
+  "cols": 2,
+  "rows": 8,
+  "cw": 150,
+  "ch": 95,
+  "frames": 2,
+  "poses": 0,
+  "originY": 0.9789473684210527,
+  "scale": 0.25,
+  "attack": 1,
+  "ext": "webp"
+ },
+ "hero_ranger": {
+  "cols": 2,
+  "rows": 8,
+  "cw": 142,
+  "ch": 92,
+  "frames": 2,
+  "poses": 0,
+  "originY": 0.9782608695652174,
+  "scale": 0.25,
+  "attack": 1,
+  "ext": "webp"
+ },
+ "hero_necro": {
+  "cols": 2,
+  "rows": 8,
+  "cw": 158,
+  "ch": 92,
+  "frames": 2,
+  "poses": 0,
+  "originY": 0.9782608695652174,
+  "scale": 0.25,
+  "attack": 1,
+  "ext": "webp"
  }
 }

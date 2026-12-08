@@ -609,6 +609,8 @@ MONSTER_SHEETS = {
     'monsters_aliens': [('xeno', 16), ('grey_gunner', 18), ('brain', 16), ('crab_brute', 22)],
     'flayer_spawn': [('brainling', 11), ('larva', 10), ('void_fly', 11), ('void_scorpion', 11)],
     # Row pair 3 (the jet fighter) left out on purpose.
+    # Co-op heroes: blue Wizard, Knight, Ranger, Necromancer.
+    'classes_base': [('hero_wizard', 22), ('hero_knight', 22), ('hero_ranger', 20), ('hero_necro', 21)],
     'monsters_aircraft': [('ufo', 12), ('drone', 13), None, ('orb_drone', 14)],
 }
 BACK_FIRST_COLS = [0, 3, 2, 1, 4, 5, 6, 7]
@@ -831,3 +833,22 @@ if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'ship_bosses'
     action_boss('brain_spider', 'boss_brain_spider', 8, 8, 30, [(0, 0), (0, 4)], [(1, 2), (5, 5), (2, 4), (3, 5), (4, 6)])
     # The Mothership (the "star" that fell): idle pulse; beams, cannon volley, claw sweep.
     action_boss('mothership', 'boss_mothership', 4, 4, 42, [(0, 0), (0, 1), (0, 2), (0, 3)], [(2, 3), (1, 1), (1, 3), (2, 2), (1, 2)], fade=0.16)
+
+
+def hero_portraits():
+    """Front-facing idle frame of each co-op hero, for the lobby picker and invite card."""
+    meta = json.load(open(os.path.join(OUT, 'hd.json')))
+    for key in ('hero_wizard', 'hero_knight', 'hero_ranger', 'hero_necro', 'wizard'):
+        m = meta[key]
+        ext = m.get('ext', 'png')
+        im = Image.open(os.path.join(OUT, f'{key}.{ext}')).convert('RGBA')
+        cell = im.crop((0, 4 * m['ch'], m['cw'], 5 * m['ch']))
+        cell = cell.crop(cell.getchannel('A').getbbox())
+        for dest in (os.path.join(ROOT, 'public', 'assets', 'portraits'), os.path.join(ROOT, 'site', 'assets', 'portraits')):
+            os.makedirs(dest, exist_ok=True)
+            cell.save(os.path.join(dest, f"{key.replace('hero_', 'hero_') if key != 'wizard' else 'hero_mage'}.png"), optimize=True)
+    print('hero portraits')
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'hero_portraits':
+    hero_portraits()

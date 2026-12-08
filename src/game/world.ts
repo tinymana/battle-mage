@@ -41,6 +41,14 @@ export interface PlayerState {
 export interface World {
   readonly phaser: Phaser.Scene;
   readonly player: PlayerState;
+  /** Co-op: point `player` at the hero this enemy is hunting while it updates (null restores the local hero). */
+  focus?(e: Enemy | null): void;
+  /** Co-op: other heroes in the arena (for enemy shots and pickups). */
+  otherHeroes?(): PlayerState[];
+  /** Co-op: tell the guests an enemy died (they play its gore). */
+  coopKill?(e: Enemy, element: Element | null, overkill: boolean): void;
+  /** Co-op: a remote hero was hit. */
+  hurtHero?(p: PlayerState, amount: number, fromX: number, fromY: number): boolean;
   readonly build: Build;
   readonly fx: Fx;
   readonly gore: GoreSystem;

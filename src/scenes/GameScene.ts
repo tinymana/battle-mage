@@ -9,6 +9,8 @@ import { ComicFx, type ComicWord } from '../game/bursts';
 import PICKUPS_META from '../../public/assets/hd/pickups.json';
 import { KingBalcony } from '../game/king';
 import { factionFor, skinFor, SKIN_NAMES, FACTION_START, FACTION_LAP } from '../config/factions';
+import { CoopHost } from '../net/coopHost';
+import type { CoopSession } from '../net/coop';
 import { audio, type AnnouncerKey, type SfxName, type VoiceSlug } from '../audio/audio';
 import { torchPositions } from '../art/arena';
 import { ARENA, CURSE, DROPS, ESSENCE, PANIC, PLAYER, SCORING, xpToNext, RENDER_SCALE, RENDER_SCALE_FORCED } from '../config/balance';
@@ -52,11 +54,17 @@ export interface GameStartData {
   seed?: string;
   classId?: string;
   debug?: boolean;
+  /** Online co-op: this browser hosts the room. */
+  coop?: CoopSession;
 }
 
 export class GameScene extends Phaser.Scene implements World {
   player!: PlayerState;
   build!: Build;
+  /** Online co-op (host). */
+  coop: CoopHost | null = null;
+  private coopSession: CoopSession | null = null;
+  lastHud: HudState | null = null;
   fx!: Fx;
   enemies!: EnemySystem;
   combat!: Combat;
@@ -80,7 +88,7 @@ export class GameScene extends Phaser.Scene implements World {
   private zoomRings: { t: number; x: number; y: number; hue: number }[] = [];
   private bg!: Phaser.GameObjects.Image;
   private border!: Phaser.GameObjects.Graphics;
-  private arenaKey: ArenaKey = 'goblin_forest';
+  arenaKey: ArenaKey = 'goblin_forest';
   private gearT = { frost: 6, breath: 4 };
   kingTime: number | null = null;
   readonly runId = (typeof crypto !== 'undefined' && 'randomUUID' in crypto) ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
@@ -92,7 +100,7 @@ export class GameScene extends Phaser.Scene implements World {
   private reticle!: Phaser.GameObjects.Image;
   private aura!: Phaser.GameObjects.Image;
   private torches: Phaser.GameObjects.Image[] = [];
-  private pickups: Pickup[] = [];
+  pickups: Pickup[] = [];
   private unsub: (() => void)[] = [];
 
   runTime = 0;
@@ -101,7 +109,7 @@ export class GameScene extends Phaser.Scene implements World {
   private debug = false;
   private cheated = false;
   paused = false;
-  private over = false;
+  over = false;
   private timeScale = 1;
   private slowT = 0;
   private hudT = 0;
@@ -128,7 +136,7 @@ export class GameScene extends Phaser.Scene implements World {
   private pickupCombo = 0;
   private pickupComboT = 0;
   private killsByType: Record<string, number> = {};
-  private lastFrame: InputFrame | null = null;
+  lastFrame: InputFrame | null = null;
 
   constructor() {
     super('game');
@@ -149,6 +157,7 @@ export class GameScene extends Phaser.Scene implements World {
     const base = hashSeed(this.seed);
     this.rng = { spawn: new Rng(base ^ 0x1234), loot: new Rng(base ^ 0x5678), ai: new Rng(base ^ 0x9abc) };
     this.build = new Build(data.classId ?? 'battle_mage');
+    this.coopSession = data.coop ?? null;
     Object.assign(this, {
       runTime: 0, paused: false, over: false, timeScale: 1, slowT: 0, hudT: 0, deathT: 0, panic: 0, panicActive: false,
       panicT: 0, panicIdle: 0, panicFullAnnounced: false, score: 0, kills: 0, bossesKilled: 0, gold: 0, xp: 0, streak: 0,
@@ -240,12 +249,34 @@ export class GameScene extends Phaser.Scene implements World {
     ui.emit('started', { mode: this.mode });
     this.time_(0.4, () => this.voice('begin'));
     audio.playMusic('battle');
+    if (this.coopSession) this.coop = new CoopHost(this, this.coopSession);
     this.exposeDebug();
   }
 
   private cleanup() {
     for (const u of this.unsub) u();
     this.unsub = [];
+    this.coop?.destroy();
+    this.coop = null;
+    this.coopSession?.leave();
+    this.coopSession = null;
+  }
+
+  // ───────── co-op hooks (World) ─────────
+  focus(e: Enemy | null): void {
+    this.coop?.focus(e);
+  }
+
+  otherHeroes(): PlayerState[] {
+    return this.coop ? this.coop.others() : [];
+  }
+
+  hurtHero(p: PlayerState, amount: number, fromX: number, fromY: number): boolean {
+    return this.coop ? this.coop.hurt(p, amount, fromX, fromY) : false;
+  }
+
+  coopKill(e: Enemy, element: Element | null, overkill: boolean): void {
+    this.coop?.kill(e, element, overkill);
   }
 
   // ───────────────────────── World interface ─────────────────────────
@@ -275,6 +306,7 @@ export class GameScene extends Phaser.Scene implements World {
 
   sfx(name: SfxName, pitch = 1): void {
     audio.sfx(name, pitch);
+    this.coop?.sfx(name);
     // Big noises punch the whole screen.
     const k = BIG_SOUNDS[name];
     if (k && this.juice) {
@@ -285,6 +317,7 @@ export class GameScene extends Phaser.Scene implements World {
 
   announce(key: AnnouncerKey): void {
     audio.announce(key);
+    this.coop?.say(key);
     ui.emit('callout', { text: key, kind: 'announcer' });
   }
 
@@ -304,7 +337,9 @@ export class GameScene extends Phaser.Scene implements World {
 
   damagePlayer(amount: number, fromX: number, fromY: number, opts: { curse?: boolean; unblockable?: boolean } = {}): boolean {
     const p = this.player;
-    if (!p.alive || this.over) return false;
+    // Co-op: an enemy hunting another hero landed a hit on them.
+    if (this.coop && p !== this.coop.hostSt) return this.coop.hurt(p, amount, fromX, fromY);
+    if (!p.alive || this.over || this.coop?.hostDown) return false;
     if (!opts.unblockable && (p.invulnT > 0 || p.dashT > 0)) return false;
     if (this.debug && (window as unknown as { __BM_GOD?: boolean }).__BM_GOD) return false;
     const st = this.stats();
@@ -503,7 +538,7 @@ export class GameScene extends Phaser.Scene implements World {
     const y0 = ARENA.wallTop + 8;
     b.strokeRect(x0, y0, W - x0 * 2, H - ARENA.wallBottom - y0 + 2);
   }
-  private playerDir = 4;
+  playerDir = 4;
 
   /** POW! KABOOM! CLANG!: words for the kills worth shouting about. */
   private comicKill(e: Enemy, element: Element | null, overkill: boolean) {
@@ -736,7 +771,7 @@ export class GameScene extends Phaser.Scene implements World {
   // ───────────────────────── player ─────────────────────────
   private updatePlayer(dt: number, f: InputFrame) {
     const p = this.player;
-    if (!p.alive) return;
+    if (!p.alive || this.coop?.hostDown) return;
     const st = this.stats();
     const unleashed = this.panicActive;
     p.hp = Math.min(st.maxHealth, p.hp + (st.healthRegen + 1.2 * this.build.mod('healingAura')) * dt);
@@ -925,11 +960,18 @@ export class GameScene extends Phaser.Scene implements World {
   }
 
   private die() {
-    const p = this.player;
     if (this.lives > 0) {
       this.useLife();
       return;
     }
+    // Co-op: with a teammate standing you're only down.
+    if (this.coop?.downHost()) return;
+    this.wipeOut();
+  }
+
+  /** The run is over (solo death, or the whole co-op crew is down). */
+  wipeOut() {
+    const p = this.player;
     p.alive = false;
     p.hp = 0;
     this.slowT = 1.6;
@@ -963,10 +1005,13 @@ export class GameScene extends Phaser.Scene implements World {
     const discovered: string[] = [];
     if (!this.cheated) {
       const table = this.mode === 'daily' ? save.records.daily : save.records.standard;
-      newBests = applyRun(table, run);
-      if (this.kingTime !== null && (table.fastestKing === null || this.kingTime < table.fastestKing)) {
-        table.fastestKing = Math.floor(this.kingTime);
-        newBests.push('Fastest King');
+      // Co-op runs earn essence and fill the bestiary, but solo records stay solo.
+      if (!this.coop) {
+        newBests = applyRun(table, run);
+        if (this.kingTime !== null && (table.fastestKing === null || this.kingTime < table.fastestKing)) {
+          table.fastestKing = Math.floor(this.kingTime);
+          newBests.push('Fastest King');
+        }
       }
       for (const k of this.discoveredItems) {
         if (!save.collection.includes(k)) {
@@ -1005,11 +1050,13 @@ export class GameScene extends Phaser.Scene implements World {
       name: n.name, rank: this.build.rank(n.id), max: n.maxRank, discipline: DISCIPLINES.find((d) => d.id === n.discipline)!.name,
     }));
     void st;
+    if (this.coop) this.coop.end({ score: this.score, wave: this.wave, time: Math.floor(this.runTime), kills: this.kills, bosses: this.bossesKilled, crew: this.coop.session.crew() });
     if (newBests.includes('Score')) setTimeout(() => audio.line('new_record'), 1600);
     ui.emit('gameover', {
       score: this.score, wave: this.wave, time: this.runTime, kills: this.kills, bosses: this.bossesKilled,
       bestStreak: this.bestStreak, level: this.build.level, gold: this.gold, essence: this.cheated ? 0 : essence,
       damageBySpell: dmg, build: buildList, discovered, newBests, mode: this.mode, seed: this.seed,
+      coop: this.coop ? { crew: this.coop.session.crew(), players: this.coop.session.players.length } : undefined,
       cheated: this.cheated, runId: this.runId, kingTime: this.kingTime, gear: this.build.equipped().map((g) => ({ name: g.name, rarity: g.rarity })),
     });
   }
@@ -1054,16 +1101,29 @@ export class GameScene extends Phaser.Scene implements World {
     const rr = st.pickupRadius;
     this.pickupComboT -= dt;
     if (this.pickupComboT <= 0) this.pickupCombo = 0;
+    // Co-op: every standing hero hoovers up pickups (XP and gold are shared by the crew).
+    const heroes = this.coop ? this.coop.all() : [p];
     for (const pk of this.pickups) {
       if (!pk.active) continue;
       pk.bob += dt;
-      const dx = p.x - pk.x;
-      const dy = p.y - 8 - pk.y;
+      let hp = heroes[0] ?? p;
+      if (heroes.length > 1) {
+        let bd = Infinity;
+        for (const h of heroes) {
+          const dd = (h.x - pk.x) ** 2 + (h.y - 8 - pk.y) ** 2;
+          if (dd < bd) {
+            bd = dd;
+            hp = h;
+          }
+        }
+      }
+      const dx = hp.x - pk.x;
+      const dy = hp.y - 8 - pk.y;
       const d = Math.hypot(dx, dy) || 1;
       if (pk.kind === 'item' && pk.item && Math.random() < dt * 12) {
         this.fx.spawn(pk.x + (Math.random() - 0.5) * 6, pk.y, 0, -30, RARITY[pk.item.rarity].tint, 0.6, 1.5, 0);
       }
-      if (p.alive && (pk.magnet || d < (pk.kind === 'item' ? 16 : rr))) {
+      if (hp.alive && heroes.length && (pk.magnet || d < (pk.kind === 'item' ? 16 : rr))) {
         pk.magnet = true;
         const sp = DROPS.magnetSpeed * (pk.kind === 'xp' ? 1 : 0.9);
         pk.vx += ((dx / d) * sp - pk.vx) * Math.min(1, 8 * dt);
@@ -1075,8 +1135,8 @@ export class GameScene extends Phaser.Scene implements World {
       }
       pk.x = Phaser.Math.Clamp(pk.x + pk.vx * dt, WX, W - WX);
       pk.y = Phaser.Math.Clamp(pk.y + pk.vy * dt, WT + 4, H - WB);
-      if (p.alive && d < 9) {
-        this.collect(pk);
+      if (hp.alive && heroes.length && d < 9) {
+        this.collect(pk, hp);
         continue;
       }
       if (pk.life <= 0) {
@@ -1088,10 +1148,16 @@ export class GameScene extends Phaser.Scene implements World {
     }
   }
 
-  private collect(pk: Pickup) {
+  private collect(pk: Pickup, by?: PlayerState) {
     pk.active = false;
     pk.sprite.setVisible(false);
     const p = this.player;
+    if (this.coop && by && by !== p && pk.kind === 'heart') {
+      this.coop.healHero(by, 0.25);
+      this.fx.text(by.x, by.y - 24, '+HP', '#7aff8a');
+      this.sfx('heal');
+      return;
+    }
     if (pk.kind === 'xp') {
       this.pickupCombo = Math.min(24, this.pickupCombo + 1);
       this.pickupComboT = 0.5;
@@ -1246,6 +1312,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.updatePlayer(dt, f);
     this.combat.update(dt);
     this.enemies.update(dt);
+    this.coop?.update(dt);
     this.allies.update(dt);
     this.hazards.update(dt);
     this.livestock.update(dt);
@@ -1418,6 +1485,10 @@ export class GameScene extends Phaser.Scene implements World {
     s.setPosition(Math.round(p.x), Math.round(p.y - (hd?.bob ?? 0))).setDepth(p.y);
     const blink = p.invulnT > 0 && p.dashT <= 0 && Math.floor(p.invulnT * 20) % 2 === 0;
     s.setAlpha(blink ? 0.35 : p.dashT > 0 ? 0.6 : 1);
+    if (this.coop?.hostDown) {
+      s.setAngle(90).setTint(0x777788);
+      return;
+    }
     if (this.panicActive) s.setTint(Math.floor(this.runTime * 10) % 2 ? 0xffe08a : 0xffffff);
     else if (p.cursedT > 0) s.setTint(0xd890ff);
     else s.clearTint();
@@ -1467,6 +1538,7 @@ export class GameScene extends Phaser.Scene implements World {
       herd: this.livestock.total,
       lives: this.lives,
     };
+    this.lastHud = hud;
     ui.emit('hud', hud);
   }
 
@@ -1484,6 +1556,7 @@ export class GameScene extends Phaser.Scene implements World {
         bossState: self.enemies.boss?.state ?? null, bossPhase: self.enemies.boss?.phase ?? null, arena: self.arenaKey, allies: self.allies.count,
         gear: self.build.equipped().map((g) => g.key), bag: self.build.bag.length, souls: self.combat.souls, kingTime: self.kingTime,
         pickups: self.pickups.filter((pk) => pk.active).map((pk) => pk.kind), title: self.waves.def?.title ?? '',
+        coop: self.coop ? { heroes: self.coop.heroes.map((h) => ({ name: h.peer.name, hero: h.kit.id, x: Math.round(h.st.x), y: Math.round(h.st.y), hp: Math.round(h.st.hp), down: h.down })), hostDown: self.coop.hostDown, players: self.coop.session.players.length } : null,
         hd: { arena: self.bg.texture.key, player: self.playerSprite.texture.key, enemies: self.enemies.list.filter((e) => e.active).map((e) => e.sprite.texture.key), animals: self.livestock.list.filter((a) => a.active).map((a) => a.sprite.texture.key) },
         music: audio.musicState(), gore: self.gore.stats(), streak: self.streak, comboTier: self.comboTier, lives: self.lives, nextLifeAt: self.nextLifeAt, rescued: self.livestock.rescued, lost: self.livestock.lost, herd: self.livestock.total,
         animals: self.livestock.list.filter((a) => a.active && a.leaving <= 0).map((a) => ({ kind: a.kind, x: a.x, y: a.y })),
@@ -1556,6 +1629,16 @@ export class GameScene extends Phaser.Scene implements World {
         }
         commands.emit('buildChanged', undefined);
         return ok;
+      },
+      coopHurt: (i: number, dmg: number) => {
+        self.cheated = true;
+        self.lives = 0;
+        const h = self.coop?.heroes[i];
+        if (h) {
+          h.st.invulnT = 0;
+          h.dashing = false;
+          self.coop!.hurt(h.st, dmg, h.st.x, h.st.y - 10);
+        }
       },
       cast: (spell: string) => {
         self.cheated = true;

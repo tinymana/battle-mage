@@ -70,6 +70,10 @@ export interface GameOverData {
   cheated: boolean;
   runId: string;
   kingTime: number | null;
+  /** Online co-op run: goes on the CO-OP board under the crew's names. */
+  coop?: { crew: string; players: number };
+  /** This browser was a guest (the host submits the crew's score). */
+  coopGuest?: boolean;
   gear: { name: string; rarity: string }[];
 }
 

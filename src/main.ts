@@ -5,6 +5,7 @@ import { audio } from './audio/audio';
 import { ARENA, RENDER_SCALE } from './config/balance';
 import { InputManager } from './game/input';
 import { BootScene } from './scenes/BootScene';
+import { GuestScene } from './scenes/GuestScene';
 import { GameScene } from './scenes/GameScene';
 import { App } from './ui/app';
 
@@ -35,7 +36,7 @@ const game = new Phaser.Game({
   },
   input: { mouse: { preventDefaultWheel: false }, touch: { capture: false } },
   render: { powerPreference: 'high-performance', batchSize: 4096 },
-  scene: [BootScene, GameScene],
+  scene: [BootScene, GameScene, GuestScene],
 });
 
 game.registry.set('input', input);

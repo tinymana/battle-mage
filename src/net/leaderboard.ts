@@ -10,7 +10,7 @@
 const DEFAULT_URL = 'https://epvpekylasvxoipxyvku.supabase.co';
 const DEFAULT_KEY = 'sb_publishable_TLoH_YF1GCoDR4ts-hPLnQ_N12xZ-YT';
 
-export type Board = 'standard' | 'daily';
+export type Board = 'standard' | 'daily' | 'coop';
 export type Order = 'wave' | 'score';
 
 export interface GlobalRow {
@@ -21,6 +21,8 @@ export interface GlobalRow {
   seconds: number;
   class_id: string;
   created_at: string;
+  crew?: string | null;
+  players?: number;
 }
 
 export interface RunSubmission {
@@ -33,6 +35,8 @@ export interface RunSubmission {
   board: Board;
   day?: string;
   kingSeconds?: number | null;
+  crew?: string;
+  players?: number;
 }
 
 export function cleanName(raw: string): string {
@@ -72,6 +76,8 @@ export class GlobalLeaderboard {
         p_day: r.board === 'daily' ? r.day ?? null : null,
         p_king_seconds: r.kingSeconds ?? null,
         p_version: __APP_VERSION__,
+        p_crew: r.board === 'coop' ? r.crew ?? null : null,
+        p_players: r.board === 'coop' ? r.players ?? 2 : 1,
       });
     } catch {
       return false;

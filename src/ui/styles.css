@@ -446,3 +446,25 @@ img[src*="assets/icons/"] { image-rendering: auto; }
 .story-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; margin-bottom: 8px; image-rendering: auto; }
 .story-card.locked { opacity: 0.45; cursor: default; }
 .story-card.locked img { visibility: hidden; }
+
+/* Online co-op lobby */
+.coop { display: flex; flex-direction: column; gap: 10px; }
+.coop-split { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; }
+.coop-col { background: rgba(20, 10, 40, 0.6); border: 2px solid #3a2a6a; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.coop-col h3 { margin: 0; color: var(--gold); font-size: 12px; }
+.pin-input { font-size: 22px !important; letter-spacing: 8px; text-align: center; width: 9ch; }
+.coop-err { color: #ff8a8a; min-height: 1.4em; }
+.hero-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.hero-card { background: #120a22; border: 2px solid #3a2a6a; padding: 6px 4px; color: #f4ecd8; font-family: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.hero-card img { height: 56px; width: auto; image-rendering: auto; }
+.hero-card .hc-name { font-size: 8px; color: var(--gold); }
+.hero-card .hc-blurb { font-size: 6px; line-height: 1.5; opacity: 0.75; }
+.hero-card.sel { border-color: var(--gold); box-shadow: 0 0 0 2px #7a5a10, 0 0 14px rgba(255, 200, 60, 0.4); }
+.pin-plate { text-align: center; background: #120a22; border: 3px solid #8a6af0; padding: 8px; }
+.pin-plate .pin { font-size: 40px; letter-spacing: 12px; color: #fff; text-shadow: 4px 4px 0 #5a2fd0; }
+.coop-players { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.coop-players .cp { background: #120a22; border: 2px solid #3a2a6a; padding: 6px; display: flex; align-items: center; gap: 6px; font-size: 8px; min-height: 56px; }
+.coop-players .cp img { height: 44px; width: auto; image-rendering: auto; }
+.coop-players .cp.me { border-color: var(--gold); }
+.coop-players .cp.empty { justify-content: center; opacity: 0.5; }
+@media (max-width: 720px) { .coop-split { grid-template-columns: 1fr; } .hero-pick, .coop-players { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

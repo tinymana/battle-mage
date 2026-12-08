@@ -8,6 +8,9 @@ export interface Enemy {
   def: EnemyDef;
   /** Faction skin (hi-res atlas key) replacing this enemy's art on the long march, or ''. */
   skin: string;
+  /** Last drawn facing and pose (co-op snapshots). */
+  nd?: number;
+  np?: number;
   x: number;
   y: number;
   vx: number;

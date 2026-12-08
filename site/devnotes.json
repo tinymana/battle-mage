@@ -2,6 +2,33 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.9.0",
+      "date": "2026-12-08",
+      "title": "Online co-op",
+      "items": [
+        {
+          "tag": "new",
+          "text": "CO-OP on the main menu: host a room and get a 4-digit PIN, or join a friend's. Up to 4 heroes fight in the same arena, on phone, desktop or controller."
+        },
+        {
+          "tag": "new",
+          "text": "SEND INVITE makes a painted invite card with your PIN and a join link. Share it to any app, or COPY LINK. Opening the link takes your friend straight to the room."
+        },
+        {
+          "tag": "new",
+          "text": "The host plays the Battle Mage. Friends pick the Wizard, Knight, Ranger or Necromancer, each with their own bolt. Every hero has a colored ring and name tag so you can tell who's who in a crowd."
+        },
+        {
+          "tag": "new",
+          "text": "Lives are shared by the crew. When they run out a hero goes DOWN. Stand over them for 2 seconds to bring them back. If the whole crew is down, the run is over."
+        },
+        {
+          "tag": "new",
+          "text": "A separate CO-OP leaderboard for crews, under your crew name, apart from the solo boards."
+        }
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-07",
       "title": "Cutscenes",

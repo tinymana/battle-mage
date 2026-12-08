@@ -169,7 +169,7 @@ export class Combat {
     return null;
   }
 
-  firePlayer(spell: SpellId, x: number, y: number, angle: number, opts: { speed: number; dmg: number; r: number; life: number; pierce?: number; homing?: number; explode?: number; chain?: number; texture: string; element: Element }): Proj | null {
+  firePlayer(spell: SpellId, x: number, y: number, angle: number, opts: { speed: number; dmg: number; r: number; life: number; pierce?: number; homing?: number; explode?: number; chain?: number; texture: string; element: Element; hd?: [number, number] }): Proj | null {
     const p = this.alloc();
     if (!p) return null;
     const st = this.w.stats();
@@ -185,7 +185,7 @@ export class Combat {
     p.hdRow = -1;
     p.ehd = -1;
     p.sprite.setFlipY(false);
-    const hd = HD_BOLT[opts.texture];
+    const hd = opts.hd ?? HD_BOLT[opts.texture];
     if (hd && this.w.hdArt && this.w.phaser.textures.exists('hdproj')) {
       p.hdRow = hd[0];
       p.sprite.setTexture('hdproj', hd[0] * 8).setScale(hd[1]).setBlendMode(hd[0] === BOLT_LIGHTNING ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
@@ -673,6 +673,22 @@ export class Combat {
         if (pl.alive && d < pl.radius + p.r) {
           if (this.w.damagePlayer(p.dmg, p.x, p.y, { curse: p.curse })) {
             p.grazed = true;
+            this.kill(p);
+            continue;
+          }
+        }
+        // Co-op: shots hit the other heroes too.
+        const others = this.w.otherHeroes?.();
+        if (others?.length) {
+          let hit = false;
+          for (const h of others) {
+            if (!h.alive || Math.hypot(h.x - p.x, h.y - 7 - p.y) >= h.radius + p.r) continue;
+            if (this.w.hurtHero!(h, p.dmg, p.x, p.y)) {
+              hit = true;
+              break;
+            }
+          }
+          if (hit) {
             this.kill(p);
             continue;
           }

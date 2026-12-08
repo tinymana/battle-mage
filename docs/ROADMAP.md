@@ -51,6 +51,14 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 
 **Tested:** `tests/e2e/arcade.mjs` (herd spawn, 1000/2000/3000 rescue chain, orc trample, witch hex, wave-clear party banner, combo tiers + KI pop + combo breaker, extra life at a score milestone, 360° aim on a fake non-standard pad, D-pad 8-way, animated score DOM).
 
+## v0.9.0 — Online co-op
+- Host-authoritative: the host's GameScene runs the sim (src/net/coopHost.ts); guests run GuestScene, rendering 12 Hz snapshots with a 130 ms interpolation delay and predicting their own hero. Transport: Supabase Realtime broadcast (src/net/room.ts), with a BroadcastChannel LocalRoom for `?net=local` tests.
+- Lobby (src/ui/coopUi.ts): 4-digit PIN, ?join=PIN invite link, canvas invite card via navigator.share, hero picker (Wizard/Knight/Ranger/Necromancer; host = Battle Mage), max 4.
+- Enemies chase the nearest standing hero; shared lives → DOWN → revive (22 px, 2 s) → full-crew wipe ends the run. Colored player rings/labels.
+- CO-OP leaderboard: battlemage_scores.crew/players, board 'coop' (2–4 players).
+- v1 limits: guests have the primary bolt + dash only (no abilities/skill tree); AoE zones and hazards don't hit remote heroes; props/traps not mirrored to guests; host pause or tab-out freezes everyone.
+- **Tested:** tests/e2e/coop.mjs (two tabs over ?net=local: PIN, invite link, lobby, snapshots, guest movement + firing on host, down + revive). Live Supabase Realtime is still untested on real devices.
+
 ## v0.8.0 — Cutscenes
 - ui/cutscene.ts: 4 cutscenes (intro, king, mothership, ending) from assets/story panels; Ken Burns pan, typewriter captions, tap/key/pad advance, SKIP; save.story tracks watched; STORY menu to rewatch. Debug runs skip unless ?story=1.
 

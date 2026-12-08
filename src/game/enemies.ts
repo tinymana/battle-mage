@@ -255,6 +255,7 @@ export class EnemySystem {
   private finishKill(e: Enemy, element: Element | null) {
     const mods = this.w.build.mods();
     this.w.gore.kill(e, element, e.hp < -e.maxHp * 0.6);
+    this.w.coopKill?.(e, element, e.hp < -e.maxHp * 0.6);
     if (!e.def.boss && !e.def.summon && !e.def.flying) {
       this.corpses.push({ x: e.x, y: e.y, t: this.clock });
       if (this.corpses.length > 40) this.corpses.shift();
@@ -338,7 +339,6 @@ export class EnemySystem {
 
   // ───────── per-frame update ─────────
   update(dt: number): void {
-    const p = this.w.player;
     this.clock += dt;
     // Rebuild the broad phase first.
     this.hash.clear();
@@ -387,6 +387,9 @@ export class EnemySystem {
         if (Math.random() < dt * 8) this.w.fx.spawn(e.x + (Math.random() - 0.5) * e.radius, e.y - e.radius * 1.5, 0, -16, 0x7aff8a, 0.4);
       }
 
+      // Co-op: each enemy hunts its nearest hero (w.player is that hero while this enemy updates).
+      this.w.focus?.(e);
+      const p = this.w.player;
       const dxp = p.x - e.x;
       const dyp = p.y - e.y;
       const dist = Math.hypot(dxp, dyp) || 0.001;
@@ -473,6 +476,7 @@ export class EnemySystem {
       this.render(e);
     }
 
+    this.w.focus?.(null);
     // Panic: surrounded.
     const extra = surrounding - PANIC.fill.surroundMinEnemies + 1;
     if (extra > 0) this.w.addPanic(Math.min(PANIC.fill.surroundMaxPerSec, extra * PANIC.fill.surroundPerEnemyPerSec) * dt);
@@ -714,6 +718,8 @@ export class EnemySystem {
     if (pose < 0 && e.def.behavior !== 'archer' && e.def.behavior !== 'witch' && !e.def.boss && Math.hypot(pdx, pdy) < e.radius + 14) {
       pose = Math.floor(e.animT * 4) % 2 ? Pose.Attack1 : Pose.Attack2;
     }
+    e.nd = dir;
+    e.np = pose;
     const res = applyHd(s, key, { dir, moving, t: e.animT, pose, west: e.facing < 0 }, 1, this.w.hdArt);
     return res ? { bob: res.bob, scale: m.scale } : null;
   }
