@@ -856,6 +856,9 @@ if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'hero_portrai
     hero_portraits()
 
 
+BASE_FRONT_FIX = {'hero_ranger': 3}  # sheet column used for the S facing's idle/attack
+
+
 def hero_actions():
     """Hero atlases with 4 columns per facing: idle, attack (classes_base) + dodge, hit (classes_action).
     The action sheet is drawn at its own size, so it is matched to the base sheet on the standing front pose."""
@@ -875,8 +878,11 @@ def hero_actions():
         act_front = cut(b, *rb2[i * 2], *cb2[MONSTER_COLS[4]])
         k = h(base_front) / h(act_front)
         for d, col in enumerate(MONSTER_COLS):
-            idle = cut(a, *rb[i * 2], *cb[col])
-            atk = cut(a, *rb[i * 2 + 1], *cb[col])
+            # The ranger's front (S) column in classes_base was drawn from behind, same as N; her
+            # three-quarter front (SE) pose stands in so she faces the camera when moving down.
+            base_col = BASE_FRONT_FIX.get(name, col) if d == 4 else col
+            idle = cut(a, *rb[i * 2], *cb[base_col])
+            atk = cut(a, *rb[i * 2 + 1], *cb[base_col])
             frames = [(idle, *anchor(idle)), (atk, *anchor(atk))]
             for r in (i * 2, i * 2 + 1):
                 img = cut(b, *rb2[r], *cb2[col])

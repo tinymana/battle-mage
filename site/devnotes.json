@@ -11,6 +11,14 @@
           "text": "New name, new look: the game is now BATTLE MAGE: STARFALL, with fresh title art on the main menu, a clean emblem logo and new share images."
         },
         {
+          "tag": "fixed",
+          "text": "Menus scroll on short phone screens: the co-op panel (and every other panel) now scrolls with a swipe, so JOIN GAME is always reachable on an iPhone in landscape."
+        },
+        {
+          "tag": "fixed",
+          "text": "The Ranger faces the camera when walking down (her sheet only had a back view there), and her co-op portrait faces front."
+        },
+        {
           "tag": "new",
           "text": "A proper start screen: the full Starfall key art with PRESS START (or TAP TO START). The menu slides in after, and the art now shifts so the logo is never hidden behind the menu on any screen shape."
         },

@@ -193,6 +193,24 @@ try {
   check('a tap opens the menu without pressing the button under it', !t1.title && !t1.modes, JSON.stringify(t1));
   check('...and the key art shifts so the logo clears the menu', /px/.test(t1.bgPos), t1.bgPos);
   await p4.close();
+
+  // ── short landscape phone (iPhone in Safari): the co-op panel scrolls to JOIN with a finger ──
+  const mctx = await browser.newContext({ viewport: { width: 750, height: 340 }, hasTouch: true, isMobile: true });
+  const p5 = await mctx.newPage();
+  p5.on('pageerror', (e) => errors.push(e.message));
+  await p5.goto(GAME);
+  await p5.waitForSelector('#btn-coop', { timeout: 15000 });
+  await p5.evaluate(() => document.querySelector('#btn-coop').click());
+  await p5.waitForSelector('#btn-join');
+  const cdp = await mctx.newCDPSession(p5);
+  const at = await p5.evaluate(() => { const r = document.querySelector('#btn-join').closest('.modal').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height * 0.6) }; });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...at, id: 1 }] });
+  for (let i = 1; i <= 12; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x, y: at.y - i * 18, id: 1 }] }); await p5.waitForTimeout(16); }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p5.waitForTimeout(600);
+  const jb = await p5.evaluate(() => { const r = document.querySelector('#btn-join').getBoundingClientRect(); return { bottom: r.bottom, vh: innerHeight, top: document.querySelector('#btn-join').closest('.modal').scrollTop }; });
+  check('on a short phone screen, swiping the co-op panel brings JOIN GAME into view', jb.top > 0 && jb.bottom <= jb.vh, JSON.stringify(jb));
+  await mctx.close();
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
 } catch (e) {
