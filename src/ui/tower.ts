@@ -226,7 +226,7 @@ function page(tab: Tab, save: SaveData, rerender: () => void): (HTMLElement | st
       }
       return [h('div', { class: 'tiny gold' }, `${owned}/${POSTERS.length} COLLECTED`), h('div', { class: 'tiny muted' }, 'Earn achievements to collect posters. Tap one to see it full size.'),
         h('div', { class: 'small gold poster-head' }, 'ARCADE POSTERS'), grids.arcade,
-        h('div', { class: 'small gold poster-head' }, 'LEGENDARY'), h('div', { class: 'tiny muted' }, 'The rarest in the realm. Each one takes the hardest feats in the game.'), grids.legendary];
+        h('div', { class: 'small gold poster-head' }, h('span', { class: 'legendary-medal' }), 'LEGENDARY'), h('div', { class: 'tiny muted' }, 'The rarest in the realm. Each one takes the hardest feats in the game.'), grids.legendary];
     }
     case 'career': {
       const c = save.career;

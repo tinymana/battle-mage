@@ -1179,3 +1179,31 @@ def icons_fusion_perks():
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'icons_fusion_perks':
     icons_fusion_perks()
+
+
+def medals():
+    """medals.jpg: four medals in a row on magenta (bronze, silver, gold, legendary crystal).
+    Keyed by distance to the real background, split on empty columns, trimmed, 128 px tall."""
+    arr = np.asarray(Image.open(os.path.join(SRC, 'medals.jpg')).convert('RGB'))
+    bg = np.median(np.concatenate([arr[:20].reshape(-1, 3), arr[-20:].reshape(-1, 3)]), axis=0)
+    k = key_distance(arr, bg)
+    fg = k[..., 3] > 40
+    cols = np.where(fg.sum(0) > 2)[0]
+    runs, start = [], cols[0]
+    for a, b in zip(cols, cols[1:]):
+        if b - a > 40:
+            runs.append((start, a)); start = b
+    runs.append((start, cols[-1]))
+    assert len(runs) == 4, runs
+    for name, (x0, x1) in zip(['bronze', 'silver', 'gold', 'legendary'], runs):
+        sub = fg[:, x0:x1 + 1]
+        ys = np.where(sub.sum(1) > 0)[0]
+        piece = Image.fromarray(k[ys[0]:ys[-1] + 1, x0:x1 + 1].astype(np.uint8), 'RGBA')
+        h = 128
+        piece = piece.resize((round(piece.width * h / piece.height), h), Image.LANCZOS)
+        piece.save(os.path.join(ROOT, 'public', 'assets', 'ui', f'medal_{name}.png'), optimize=True)
+        print(name, piece.size)
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'medals':
+    medals()

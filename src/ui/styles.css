@@ -567,11 +567,15 @@ img[src*="assets/icons/"] { image-rendering: auto; }
 .slot.empty { opacity: 0.45; }
 .slot.empty img { visibility: hidden; }
 .gold-count::before { content: ''; display: inline-block; width: 1.5em; height: 1.5em; margin-right: 0.35em; vertical-align: -0.45em; background: var(--ui-coin) center / contain no-repeat; }
-.ach-medal { background: var(--ui-medal) center / contain no-repeat !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; width: 18px; height: 18px; }
-.ach-toast .ach-medal { width: 30px; height: 30px; }
-.t-bronze .ach-medal { filter: sepia(1) saturate(1.6) hue-rotate(-18deg) brightness(0.8); }
-.t-silver .ach-medal { filter: grayscale(1) brightness(1.25); }
+.ach-medal { background: var(--ui-medal-gold) center / contain no-repeat !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; width: 20px; height: 34px; }
+.ach-toast .ach-medal { width: 26px; height: 44px; }
+.t-bronze .ach-medal { background-image: var(--ui-medal-bronze) !important; }
+.t-silver .ach-medal { background-image: var(--ui-medal-silver) !important; }
+.t-gold .ach-medal { background-image: var(--ui-medal-gold) !important; }
 .ach-row:not(.got) .ach-medal { filter: grayscale(1) brightness(0.35); }
+.legendary-medal { display: inline-block; width: 0.9em; height: 1.5em; background: var(--ui-medal-legendary) center / contain no-repeat; vertical-align: -0.45em; margin-right: 0.4em; }
+.poster-card { position: relative; }
+.poster-card.legendary.got::after { content: ''; position: absolute; right: 2px; top: 2px; width: 16px; height: 27px; background: var(--ui-medal-legendary) center / contain no-repeat; filter: drop-shadow(0 1px 2px #000); }
 #coop-notice { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 7000; font-size: 14px; color: var(--gold); text-shadow: 2px 2px 0 #000; background: rgba(10, 5, 20, 0.75); border: 3px solid var(--gold); padding: 12px 18px; pointer-events: none; animation: badge-pop 0.25s; }
 .fusion-ic { width: 40px; height: 40px; }
 .fusion:not(.found) .fusion-ic { filter: grayscale(1) brightness(0.35); }

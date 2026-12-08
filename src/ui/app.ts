@@ -1192,7 +1192,7 @@ function makeBloodSplats(): string[] {
 function setUiArt() {
   const art: Record<string, string> = {
     hpmp: 'hud_hpmp', boss: 'bar_bat_empty', slot: 'slot_empty', 'slot-locked': 'slot_locked', 'slot-active': 'slot_active',
-    coin: 'coin_star', medal: 'medal_wings', laurel: 'laurel_star', trophy: 'trophy', heart: 'heart_wings', skull: 'coin_skull',
+    coin: 'coin_star', medal: 'medal_wings', 'medal-bronze': 'medal_bronze', 'medal-silver': 'medal_silver', 'medal-gold': 'medal_gold', 'medal-legendary': 'medal_legendary', laurel: 'laurel_star', trophy: 'trophy', heart: 'heart_wings', skull: 'coin_skull',
   };
   const root = document.documentElement.style;
   for (const [k, file] of Object.entries(art)) root.setProperty(`--ui-${k}`, `url("${new URL(`assets/ui/${file}.png`, location.href).href}")`);

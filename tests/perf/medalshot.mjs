@@ -1,0 +1,24 @@
+// Screenshots the achievements tab, an achievement toast and the legendary poster badge.
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright-core';
+const server = spawn('npx', ['vite', 'preview', '--port', '4247', '--strictPort'], { stdio: 'ignore' });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await wait(1500);
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+await page.goto('http://localhost:4247/?debug=1&rs=2');
+await page.waitForSelector('#btn-play');
+await page.evaluate(() => localStorage.setItem('battle-mage.save', JSON.stringify({ version: 1, wizardName: 'SHOT', achievements: ['first_blood', 'wave_5', 'witch_hunt', 'dragon_slayer', 'score_1m', 'combo_150', 'goblin_king'] })));
+await page.reload();
+await page.waitForSelector('#btn-play');
+await page.click('text=WIZARD TOWER');
+await page.click('#tower [data-tab=achievements]');
+await wait(500);
+await page.screenshot({ path: '/tmp/shots/medals-ach.png' });
+await page.click('#tower [data-tab=posters]');
+await page.evaluate(() => { const el = document.querySelector('#tower .tower-page'); if (el) el.scrollTop = 520; });
+await wait(600);
+await page.screenshot({ path: '/tmp/shots/medals-posters.png' });
+await page.click('#tower .close');
+await page.evaluate(() => import('/src/ui/tower.ts').catch(() => null));
+await browser.close(); server.kill();
