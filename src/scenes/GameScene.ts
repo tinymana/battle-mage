@@ -8,13 +8,14 @@ import { SpellFx } from '../game/spellfx';
 import { ComicFx, type ComicWord } from '../game/bursts';
 import PICKUPS_META from '../../public/assets/hd/pickups.json';
 import { KingBalcony } from '../game/king';
+import { factionFor, skinFor, SKIN_NAMES, FACTION_START, FACTION_LAP } from '../config/factions';
 import { audio, type AnnouncerKey, type SfxName, type VoiceSlug } from '../audio/audio';
 import { torchPositions } from '../art/arena';
 import { ARENA, CURSE, DROPS, ESSENCE, PANIC, PLAYER, SCORING, xpToNext, RENDER_SCALE, RENDER_SCALE_FORCED } from '../config/balance';
 import { ENEMIES } from '../config/enemies';
 import { DISCIPLINES, SKILL_NODES } from '../config/skills';
 import { SPELLS } from '../config/spells';
-import type { Element, SlotId, Stats } from '../config/types';
+import type { Element, EnemyId, SlotId, Stats } from '../config/types';
 import { CAMPAIGN_FINAL_WAVE, KING_WAVE, waveParams as baseParams, livestockFor, LIVESTOCK, type ArenaKey, type WaveDef, type WaveParams } from '../config/waves';
 import { ARENA_NAMES } from '../art/arena2';
 import { AllySystem } from '../game/allies';
@@ -447,7 +448,9 @@ export class GameScene extends Phaser.Scene implements World {
     this.borderTint = def.tint;
     this.drawBorder();
     const toKing = KING_WAVE - def.wave;
-    const sub = def.wave === KING_WAVE ? 'THE MAD KING AWAITS' : def.wave > KING_WAVE ? 'ETERNAL CHAOS' : newArena ? `${ARENA_NAMES[def.arena]} · ${def.title}` : def.boss ? def.title : def.wave > CAMPAIGN_FINAL_WAVE ? `${def.title} · ${toKing} to the King` : def.title;
+    const fac = factionFor(def.wave);
+    const facBoss = fac && def.boss ? skinFor(def.wave, def.boss) : undefined;
+    const sub = def.wave === KING_WAVE + 1 && fac ? fac.name : def.wave > KING_WAVE && !facBoss ? 'ETERNAL CHAOS' : fac && def.wave < KING_WAVE && (def.wave - FACTION_START) % FACTION_LAP === 0 ? fac.name : facBoss ? (SKIN_NAMES[facBoss] ?? def.title) : def.wave === KING_WAVE ? 'THE MAD KING AWAITS' : def.wave > KING_WAVE ? 'ETERNAL CHAOS' : newArena ? `${ARENA_NAMES[def.arena]} · ${def.title}` : def.boss ? def.title : def.wave > CAMPAIGN_FINAL_WAVE ? `${def.title} · ${toKing} to the King` : def.title;
     ui.emit('banner', { title: `WAVE ${def.wave}`, subtitle: sub, boss: !!def.boss, party: !def.boss });
     this.king.setArena(def.arena);
     this.king.setHidden(def.wave >= KING_WAVE);
@@ -514,6 +517,16 @@ export class GameScene extends Phaser.Scene implements World {
     else if (id === 'imp') w = pick(['poof', 'pop']);
     else w = pick(['pow', 'bam', 'wham', 'kapow', 'smash', 'whack', 'thwack', 'smack']);
     this.comic.word(w, e.x, e.y - e.radius, e.def.boss ? 2.2 : big ? 1.3 : 1, !!e.def.boss);
+  }
+
+  /** Faction skin for an enemy spawning now (the long march, waves 41–255). */
+  skinFor(id: EnemyId): string | undefined {
+    return skinFor(this.wave, id);
+  }
+
+  /** Name shown for an enemy: its faction skin's name if it wears one. */
+  private enemyName(e: Enemy): string {
+    return (e.skin && SKIN_NAMES[e.skin]) || e.def.name;
   }
 
   /** Soundtrack: the Mad King has his own theme, Eternal Chaos has its own, bosses get the boss track. */
@@ -691,11 +704,12 @@ export class GameScene extends Phaser.Scene implements World {
       this.fx.flash(0xffc83d, 0.8, 600);
       for (let i = 0; i < 12; i++) this.time_(i * 0.15, () => this.fx.burst(e.x + (Math.random() - 0.5) * 60, e.y - 10 + (Math.random() - 0.5) * 40, i % 2 ? 0xffc83d : 0xb05aff, 40, 200, 0.9, 2));
       this.time_(0.4, () => this.announce('THE KING HAS FALLEN!'));
-      this.time_(3, () => ui.emit('victory', { title: 'THE KING HAS FALLEN!', subtitle: `Magic is free again. You toppled the Mad King in ${Math.floor(this.runTime / 60)}m ${Math.floor(this.runTime % 60)}s at wave ${KING_WAVE}. But the forbidden magic he drank has torn the world open... ETERNAL CHAOS begins.` }));
+      this.time_(3, () => ui.emit('victory', { title: 'THE KING HAS FALLEN!', subtitle: `Magic is free again. You toppled the Mad King in ${Math.floor(this.runTime / 60)}m ${Math.floor(this.runTime % 60)}s at wave ${KING_WAVE}. But as his body falls, something pink and many-eyed slides off his skull... the Mind Flayer that drove him mad. Its brood pours through the cracks. ETERNAL CHAOS begins.` }));
       this.time_(4, () => this.announce('ETERNAL CHAOS!'));
+      this.time_(5, () => this.callout('THE MIND FLAYERS EMERGE', 'warn'));
       return;
     }
-    this.callout(`${e.def.name.toUpperCase()} DEFEATED!`, 'big');
+    this.callout(`${this.enemyName(e).toUpperCase()} DEFEATED!`, 'big');
     if (e.def.id === 'goblin_king') this.voice('gk_death');
     else if (e.def.id === 'grand_witch') this.voice('gw_death');
     this.time_(1.4, () => this.voice('boss_defeated'));
@@ -1421,7 +1435,7 @@ export class GameScene extends Phaser.Scene implements World {
       multiplier: this.multiplier, streak: this.streak, panic: this.panicActive ? (this.panicT / PANIC.duration) * PANIC.max : this.panic,
       panicMax: PANIC.max, panicActive: this.panicActive, panicLeft: this.panicT, time: this.runTime, gold: this.gold,
       dashCd: Math.max(0, p.dashCd), dashMax: PLAYER.dash.cooldown * (1 - st.cooldownReduction), cursed: p.cursedT > 0, slots,
-      boss: boss && boss.active ? { name: boss.def.name, hp: Math.max(0, boss.hp), max: boss.maxHp, phase: boss.phase } : null,
+      boss: boss && boss.active ? { name: this.enemyName(boss), hp: Math.max(0, boss.hp), max: boss.maxHp, phase: boss.phase } : null,
       recovery: this.waves.phase === 'recovery' ? Math.max(0, this.waves.recoveryT) : null,
       px: p.x / W,
       py: p.y / H,

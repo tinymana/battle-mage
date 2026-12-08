@@ -581,3 +581,96 @@ def king_balcony():
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'king':
     king_balcony()
+
+
+# ───────── faction monsters (14 sheets x 4 monsters + the Kraken King) ─────────
+# Each sheet: 8 rows = 4 monsters x (idle row, attack row), 8 columns of facings.
+# name: (world height px, column 0 is the back view)
+MONSTER_SHEETS = {
+    'monsters_core': [None, None, None, ('gargoyle', 16)],
+    'monsters_crypt': [('slime', 12), ('bat', 12), ('mummy', 18), ('shadow', 18)],
+    'monsters_dark': [('cultist', 19), ('hellhound', 14), ('plague_zombie', 20), ('frost_knight', 21)],
+    'monsters_wild': [('treant', 28), ('red_demon', 24), ('sea_serpent', 24), ('pharaoh', 21)],
+    'monsters_elites': [('minotaur', 26), ('lich', 22), ('spider', 16), ('butcher', 25)],
+    'monsters_bosses': [('death_knight', 31), ('chimera', 32), ('demon_lord', 34), ('hydra', 34)],
+    'monsters_titans': [('balrog', 38), ('bone_dragon', 38), ('rune_golem', 34), ('beholder', 32)],
+    'monsters_desert': [('bandit', 16), ('bandit_archer', 16), ('spear_thrower', 17), ('bandit_captain', 20, True)],
+    'monsters_beasts': [('zombie_wolf', 13), ('plague_bear', 22), ('plague_rat', 10), ('zombie_elk', 20)],
+    'monsters_village': [('farmer', 16), ('blacksmith', 20), ('cleaver_wife', 16), ('woodsman', 18)],
+    'monsters_pirates': [('pirate', 16), ('pistoleer', 17), ('blunderbuss', 20), ('skeleton_captain', 21)],
+    'monsters_elves': [('blade_dancer', 17, True), ('elf_crossbow', 17, True), ('elf_sorceress', 19, True), ('elf_knight', 22, True)],
+    'monsters_boars': [('pig_butcher', 16), ('war_boar', 16), ('boar_brute', 23), ('boar_shaman', 18)],
+    'monsters_swamp': [('bog_treant', 28), ('crocodile', 16), ('swamp_hydra', 32), ('swamp_witch', 20)],
+    'boss_kraken': [('kraken', 34)],
+    'flayer_knights': [('fk_sword', 21, True), ('fk_mace', 21, True), ('fk_halberd', 22, True), ('fk_greatsword', 23, True)],
+    'flayer_knights_b': [('fk2_sword', 21), ('fk2_mace', 21), ('fk2_halberd', 22), ('fk2_greatsword', 23)],
+    'flayer_archers': [('fl_hunter', 18, True), ('fl_crossbow', 18, True), ('fl_ranger', 18, True), ('fl_archer_elite', 19, True)],
+    'flayer_mages': [('fl_acolyte', 18), ('fl_pyromancer', 19), ('fl_lich', 20), ('fl_elder', 22)],
+    'monsters_aliens': [('xeno', 16), ('grey_gunner', 18), ('brain', 16), ('crab_brute', 22)],
+    'flayer_spawn': [('brainling', 11), ('larva', 10), ('void_fly', 11), ('void_scorpion', 11)],
+}
+BACK_FIRST_COLS = [0, 3, 2, 1, 4, 5, 6, 7]
+
+
+def faction_monsters(only=None):
+    """Builds hd/<name>.webp atlases (8 facings x idle/attack) and merges them into hd.json."""
+    path = os.path.join(OUT, 'hd.json')
+    meta = json.load(open(path))
+    for sheet, entries in MONSTER_SHEETS.items():
+        todo = [(i, e) for i, e in enumerate(entries) if e and (only is None or e[0] in only)]
+        if not todo:
+            continue
+        rows = 8
+        a, rb, cb = grid(os.path.join(SRC, f'{sheet}.jpg'), rows, 8)
+        for i, e in todo:
+            name, height = e[0], e[1]
+            cols = BACK_FIRST_COLS if len(e) > 2 and e[2] else MONSTER_COLS
+            HEIGHT[name] = height
+            c = Char(name)
+            for d, col in enumerate(cols):
+                idle = cut(a, *rb[i * 2], *cb[col])
+                atk = cut(a, *rb[i * 2 + 1], *cb[col])
+                c.dirs[d] = [(idle, *anchor(idle)), (atk, *anchor(atk))]
+            m = c.build()
+            # Smaller download: lossless-alpha WebP instead of PNG.
+            png = os.path.join(OUT, f'{name}.png')
+            Image.open(png).save(os.path.join(OUT, f'{name}.webp'), quality=88, method=6)
+            os.remove(png)
+            m['attack'] = 1
+            m['ext'] = 'webp'
+            meta[name] = m
+            print(f"{name:18s} {m['cw']}x{m['ch']}  {os.path.getsize(os.path.join(OUT, name + '.webp')) // 1024} KB")
+    with open(path, 'w') as f:
+        json.dump(meta, f, indent=1)
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'factions':
+    faction_monsters(set(sys.argv[2:]) or None)
+
+
+def flayer_king():
+    """boss_flayer_king: 8 action rows (idle, sword, scepter cast, mouth beam, ground stab, cape ward, hurt, death)."""
+    path = os.path.join(OUT, 'hd.json')
+    meta = json.load(open(path))
+    a, rb, cb = grid(os.path.join(SRC, 'boss_flayer_king.jpg'), 8, 8)
+    HEIGHT['flayer_king'] = 32
+    c = Char('flayer_king')
+    for d, col in enumerate(MONSTER_COLS):
+        img = cut(a, *rb[0], *cb[col])
+        c.dirs[d] = [(img, *anchor(img))]
+    for r in (1, 4, 2, 3, 5):  # attack1, attack2, special1, special2, special3 (all east-facing, column 2)
+        img = cut(a, *rb[r], *cb[2])
+        c.poses.append((img, *anchor(img)))
+    m = c.build()
+    png = os.path.join(OUT, 'flayer_king.png')
+    Image.open(png).save(os.path.join(OUT, 'flayer_king.webp'), quality=88, method=6)
+    os.remove(png)
+    m['ext'] = 'webp'
+    meta['flayer_king'] = m
+    with open(path, 'w') as f:
+        json.dump(meta, f, indent=1)
+    print('flayer king', m['cw'], m['ch'])
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'flayer_king':
+    flayer_king()

@@ -1,3 +1,4 @@
+import type { EnemyId } from '../config/types';
 import type { ComicFx } from './bursts';
 import type { SpellFx } from './spellfx';
 import type Phaser from 'phaser';
@@ -63,6 +64,8 @@ export interface World {
   telegraph(): Phaser.GameObjects.Graphics;
   /** Current wave's parameter-table values. */
   waveParams(): WaveParams;
+  /** Faction skin for an enemy spawning now (waves 41–255), if any. */
+  skinFor(id: EnemyId): string | undefined;
   /** Summon allied creatures that fight for the player. */
   summon(kind: 'skeleton' | 'wolf', x: number, y: number, count: number, dmg: number, life: number): void;
   /** Player projectile hits a destructible arena object? */

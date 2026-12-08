@@ -18,6 +18,8 @@ export interface HdMeta {
   scale: number;
   /** 8-way attack art: column 1 of each facing is the attack frame (any pose shows it). */
   attack?: number;
+  /** File extension (faction monsters ship as WebP). */
+  ext?: string;
 }
 
 export const HD_META = HD_JSON as Record<string, HdMeta>;
@@ -39,7 +41,7 @@ export function loadHd(scene: Phaser.Scene): void {
   for (const [key, m] of Object.entries(HD_META)) {
     const tex = `hd_${key}`;
     if (scene.textures.exists(tex)) continue;
-    scene.load.spritesheet(tex, `assets/hd/${key}.png`, { frameWidth: m.cw, frameHeight: m.ch });
+    scene.load.spritesheet(tex, `assets/hd/${key}.${m.ext ?? 'png'}`, { frameWidth: m.cw, frameHeight: m.ch });
     queued++;
   }
   // Spell effects: 8 bolt types x 8 facings, and 6 ground blasts x 6 frames.

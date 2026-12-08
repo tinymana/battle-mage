@@ -2,6 +2,29 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.7.0",
+      "date": "2026-12-07",
+      "title": "The long march and the Mind Flayers",
+      "items": [
+        {
+          "tag": "new",
+          "text": "Waves 41 to 255 are no longer a loop. Every 20 waves a new faction invades: Plague Beasts, the Possessed Village, Desert Raiders, the Pirate Armada, the Drowned Swamp, the Boarmen Horde, the Dark Elves, the Restless Crypt, the Cult of Fire, the Deep Wood and finally the Titans."
+        },
+        {
+          "tag": "new",
+          "text": "Over 50 new monsters, from plague rats and pitchfork farmers to blunderbuss pirates, war boars and dark elf blade dancers, each attacking in 8 directions."
+        },
+        {
+          "tag": "new",
+          "text": "New bosses for the march: the Kraken King, the Swamp Hydra, the Pharaoh, the Chimera, the Balrog, the Beholder, the Bone Dragon, the Rune Golem, the Demon Lord and more."
+        },
+        {
+          "tag": "new",
+          "text": "The truth about the Mad King: when he falls, the Mind Flayer that drove him mad slides off his skull. Eternal Chaos is now its invasion, with flayed knights, thrall archers, flayer mages, void stalkers and brainlings, led by the Mind Flayed King."
+        }
+      ]
+    },
+    {
       "version": "0.6.2",
       "date": "2026-12-07",
       "title": "The King is watching",

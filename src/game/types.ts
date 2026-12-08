@@ -6,6 +6,8 @@ export interface Enemy {
   id: number;
   active: boolean;
   def: EnemyDef;
+  /** Faction skin (hi-res atlas key) replacing this enemy's art on the long march, or ''. */
+  skin: string;
   x: number;
   y: number;
   vx: number;

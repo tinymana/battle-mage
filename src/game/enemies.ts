@@ -62,7 +62,7 @@ export class EnemySystem {
     const shadow = scene.add.image(0, 0, 'shadow').setVisible(false).setDepth(1);
     const sprite = scene.add.sprite(0, 0, 'goblin').setVisible(false).setOrigin(0.5, 0.92);
     const e: Enemy = {
-      id: this.list.length, active: false, def: ENEMIES.goblin, x: 0, y: 0, vx: 0, vy: 0, kx: 0, ky: 0,
+      id: this.list.length, active: false, def: ENEMIES.goblin, skin: '', x: 0, y: 0, vx: 0, vy: 0, kx: 0, ky: 0,
       radius: 6, hp: 1, maxHp: 1, speed: 0, scale: 1, sprite, shadow, facing: 1, state: 'move', stateT: 0,
       timer: 0, timer2: 0, timer3: 0, attackCd: 0, tx: 0, ty: 0, burnDps: 0, burnT: 0, chill: 0, chillT: 0,
       frozenT: 0, flashT: 0, elite: null, reassembled: false, pile: false, required: true, spawnT: 0,
@@ -81,7 +81,7 @@ export class EnemySystem {
     const elite = opts.elite ?? (opts.champion ? { id: 'hulking' as const, name: 'Champion', hpMult: 3.5, speedMult: 1.1, scale: 1.3, tint: 0xffd060 } : null);
     const hp = def.hp * (opts.hpScale ?? 1) * (elite?.hpMult ?? 1) * (opts.rawHp ? 1 : params.hpMult);
     Object.assign(e, {
-      active: true, def, x, y, vx: 0, vy: 0, kx: 0, ky: 0,
+      active: true, def, skin: this.w.skinFor(id) ?? '', x, y, vx: 0, vy: 0, kx: 0, ky: 0,
       radius: def.radius * (elite?.scale ?? 1), hp, maxHp: hp,
       speed: def.speed * (elite?.speedMult ?? 1) * (0.9 + this.w.rng.ai.next() * 0.2) * (opts.speedMult ?? params.speedMult),
       scale: elite?.scale ?? 1, facing: x < W / 2 ? 1 : -1, state: def.boss ? 'intro' : 'move', stateT: 0,
@@ -686,7 +686,8 @@ export class EnemySystem {
   /** Hi-res atlas for this enemy, if loaded: 8-way facing, poses for attacks and casts. */
   private renderHd(e: Enemy): { bob: number; scale: number } | null {
     const s = e.sprite;
-    const key = e.pile ? '' : e.def.id === 'mad_king' && e.phase === 3 ? 'mad_king_corrupt' : e.def.sprite;
+    const skinned = e.skin && this.w.phaser.textures.exists(`hd_${e.skin}`) ? e.skin : '';
+    const key = e.pile ? '' : skinned || (e.def.id === 'mad_king' && e.phase === 3 ? 'mad_king_corrupt' : e.def.sprite);
     const m = HD_META[key];
     if (!key) {
       if (s.texture.key.startsWith('hd_')) s.setOrigin(0.5, 0.92).setAngle(0);
