@@ -577,3 +577,16 @@ img[src*="assets/icons/"] { image-rendering: auto; }
 .fusion:not(.found) .fusion-ic { filter: grayscale(1) brightness(0.35); }
 .perk-ic { width: 34px; height: 34px; flex: none; }
 .perk .perk-text { flex: 1; }
+
+/* Wizard Tower: poster gallery */
+.poster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; margin-top: 8px; }
+.poster-card { display: flex; flex-direction: column; gap: 6px; padding: 6px; background: rgba(20, 10, 36, 0.8); border: 2px solid #5a3a8a; cursor: pointer; font: inherit; color: inherit; text-align: center; }
+.poster-card img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: #0a0612; image-rendering: auto; }
+.poster-card.got:hover, .poster-card.got:focus-visible { border-color: #ffd060; outline: none; }
+.poster-card.locked { cursor: default; }
+.poster-card.locked img { filter: blur(5px) brightness(0.25) saturate(0.4); }
+.poster-card.legendary { border-color: #c9962e; background: linear-gradient(180deg, rgba(60, 40, 10, 0.85), rgba(20, 10, 36, 0.9)); box-shadow: 0 0 10px rgba(255, 200, 80, 0.25); }
+.poster-card.legendary.got:hover, .poster-card.legendary.got:focus-visible { border-color: #ffe9a0; box-shadow: 0 0 16px rgba(255, 210, 100, 0.55); }
+.poster-cap { font-size: 9px; line-height: 1.5; min-height: 3em; }
+.poster-view { position: fixed; inset: 0; z-index: 9000; background: rgba(4, 2, 10, 0.94); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; cursor: pointer; }
+.poster-view img { max-width: 100%; max-height: calc(100% - 28px); object-fit: contain; box-shadow: 0 0 40px rgba(160, 90, 255, 0.35); image-rendering: auto; }

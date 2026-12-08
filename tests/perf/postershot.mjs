@@ -1,0 +1,25 @@
+// Screenshots the Wizard Tower poster gallery and the full-size viewer.
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright-core';
+const server = spawn('npx', ['vite', 'preview', '--port', '4246', '--strictPort'], { stdio: 'ignore' });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await wait(1500);
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+await page.goto('http://localhost:4246/?debug=1&rs=2');
+await page.waitForSelector('#btn-play');
+const ach = process.env.ALL ? JSON.parse(process.env.ALL) : ['goblin_king'];
+await page.evaluate((a) => localStorage.setItem('battle-mage.save', JSON.stringify({ version: 1, wizardName: 'SHOT', achievements: a })), ach);
+await page.reload();
+await page.waitForSelector('#btn-play');
+await page.click('text=WIZARD TOWER');
+await page.click('#tower [data-tab=posters]');
+await wait(600);
+await page.screenshot({ path: '/tmp/shots/posters.png' });
+await page.evaluate(() => { const el = document.querySelector('#tower .tower-page'); if (el) el.scrollTop = el.scrollHeight; });
+await wait(500);
+await page.screenshot({ path: '/tmp/shots/posters-end.png' });
+await page.click('#tower [data-poster=starfall]');
+await wait(500);
+await page.screenshot({ path: '/tmp/shots/poster-view.png' });
+await browser.close(); server.kill();

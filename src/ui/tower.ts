@@ -7,6 +7,7 @@ import { iconUrl } from '../art/textures';
 import { ACHIEVEMENTS } from '../config/achievements';
 import { CLASSES, type WizardClass } from '../config/classes';
 import { ELEMENT_NAMES, FUSIONS } from '../config/fusions';
+import { POSTERS, posterOwned, posterProgress, postersCompletedBy } from '../config/posters';
 import { nextPerkCost, perkRank, perkSpent, PERKS } from '../config/perks';
 import { SPELLS } from '../config/spells';
 import { buyHero, buyPerk, grantAchievements, heroOwned, refundPerks } from '../core/progress';
@@ -38,7 +39,7 @@ export function achievementToast(a: AchievementToast | { name: string; desc: str
       h('div', { class: 'ach-head' }, 'title' in a && a.title ? a.title : 'ACHIEVEMENT'),
       h('div', { class: 'ach-name' }, a.name.toUpperCase()),
       h('div', { class: 'ach-desc' }, a.desc),
-      h('div', { class: 'ach-reward' }, a.essence ? `+${fmtNum(a.essence)} ESSENCE` : '', a.hero ? h('span', { class: 'ach-hero' }, ` · NEW HERO: ${a.hero.toUpperCase()}`) : null),
+      h('div', { class: 'ach-reward' }, a.essence ? `+${fmtNum(a.essence)} ESSENCE` : '', a.hero ? h('span', { class: 'ach-hero' }, ` · NEW HERO: ${a.hero.toUpperCase()}`) : null, 'id' in a && postersCompletedBy(a.id, loadSave().achievements).length ? h('span', { class: 'ach-hero' }, postersCompletedBy(a.id, loadSave().achievements).some((p) => p.legendary) ? ' · LEGENDARY POSTER!' : ' · NEW POSTER') : null),
     ),
   );
   toastBox.append(t);
@@ -121,8 +122,8 @@ export function heroPicker(onChange: (id: string) => void): HTMLElement {
 }
 
 // ───────── the Wizard Tower ─────────
-type Tab = 'heroes' | 'upgrades' | 'spellbook' | 'achievements' | 'career';
-const TABS: [Tab, string][] = [['heroes', 'HEROES'], ['upgrades', 'UPGRADES'], ['spellbook', 'SPELLBOOK'], ['achievements', 'ACHIEVEMENTS'], ['career', 'CAREER']];
+type Tab = 'heroes' | 'upgrades' | 'spellbook' | 'achievements' | 'posters' | 'career';
+const TABS: [Tab, string][] = [['heroes', 'HEROES'], ['upgrades', 'UPGRADES'], ['spellbook', 'SPELLBOOK'], ['achievements', 'ACHIEVEMENTS'], ['posters', 'POSTERS'], ['career', 'CAREER']];
 
 export function towerBody(start: Tab = 'heroes'): HTMLElement {
   const root = h('div', { class: 'tower' });
@@ -208,6 +209,22 @@ function page(tab: Tab, save: SaveData, rerender: () => void): (HTMLElement | st
       }
       return [h('div', { class: 'tiny gold' }, `${save.achievements.length}/${ACHIEVEMENTS.length} EARNED`), list];
     }
+    case 'posters': {
+      const grid = h('div', { class: 'poster-grid' });
+      let owned = 0;
+      for (const p of POSTERS) {
+        const got = posterOwned(p, save.achievements);
+        if (got) owned++;
+        const [done, of] = posterProgress(p, save.achievements);
+        grid.append(h('button', { class: `poster-card ${got ? 'got' : 'locked'} ${p.legendary ? 'legendary' : ''}`, type: 'button', 'data-poster': p.id, disabled: !got, onclick: () => { audio.sfx('ui_click'); posterView(p.img, p.name); } },
+          h('img', { src: p.thumb, alt: got ? p.name : '', loading: 'lazy' }),
+          h('div', { class: 'poster-cap' },
+            h('div', { class: got ? 'gold' : '' }, got ? p.name.toUpperCase() : p.legendary ? 'LEGENDARY' : 'LOCKED'),
+            got ? null : h('div', { class: 'tiny muted' }, p.hint),
+            !got && of > 1 ? h('div', { class: 'tiny gold' }, `${done}/${of}`) : null)));
+      }
+      return [h('div', { class: 'tiny gold' }, `${owned}/${POSTERS.length} COLLECTED`), h('div', { class: 'tiny muted' }, 'Earn achievements to collect posters. Tap one to see it full size.'), grid];
+    }
     case 'career': {
       const c = save.career;
       return [h('table', { class: 'rec' },
@@ -222,4 +239,28 @@ function page(tab: Tab, save: SaveData, rerender: () => void): (HTMLElement | st
       )];
     }
   }
+}
+
+/** Full-screen poster viewer; tap, click, Escape or any pad button closes it. */
+export function posterView(src: string, name: string): void {
+  const close = () => { box.remove(); window.removeEventListener('keydown', key, true); cancelAnimationFrame(raf); };
+  const key = (e: KeyboardEvent) => { e.stopPropagation(); e.preventDefault(); close(); };
+  const box = h('div', { class: 'poster-view', role: 'dialog', 'aria-label': name, onclick: close }, h('img', { src, alt: name }), h('div', { class: 'tiny muted poster-close' }, 'TAP TO CLOSE'));
+  document.body.append(box);
+  window.addEventListener('keydown', key, true);
+  // Gamepad: close on a fresh button press (ignore buttons already held when it opened).
+  const held = new Set<string>();
+  for (const g of navigator.getGamepads?.() ?? []) g?.buttons.forEach((b, i) => { if (b.pressed) held.add(`${g.index}:${i}`); });
+  let raf = 0;
+  const poll = () => {
+    for (const g of navigator.getGamepads?.() ?? []) {
+      if (!g) continue;
+      for (let i = 0; i < g.buttons.length; i++) {
+        const id = `${g.index}:${i}`;
+        if (g.buttons[i].pressed) { if (!held.has(id)) return close(); } else held.delete(id);
+      }
+    }
+    raf = requestAnimationFrame(poll);
+  };
+  raf = requestAnimationFrame(poll);
 }

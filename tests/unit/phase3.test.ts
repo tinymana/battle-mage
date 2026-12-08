@@ -118,3 +118,22 @@ describe('achievements', () => {
     expect(s.career.runs).toBe(4);
   });
 });
+
+describe('posters', () => {
+  it('each poster is unlocked by a real achievement and its images exist', async () => {
+    const { POSTERS, postersOwned } = await import('../../src/config/posters');
+    const posterFiles = import.meta.glob('../../public/assets/posters/*.webp', { query: '?url' });
+    expect(new Set(POSTERS.map((p) => p.id)).size).toBe(POSTERS.length);
+    for (const p of POSTERS) {
+      for (const id of Array.isArray(p.unlock) ? p.unlock : [p.unlock]) expect(ACHIEVEMENTS.some((a) => a.id === id)).toBe(true);
+      for (const f of [p.img, p.thumb]) expect(Object.keys(posterFiles)).toContain(`../../public/${f}`);
+    }
+    expect(postersOwned(['goblin_king']).map((p) => p.id)).toEqual(['starfall']);
+    // Legendary movie posters need every one of their achievements.
+    expect(postersOwned(['score_1m']).some((p) => p.id === 'movie_stars_fell')).toBe(false);
+    expect(postersOwned(['score_1m', 'combo_150']).some((p) => p.id === 'movie_stars_fell')).toBe(true);
+    const all = ACHIEVEMENTS.map((a) => a.id);
+    expect(postersOwned(all.slice(1)).some((p) => p.id === 'movie_fallen')).toBe(false);
+    expect(postersOwned(all)).toHaveLength(POSTERS.length);
+  });
+});

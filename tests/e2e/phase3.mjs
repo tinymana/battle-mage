@@ -57,6 +57,18 @@ try {
   check('the achievements tab lists every achievement', (await page.locator('#tower .ach-row').count()) >= 30);
   await page.click('#tower [data-tab=spellbook]');
   check('the spellbook shows 8 undiscovered fusions', (await page.locator('#tower .fusion').count()) === 8 && (await page.locator('#tower .fusion.found').count()) === 0);
+  await page.click('#tower [data-tab=posters]');
+  check('the posters tab shows all 20 posters, the early ones locked', (await page.locator('#tower .poster-card').count()) === 20 && (await page.locator('#tower [data-poster=starfall].locked').count()) === 1);
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('battle-mage.save')); s.achievements.push('goblin_king'); localStorage.setItem('battle-mage.save', JSON.stringify(s)); });
+  await page.reload();
+  await page.waitForSelector('#btn-play', { timeout: 15000 });
+  await page.click('text=WIZARD TOWER');
+  await page.click('#tower [data-tab=posters]');
+  await page.click('#tower [data-poster=starfall]');
+  await page.waitForSelector('.poster-view img', { state: 'visible', timeout: 8000 }).catch(() => {});
+  const viewOpen = await page.locator('.poster-view').isVisible();
+  await page.click('.poster-view');
+  check('beating the Goblin King unlocks the Starfall poster, which opens full size and closes on tap', viewOpen && (await page.locator('.poster-view').count()) === 0 && (await page.locator('#tower [data-poster=starfall].got').count()) === 1);
   await page.click('#tower .close');
 
   // ── hero picker ──
