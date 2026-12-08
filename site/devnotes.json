@@ -2,6 +2,21 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.3.1",
+      "date": "2026-12-07",
+      "title": "C-C-C-COMBO VOICES",
+      "items": [
+        {
+          "tag": "new",
+          "text": "The announcer now calls every combo out loud, from SUPER COMBO through KILLER and ULTRA, plus C-C-C-COMBO BREAKER when a hit snaps your chain."
+        },
+        {
+          "tag": "new",
+          "text": "Rescues are voiced too: MOOOO-VELOUS for cows, WINNER WINNER for chickens, and FARM SAVED when you rescue every animal in a wave."
+        }
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-07",
       "title": "Save the farm",

@@ -46,7 +46,7 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 - [x] **Animated score**: rolling digits, pop on gains, floating +N; HI score line (max of personal best and the global #1); Wiz Board #1 (farthest wave) under the wave counter; NEW HIGH SCORE / NEW #1 WIZ celebrations
 - [x] **Wave transitions**: Robotron zooming rainbow rectangles, pixel confetti, dancing WAVE CLEAR banner with rescue tally; level-up pixel fountain
 - [x] **Controller fix**: right stick axes auto-detected on non-standard pads (2/5 DirectInput, 3/4 XInput-in-Firefox) → full 360° aim; D-pad 8-way fire
-- [ ] Record the 14 new announcer lines (in `scripts/battle_mage_voices.command`)
+- [x] 14 new announcer lines recorded and in the game (combo tiers, combo breaker, farm saved, cow/chicken rescue)
 
 **Tested:** `tests/e2e/arcade.mjs` (herd spawn, 1000/2000/3000 rescue chain, orc trample, witch hex, wave-clear party banner, combo tiers + KI pop + combo breaker, extra life at a score milestone, 360° aim on a fake non-standard pad, D-pad 8-way, animated score DOM).
 
