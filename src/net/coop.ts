@@ -32,13 +32,13 @@ export const HEROES: Record<HeroId, HeroKit> = {
   mage: { id: 'mage', name: 'BATTLE MAGE', atlas: 'wizard', maxHp: 100, speed: 96, blurb: 'The last free Battle Mage. Full spellbook.',
     bolt: { row: 1, scale: 0.22, speed: 220, dmg: 10, rate: 4, r: 3, life: 1.1, pierce: 0, homing: 0.2, element: 'arcane' } },
   wizard: { id: 'wizard', name: 'WIZARD', atlas: 'hero_wizard', maxHp: 90, speed: 96, blurb: 'Seeking arcane missiles. Glass cannon.',
-    bolt: { row: 1, scale: 0.22, speed: 210, dmg: 12, rate: 4.2, r: 3, life: 1.2, pierce: 0, homing: 0.35, element: 'arcane' } },
+    bolt: { row: 8, scale: 0.2, speed: 210, dmg: 12, rate: 4.2, r: 3, life: 1.2, pierce: 0, homing: 0.35, element: 'arcane' } },
   knight: { id: 'knight', name: 'KNIGHT', atlas: 'hero_knight', maxHp: 170, speed: 86, blurb: 'Short-range holy sword waves that cut through crowds. Built like a wall.',
-    bolt: { row: 6, scale: 0.3, speed: 175, dmg: 22, rate: 2.6, r: 7, life: 0.34, pierce: 4, homing: 0, element: 'physical' } },
+    bolt: { row: 9, scale: 0.32, speed: 175, dmg: 22, rate: 2.6, r: 7, life: 0.34, pierce: 4, homing: 0, element: 'physical' } },
   ranger: { id: 'ranger', name: 'RANGER', atlas: 'hero_ranger', maxHp: 100, speed: 106, blurb: 'Fastest feet, fastest arrows. Each one goes through a goblin.',
-    bolt: { row: 5, scale: 0.2, speed: 330, dmg: 9, rate: 5.6, r: 2.5, life: 0.9, pierce: 1, homing: 0, element: 'nature' } },
+    bolt: { row: 10, scale: 0.21, speed: 330, dmg: 9, rate: 5.6, r: 2.5, life: 0.9, pierce: 1, homing: 0, element: 'nature' } },
   necro: { id: 'necro', name: 'NECROMANCER', atlas: 'hero_necro', maxHp: 115, speed: 94, blurb: 'Slow skulls that hunt their prey and hit like a hammer.',
-    bolt: { row: 2, scale: 0.26, speed: 135, dmg: 17, rate: 2.4, r: 4, life: 1.7, pierce: 0, homing: 0.9, element: 'dark' } },
+    bolt: { row: 11, scale: 0.24, speed: 135, dmg: 17, rate: 2.4, r: 4, life: 1.7, pierce: 0, homing: 0.9, element: 'dark' } },
 };
 /** Smash TV-style player colours: P1 gold, P2 cyan, P3 pink, P4 lime. */
 export const PLAYER_COLORS = [0xffd23d, 0x5ae0ff, 0xff6ad8, 0x8aff5a];

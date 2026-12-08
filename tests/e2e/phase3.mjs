@@ -100,6 +100,8 @@ try {
   await page.keyboard.down('ArrowRight');
   const fan = await waitFor(page, () => window.__BM.state().projectiles >= 3, null, 3000);
   check('Arcane Barrage fires a fan of missiles', fan);
+  const rows = await page.evaluate(() => window.__BM.state().boltRows);
+  check('...drawn with the new painted crystal bolts (row 8)', rows.includes(8), JSON.stringify(rows));
   const killed = await waitFor(page, () => window.__BM.state().kills >= 1, null, 30000);
   await page.keyboard.up('ArrowRight');
   const earned = await waitFor(page, () => window.__BM.state().awards.includes('first_blood'), null, 4000);

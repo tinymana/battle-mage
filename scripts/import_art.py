@@ -924,3 +924,55 @@ def mage_action():
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'mage_action':
     mage_action()
+
+
+# Hero signature bolts, appended to proj8 as rows 8-11 (same 8 facings, N first, clockwise).
+HERO_PROJ_ROWS = ['arcane_barrage', 'holy_wave', 'hunter_arrow', 'soul_skull']
+
+
+def key_distance(a, bg):
+    """Gentler keyer for violet / pink art: alpha from colour distance to the real background,
+    then un-mix the background out of edge pixels (no pink fringe)."""
+    a = a.astype(np.float32)
+    bg = np.asarray(bg, np.float32)
+    d = np.sqrt(((a - bg) ** 2).sum(-1))
+    alpha = np.clip((d - 45) / 85, 0, 1)
+    safe = np.maximum(alpha, 1e-3)[..., None]
+    rgb = (a - (1 - alpha[..., None]) * bg) / safe
+    return np.dstack([np.clip(rgb, 0, 255), alpha * 255])
+
+
+def hero_proj():
+    """proj_heroes.jpg: 4 rows x 8 facings with wide magenta gutters. Square cells around each row's
+    centre line, fitted to 64 px, then added under the 8 original rows of proj8.png."""
+    a, rb, cb = grid(os.path.join(SRC, 'proj_heroes.jpg'), 4, 8)
+    arr = np.asarray(Image.open(os.path.join(SRC, 'proj_heroes.jpg')).convert('RGB'))
+    H, W = arr.shape[:2]
+    side = round(W / 8)
+    bg = np.median(np.concatenate([arr[:20].reshape(-1, 3), arr[-20:].reshape(-1, 3)]), axis=0)
+    rows = Image.new('RGBA', (64 * 8, 64 * 4), (0, 0, 0, 0))
+    for r, (y0, y1) in enumerate(rb):
+        cy = (y0 + y1) // 2
+        for c in range(8):
+            cx = round((c + 0.5) * W / 8)
+            ya, yb = max(0, cy - side // 2), min(H, cy + side // 2)
+            xa, xb = max(0, cx - side // 2), min(W, cx + side // 2)
+            # Violet crystals sit too close to magenta for the usual keyer; the others key cleaner with it.
+            k = key_distance(arr[ya:yb, xa:xb], bg) if r == 0 else key_magenta(arr[ya:yb, xa:xb])
+            if r >= 2:
+                # Green art: any magenta tint left at the edges is glow blended into the background. Fade it.
+                mt = np.minimum(k[..., 0], k[..., 2]) - k[..., 1]
+                k[..., 3] *= np.clip(1 - (mt - 4) / 40, 0, 1)
+            cell = Image.fromarray(k.astype(np.uint8), 'RGBA')
+            img = soft(cell, (64, 64))
+            rows.alpha_composite(img, (c * 64, r * 64))
+    base = Image.open(os.path.join(OUT, 'proj8.png')).convert('RGBA').crop((0, 0, 512, 512))
+    out = Image.new('RGBA', (512, 768), (0, 0, 0, 0))
+    out.alpha_composite(base, (0, 0))
+    out.alpha_composite(rows, (0, 512))
+    out.save(os.path.join(OUT, 'proj8.png'), optimize=True)
+    print('proj8 + hero bolts', out.size)
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'hero_proj':
+    hero_proj()

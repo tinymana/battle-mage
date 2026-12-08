@@ -1673,7 +1673,7 @@ export class GameScene extends Phaser.Scene implements World {
         wave: self.wave, phase: self.waves.phase, hp: self.player.hp, alive: self.player.alive, x: self.player.x, y: self.player.y,
         aimX: self.player.aimX, aimY: self.player.aimY, enemies: self.enemies.activeCount, required: self.waves.remaining(),
         score: self.score, level: self.build.level, points: self.build.points, kills: self.kills, panic: self.panic,
-        panicActive: self.panicActive, projectiles: self.combat.projs.filter((p) => p.active && p.owner === 'player').length,
+        panicActive: self.panicActive, projectiles: self.combat.projs.filter((p) => p.active && p.owner === 'player').length, boltRows: [...new Set(self.combat.projs.filter((p) => p.active && p.owner === 'player' && p.sprite.texture.key === 'hdproj').map((p) => Math.floor(Number(p.sprite.frame.name) / 8)))],
         enemyProjectiles: self.combat.projs.filter((p) => p.active && p.owner === 'enemy').length, slots: { ...self.build.slots },
         mana: self.player.mana, over: self.over, paused: self.paused, fps: self.game.loop.actualFps, boss: self.enemies.boss?.def.id ?? null,
         bossState: self.enemies.boss?.state ?? null, bossPhase: self.enemies.boss?.phase ?? null, arena: self.arenaKey, allies: self.allies.count,

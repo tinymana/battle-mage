@@ -663,24 +663,24 @@ export class Combat {
       case 'arcane_barrage': {
         const n = Math.min(7, (def.count ?? 3) + Math.floor((rank - 1) / 2));
         const spread = ((def.spreadDeg ?? 30) * Math.PI) / 180;
-        for (let i = 0; i < n; i++) this.firePlayer(spell, ox, oy, ang + (i - (n - 1) / 2) * (spread / (n - 1)), { ...common, homing: 3.6, texture: 'p_missile', hd: [1, 0.19] });
+        for (let i = 0; i < n; i++) this.firePlayer(spell, ox, oy, ang + (i - (n - 1) / 2) * (spread / (n - 1)), { ...common, homing: 3.6, texture: 'p_missile', hd: [8, 0.2] });
         this.w.sfx('cast_arcane');
         break;
       }
       case 'holy_wave': {
         const n = rank >= 5 ? 3 : rank >= 3 ? 2 : 1;
-        for (let i = 0; i < n; i++) this.firePlayer(spell, ox, oy, ang + (i - (n - 1) / 2) * 0.32, { ...common, pierce: def.pierce ?? 5, texture: 'p_missile', hd: [6, 0.3] });
+        for (let i = 0; i < n; i++) this.firePlayer(spell, ox, oy, ang + (i - (n - 1) / 2) * 0.32, { ...common, pierce: def.pierce ?? 5, texture: 'p_missile', hd: [9, 0.32] });
         this.w.sfx('cast_arcane', 0.7);
         break;
       }
       case 'hunter_arrow': {
         const n = rank >= 4 ? 2 : 1;
-        for (let i = 0; i < n; i++) this.firePlayer(spell, ox, oy, ang + (n === 1 ? (Math.random() - 0.5) * 0.04 : (i - 0.5) * 0.12), { ...common, pierce: (def.pierce ?? 1) + Math.floor(rank / 3), texture: 'p_thorn', hd: [5, 0.2] });
+        for (let i = 0; i < n; i++) this.firePlayer(spell, ox, oy, ang + (n === 1 ? (Math.random() - 0.5) * 0.04 : (i - 0.5) * 0.12), { ...common, pierce: (def.pierce ?? 1) + Math.floor(rank / 3), texture: 'p_thorn', hd: [10, 0.21] });
         this.w.sfx('arrow');
         break;
       }
       case 'soul_skull':
-        this.firePlayer(spell, ox, oy, ang, { ...common, homing: 1.2 + rank * 0.1, explode: rank >= 3 ? 1 : 0, texture: 'p_dark', hd: [2, 0.26] });
+        this.firePlayer(spell, ox, oy, ang, { ...common, homing: 1.2 + rank * 0.1, explode: rank >= 3 ? 1 : 0, texture: 'p_dark', hd: [11, 0.24] });
         this.w.sfx('curse');
         break;
       case 'shadow_bolt':
