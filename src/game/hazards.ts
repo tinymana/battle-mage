@@ -6,6 +6,7 @@
  *  - Explosive barrels: shoot them to blow up nearby enemies.
  * Hazards hurt enemies too.
  */
+import BARRELS from '../../public/assets/hd/barrels.json';
 import Phaser from 'phaser';
 import { arenaLayout, type ArenaLayout } from '../art/arena2';
 import type { ArenaKey } from '../config/waves';
@@ -25,7 +26,13 @@ interface Barrel {
   y: number;
   alive: boolean;
   sprite: Phaser.GameObjects.Image;
+  /** Painted barrel (standing) and its debris pile, frames in assets/hd/barrels.png. */
+  look: number;
+  wreck: number;
 }
+
+/** Barrel mood per arena: polished in the courtyard, mossy in the graveyard, worn elsewhere. */
+const BARREL_SET: Partial<Record<ArenaKey, keyof typeof BARRELS.sets>> = { royal_courtyard: 'clean', kings_throne_room: 'clean', haunted_graveyard: 'mossy', goblin_forest: 'mossy' };
 
 export class HazardSystem {
   layout: ArenaLayout = { pools: [], runes: [], barrels: [], rocks: false };
@@ -45,7 +52,12 @@ export class HazardSystem {
     this.layout = arenaLayout(key);
     this.runes = this.layout.runes.map((r, i) => ({ x: r.x, y: r.y, state: 'idle', t: 2 + i * 0.9 }));
     for (const b of this.barrels) b.sprite.destroy();
-    this.barrels = this.layout.barrels.map((b) => ({ x: b.x, y: b.y, alive: true, sprite: this.w.phaser.add.image(b.x, b.y, 'barrel').setOrigin(0.5, 0.9).setDepth(b.y) }));
+    const set = BARRELS.sets[BARREL_SET[key] ?? 'worn'];
+    this.barrels = this.layout.barrels.map((b, i) => ({
+      x: b.x, y: b.y, alive: true, sprite: this.w.phaser.add.image(b.x, b.y, 'barrel').setOrigin(0.5, 0.9).setDepth(b.y),
+      look: set[i % set.length], wreck: BARRELS.sets.debris[i % BARRELS.sets.debris.length],
+    }));
+    for (const b of this.barrels) this.skin(b);
     this.rockT = 4;
   }
 
@@ -53,7 +65,25 @@ export class HazardSystem {
   resetWave(): void {
     for (const b of this.barrels) {
       b.alive = true;
-      b.sprite.setVisible(true);
+      b.sprite.setVisible(true).setAlpha(1);
+      this.skin(b);
+    }
+  }
+
+  /** Painted barrel or debris when hi-res art is on and loaded; the pixel barrel otherwise. */
+  private skin(b: Barrel) {
+    const s = b.sprite;
+    const hd = this.w.hdArt && this.w.phaser.textures.exists('hdbarrel');
+    if (!hd) {
+      if (s.texture.key !== 'barrel') s.setTexture('barrel').setOrigin(0.5, 0.9).setScale(1).setDepth(b.y);
+      if (!b.alive) s.setVisible(false);
+      return;
+    }
+    const f = b.alive ? b.look : b.wreck;
+    if (s.texture.key !== 'hdbarrel' || Number(s.frame.name) !== f) {
+      s.setTexture('hdbarrel', f).setOrigin(0.5, 70 / 72).setScale(0.25);
+      // The debris pile lies on the floor under everything.
+      if (!b.alive) s.setDepth(-80).setVisible(true).setAlpha(0.95);
     }
   }
 
@@ -70,7 +100,9 @@ export class HazardSystem {
 
   private explode(b: Barrel) {
     b.alive = false;
-    b.sprite.setVisible(false);
+    this.skin(b);
+    if (b.sprite.texture.key !== 'hdbarrel') b.sprite.setVisible(false);
+    this.w.spellFx.blast('fire', b.x, b.y, 30, { burst: 0.35, hold: 0.2 });
     this.w.fx.burst(b.x, b.y - 4, 0xff8a1c, 30, 150, 0.5, 2);
     this.w.fx.burst(b.x, b.y - 4, 0xffd060, 14, 90, 0.4);
     this.w.fx.ring(b.x, b.y, 38, 0xff6a1c, 0.25);
@@ -153,6 +185,9 @@ export class HazardSystem {
       }
     }
 
-    for (const b of this.barrels) if (b.alive) b.sprite.setDepth(b.y);
+    for (const b of this.barrels) {
+      if (b.alive) b.sprite.setDepth(b.y);
+      this.skin(b);
+    }
   }
 }

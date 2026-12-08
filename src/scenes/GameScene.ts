@@ -4,6 +4,7 @@
  */
 import Phaser from 'phaser';
 import { applyHd, dir8, Pose } from '../art/hd';
+import { SpellFx } from '../game/spellfx';
 import { audio, type AnnouncerKey, type SfxName, type VoiceSlug } from '../audio/audio';
 import { torchPositions } from '../art/arena';
 import { ARENA, CURSE, DROPS, ESSENCE, PANIC, PLAYER, SCORING, xpToNext, RENDER_SCALE, RENDER_SCALE_FORCED } from '../config/balance';
@@ -59,6 +60,7 @@ export class GameScene extends Phaser.Scene implements World {
   hazards!: HazardSystem;
   livestock!: LivestockSystem;
   gore!: GoreSystem;
+  spellFx!: SpellFx;
   juice!: Juice;
   private rescueChain = 0;
   lives = SCORING.startLives;
@@ -162,6 +164,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.cameras.main.setOrigin(0, 0).setZoom(RENDER_SCALE).setScroll(0, 0);
     this.fx = new Fx(this);
     this.gore = new GoreSystem(this);
+    this.spellFx = new SpellFx(this);
     this.gore.enabled = loadSave().settings.gore;
     this.hdArt = loadSave().settings.hdArt;
     this.juice = new Juice(this);
@@ -421,6 +424,7 @@ export class GameScene extends Phaser.Scene implements World {
       this.syncArenaArt();
       this.hazards.setArena(def.arena);
       this.gore.clear();
+      this.spellFx.clear();
       this.cameras.main.fadeIn(600, 0, 0, 0);
       newArena = true;
     } else this.hazards.resetWave();
@@ -1130,6 +1134,11 @@ export class GameScene extends Phaser.Scene implements World {
     this.watchPerformance(real);
   }
 
+  /** For the SHOW FPS readout. */
+  perfStats(): { scale: number; foes: number; objects: number } {
+    return { scale: this.cameras.main.zoom, foes: this.enemies.list.filter((e) => e.active).length, objects: this.children.list.filter((c) => (c as Phaser.GameObjects.Image).visible).length };
+  }
+
   /** If the device can't keep up at full detail, drop to 2x once (world size never changes). */
   private perf = { t: 0, frames: 0, done: RENDER_SCALE_FORCED || RENDER_SCALE <= 2 };
   private watchPerformance(real: number) {
@@ -1165,6 +1174,8 @@ export class GameScene extends Phaser.Scene implements World {
     this.hazards.update(dt);
     this.livestock.update(dt);
     this.gore.update(dt);
+    this.spellFx.enabled = this.hdArt;
+    this.spellFx.update(dt);
     this.checkExtraLife();
     this.updateZoom(dt);
     if (this.player.alive && this.enemies.activeCount > 0) {
@@ -1464,6 +1475,12 @@ export class GameScene extends Phaser.Scene implements World {
         }
         commands.emit('buildChanged', undefined);
         return ok;
+      },
+      cast: (spell: string) => {
+        self.cheated = true;
+        self.player.mana = 9999;
+        (self.player.cooldowns as Record<string, number>)[spell] = 0;
+        return self.combat.castAbility(spell as never);
       },
       equip: (spell: string, slot: string) => {
         self.cheated = true;

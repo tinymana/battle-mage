@@ -311,8 +311,23 @@ export class App {
     r.recText = h('div', {});
     r.recSkills = h('button', { class: 'px-btn small', onclick: () => this.openRunSkills() }, 'SKILL TREE');
     r.recovery = h('div', { class: 'recovery panel hidden' }, r.recText, h('div', { class: 'row' }, r.recSkills, h('button', { class: 'px-btn small', id: 'btn-rec-gear', onclick: () => this.openGear() }, 'GEAR'), h('button', { class: 'px-btn small primary', id: 'btn-ready', onclick: () => commands.emit('nextWave', undefined) }, 'READY >')));
-    this.hudEl = h('div', { id: 'hud', class: 'hidden' }, r.tl, r.tc, r.tr, r.combo, r.herd, r.boss, r.spellbar, r.recovery);
+    r.fps = h('div', { class: 'fps hidden' }, '');
+    this.hudEl = h('div', { id: 'hud', class: 'hidden' }, r.tl, r.tc, r.tr, r.combo, r.herd, r.boss, r.spellbar, r.recovery, r.fps);
     document.body.append(this.hudEl);
+    // Performance readout: current FPS, the worst second of the last ten, render scale, and what's on screen.
+    const lows: number[] = [];
+    window.setInterval(() => {
+      const show = loadSave().settings.showFps;
+      r.fps.classList.toggle('hidden', !show);
+      if (!show) return;
+      const fps = Math.round(this.game.loop.actualFps);
+      lows.push(fps);
+      if (lows.length > 10) lows.shift();
+      const sc = this.scene();
+      const st = sc?.perfStats();
+      r.fps.textContent = `${fps} FPS · LOW ${Math.min(...lows)}${st ? ` · ${st.scale}X · ${st.foes} FOES · ${st.objects} OBJ` : ''}`;
+      r.fps.style.color = fps >= 55 ? '#7dff9a' : fps >= 40 ? '#ffd23d' : '#ff5a5a';
+    }, 1000);
   }
 
   private setBar(el: HTMLElement, v: number, max: number, label?: string) {
@@ -805,6 +820,7 @@ export class App {
         toggle('HI-RES ART', 'hdArt'),
         toggle('BLOOD & GORE', 'gore'),
         toggle('SCREEN EFFECTS', 'screenFx'),
+        toggle('SHOW FPS', 'showFps'),
         h('div', { class: 'controls-help', style: 'margin-top:10px' },
           h('div', {}, h('b', {}, 'MOBILE'), ' left thumb anywhere = move · right thumb anywhere = aim & auto-fire · DASH / 2ND / Q / E / ULT buttons · tap PANIC bar or UNLEASH when full'),
           h('div', {}, h('b', {}, 'KEYBOARD'), ' WASD move · mouse aim · LMB primary · RMB secondary · arrow keys 8-way fire · SPACE dash · Q/E abilities · R ultimate · F unleash · ESC pause'),
@@ -834,7 +850,7 @@ export class App {
       const rec = save.bestiary[id];
       const seen = !!rec?.seen;
       cards.append(h('div', { class: 'card' },
-        h('img', { src: portraitUrl(def.sprite, 3), class: seen ? '' : 'unseen', alt: '' }),
+        h('img', { src: save.settings.hdArt ? `assets/portraits/${def.sprite}.png` : portraitUrl(def.sprite, 3), class: `${seen ? '' : 'unseen'}${save.settings.hdArt ? ' hd' : ''}`, alt: '' }),
         h('div', {},
           h('h4', {}, seen ? def.name.toUpperCase() : '???'),
           h('div', {}, seen ? def.lore : 'Not yet encountered.'),

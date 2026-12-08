@@ -145,7 +145,7 @@ export const WAVES = {
   /** Seconds of recovery between waves (timer pauses while the skill tree is open). */
   recoverySeconds: 14,
   bossRecoverySeconds: 18,
-  /** Spawns are deferred while this many enemies are alive. */
+  /** Spawns are deferred while this many enemies are alive (scaled to the floor in game/waves.ts). */
   maxAlive: 280,
   telegraphTime: 0.85,
   firstWaveDelay: 1.5,

@@ -20,6 +20,8 @@ export interface Settings {
   hdArt: boolean;
   /** Hit-stop, shockwave distortion, flashes, blood on the screen. */
   screenFx: boolean;
+  /** Performance readout in the corner (for device testing). */
+  showFps: boolean;
 }
 
 export interface RunSummary {
@@ -83,6 +85,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gore: true,
   hdArt: true,
   screenFx: true,
+  showFps: false,
 };
 
 export function emptyRecords(): Records {

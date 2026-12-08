@@ -21,6 +21,11 @@ const H = ARENA.height;
 const WX = ARENA.wallX;
 const WT = ARENA.wallTop;
 const WB = ARENA.wallBottom;
+/**
+ * Walkable floor relative to the original 14px-wall arena the wave table was tuned on. Bursts and the
+ * crowd cap shrink by this, so the same wave totals trickle in and on-screen density stays the same.
+ */
+const FLOOR = ((W - 2 * WX) * (H - WT - WB)) / ((W - 28) * (H - 28));
 /** Robotron-style safe zone: nothing materialises this close to the player. */
 const SAFE_RADIUS = 90;
 
@@ -119,11 +124,11 @@ export class WaveDirector {
 
     for (const tr of this.tracks) {
       if (tr.remaining <= 0 || this.t < tr.nextT) continue;
-      if (this.enemies.activeCount >= WAVES.maxAlive) {
+      if (this.enemies.activeCount >= WAVES.maxAlive * FLOOR) {
         tr.nextT = this.t + 0.5;
         continue;
       }
-      const n = Math.min(tr.remaining, tr.group.burst);
+      const n = Math.min(tr.remaining, Math.max(1, Math.round(tr.group.burst * FLOOR)));
       this.burst(tr.group, n);
       tr.remaining -= n;
       tr.nextT = this.t + tr.group.interval;

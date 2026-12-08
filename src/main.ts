@@ -53,5 +53,10 @@ game.events.once('battlemage-ready', () => {
 });
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  // No service worker yet; reserved for offline play in a later phase.
+  // Offline install: Share → Add to Home Screen (iOS) or Install app (Android/desktop) and it launches without a connection.
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      /* private mode or unsupported: plays online as usual */
+    });
+  });
 }

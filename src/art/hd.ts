@@ -40,6 +40,13 @@ export function loadHd(scene: Phaser.Scene): void {
     scene.load.spritesheet(tex, `assets/hd/${key}.png`, { frameWidth: m.cw, frameHeight: m.ch });
     queued++;
   }
+  // Spell effects: 8 bolt types x 8 facings, and 6 ground blasts x 6 frames.
+  if (!scene.textures.exists('hdproj')) {
+    scene.load.spritesheet('hdproj', 'assets/hd/proj8.png', { frameWidth: 64, frameHeight: 64 });
+    scene.load.spritesheet('hdground', 'assets/hd/ground_fx.webp', { frameWidth: 192, frameHeight: 144 });
+    scene.load.spritesheet('hdbarrel', 'assets/hd/barrels.png', { frameWidth: 72, frameHeight: 72 });
+    queued += 3;
+  }
   // Painted arenas (1920x960, shown at 1/4): floors fitted to ARENA.wallX/wallTop/wallBottom by scripts.
   for (const a of ARENA_ART) {
     const tex = `arenahd_${a}`;
@@ -50,7 +57,7 @@ export function loadHd(scene: Phaser.Scene): void {
   if (!queued) return;
   scene.load.on(Phaser.Loader.Events.FILE_COMPLETE, (k: string) => {
     // Smooth filtering: the atlases are drawn at 4x and shown at 1/4, sometimes scaled for elites and bosses.
-    if (k.startsWith('hd_') || k.startsWith('arenahd_')) scene.textures.get(k).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    if (k.startsWith('hd_') || k.startsWith('arenahd_') || k === 'hdproj' || k === 'hdground') scene.textures.get(k).setFilter(Phaser.Textures.FilterMode.LINEAR);
   });
   scene.load.start();
 }

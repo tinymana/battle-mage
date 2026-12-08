@@ -2,6 +2,41 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.6.0",
+      "date": "2026-12-07",
+      "title": "Spells with teeth",
+      "items": [
+        {
+          "tag": "new",
+          "text": "Every bolt is repainted: fireballs, arcane missiles, shadow skulls, ice shards, lightning and thorns, each drawn facing 8 directions and still aiming a full 360°."
+        },
+        {
+          "tag": "new",
+          "text": "Spells hit the ground: fire eruptions, ice spike fields, lightning storms, shadow pits, thorn thickets and arcane vortices burst where they land."
+        },
+        {
+          "tag": "new",
+          "text": "Painted explosive barrels that leave splintered wreckage on the floor until the next wave."
+        },
+        {
+          "tag": "new",
+          "text": "Install it: Share → Add to Home Screen (iPhone/iPad) or Install app (Android/desktop), and it launches like an app, even offline."
+        },
+        {
+          "tag": "new",
+          "text": "Options → SHOW FPS puts a performance readout on screen, for checking how your device keeps up."
+        },
+        {
+          "tag": "improved",
+          "text": "The bestiary shows the new hi-res portraits."
+        },
+        {
+          "tag": "improved",
+          "text": "Waves pace themselves to the new arena size, so the crowd feels as packed as it was before, not more."
+        }
+      ]
+    },
+    {
       "version": "0.5.1",
       "date": "2026-12-07",
       "title": "Painted arenas",

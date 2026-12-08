@@ -375,3 +375,94 @@ def portraits():
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'portraits':
     portraits()
+
+
+# ───────── spell effects ─────────
+# proj8: 8 bolt types x 8 facings (N, NE, E, SE, S, SW, W, NW), even 256px grid.
+PROJ_ROWS = ['fire', 'arcane', 'dark', 'frost', 'lightning', 'nature', 'holy', 'earth']
+# ground_fx: 6 elements x 6 frames (rune, 4 burst frames, aftermath), even grid.
+GROUND_ROWS = ['fire', 'frost', 'lightning', 'dark', 'nature', 'arcane']
+
+
+def soft(img, size):
+    """Downscale keeping soft alpha (glows, smoke), dropping faint fringe."""
+    out = img.convert('RGBa').resize(size, Image.LANCZOS).convert('RGBA')
+    arr = np.asarray(out).copy()
+    arr[..., 3] = np.where(arr[..., 3] < 24, 0, arr[..., 3])
+    return Image.fromarray(arr, 'RGBA')
+
+
+def even_cells(path, nrows, ncols, cw, ch, crop_top=None, grey_rows=()):
+    a = np.asarray(Image.open(path).convert('RGB'))
+    H, W = a.shape[:2]
+    sheet = Image.new('RGBA', (cw * ncols, ch * nrows), (0, 0, 0, 0))
+    for r in range(nrows):
+        for c in range(ncols):
+            y0, y1 = round(r * H / nrows), round((r + 1) * H / nrows)
+            x0, x1 = round(c * W / ncols), round((c + 1) * W / ncols)
+            if crop_top and r in crop_top:
+                y0 += int((y1 - y0) * crop_top[r])
+            k = key_magenta(a[y0:y1, x0:x1])
+            if r in grey_rows:
+                # Smoke over magenta keys out pink: pull magenta-ish pixels to grey.
+                rr, gg, bb = k[..., 0], k[..., 1], k[..., 2]
+                m = np.minimum(rr, bb) - gg
+                mask = m > 8
+                lum = (rr + gg + bb) / 3
+                for ch_ in (0, 1, 2):
+                    k[..., ch_] = np.where(mask, lum * 0.9, k[..., ch_])
+                k[..., 3] = np.where(mask, k[..., 3] * 0.5, k[..., 3])
+            cell = Image.fromarray(k.astype(np.uint8), 'RGBA')
+            # Fit inside the output cell, bottom-centred for ground effects, centred for bolts.
+            s = min(cw / cell.width, ch / cell.height)
+            img = soft(cell, (max(1, round(cell.width * s)), max(1, round(cell.height * s))))
+            sheet.alpha_composite(img, (c * cw + (cw - img.width) // 2, r * ch + (ch - img.height) // 2))
+    return sheet
+
+
+def spells():
+    proj = even_cells(os.path.join(SRC, 'proj8.jpg'), 8, 8, 64, 64)
+    proj.save(os.path.join(OUT, 'proj8.png'), optimize=True)
+    ground = even_cells(os.path.join(SRC, 'ground_fx.jpg'), 6, 6, 192, 144, crop_top={2: 0.25}, grey_rows=(0,))
+    ground.save(os.path.join(OUT, 'ground_fx.webp'), quality=88, method=6)
+    with open(os.path.join(OUT, 'fx.json'), 'w') as f:
+        json.dump({'proj': {'cell': 64, 'rows': PROJ_ROWS}, 'ground': {'cw': 192, 'ch': 144, 'frames': 6, 'rows': GROUND_ROWS}}, f)
+    print('spell fx', proj.size, ground.size)
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'spells':
+    spells()
+
+
+# ───────── barrels ─────────
+# props_barrels: 6 rows x 8. Standing barrels by arena mood, then debris piles left after an explosion.
+BARREL_CELLS = {
+    'clean': [(0, 0), (0, 1), (0, 3), (0, 5)],
+    'worn': [(1, 0), (1, 1), (1, 3), (2, 1)],
+    'mossy': [(1, 2), (2, 5), (2, 7), (1, 4)],
+    'debris': [(4, 1), (4, 5), (4, 6), (4, 7)],
+}
+BARREL_CELL = 72  # 18 world px at 4x
+
+
+def barrels():
+    a, rb, cb = grid(os.path.join(SRC, 'props_barrels.jpg'), 6, 8)
+    order = [k for k in BARREL_CELLS for _ in BARREL_CELLS[k]]
+    cells = [rc for k in BARREL_CELLS for rc in BARREL_CELLS[k]]
+    sheet = Image.new('RGBA', (BARREL_CELL * len(cells), BARREL_CELL), (0, 0, 0, 0))
+    for i, (r, c) in enumerate(cells):
+        img = cut(a, *rb[r], *cb[c])
+        img = img.crop(bbox(img))
+        # Standing barrels ~16 world px tall; debris piles are wide and low.
+        target_h = 64 if order[i] != 'debris' else 44
+        s = min(target_h / img.height, (BARREL_CELL - 4) / img.width)
+        img = scaled(img, s)
+        sheet.alpha_composite(img, (i * BARREL_CELL + (BARREL_CELL - img.width) // 2, BARREL_CELL - 2 - img.height))
+    sheet.save(os.path.join(OUT, 'barrels.png'), optimize=True)
+    with open(os.path.join(OUT, 'barrels.json'), 'w') as f:
+        json.dump({'cell': BARREL_CELL, 'sets': {k: [order.index(k) + j for j in range(len(v))] for k, v in BARREL_CELLS.items()}}, f)
+    print('barrels', sheet.size)
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'barrels':
+    barrels()

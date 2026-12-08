@@ -286,6 +286,7 @@ body.unleashed #game-root::after {
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .card { padding: 10px; border: 2px solid var(--purple); background: rgba(0,0,0,0.35); font-size: 8px; line-height: 1.7; display: flex; gap: 10px; }
 .card img { width: 54px; height: 60px; object-fit: contain; flex: none; }
+.card img.hd { width: 64px; height: 64px; image-rendering: auto; }
 .card img.unseen { filter: brightness(0) drop-shadow(0 0 1px #6a2fb8); }
 .card h4 { margin: 0 0 4px; font-size: 9px; color: var(--gold); }
 table.rec { width: 100%; border-collapse: collapse; font-size: 8px; line-height: 2; }
@@ -409,3 +410,6 @@ body.lowhp::after { content: ''; position: fixed; inset: 0; z-index: 18; pointer
 img[src*="assets/icons/"] { image-rendering: auto; }
 .slot img[src*="assets/icons/"] { padding: calc(var(--u) * 1.2); border-radius: 2px; }
 .gear-card img[src*="assets/icons/"] { width: 44px; }
+
+/* SHOW FPS readout (Options) */
+#hud .fps { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 54px); transform: translateX(-50%); font-size: 8px; padding: 3px 6px; background: rgba(0, 0, 0, 0.6); border-radius: 3px; pointer-events: none; white-space: nowrap; }

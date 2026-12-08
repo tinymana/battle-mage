@@ -1,3 +1,4 @@
+import { dir8 } from '../art/hd';
 /**
  * Projectiles (player + enemy), area zones (spells, telegraphs, spawns) and
  * spell casting. Every damage number in the game flows through here or
@@ -35,6 +36,12 @@ export interface ZoneInit {
   points?: { x: number; y: number }[];
 }
 
+/** Pixel bolt texture -> [row in the hi-res bolt sheet, display scale]. Enemy shots stay pixel for readability. */
+const HD_BOLT: Record<string, [number, number]> = {
+  p_fireball: [0, 0.3], p_missile: [1, 0.22], p_dark: [2, 0.26], p_ice: [3, 0.24], p_shard: [3, 0.15], p_bolt: [4, 0.26], p_thorn: [5, 0.2],
+};
+const BOLT_LIGHTNING = 4;
+
 export class Combat {
   readonly projs: Proj[] = [];
   readonly zones: Zone[] = [];
@@ -52,7 +59,7 @@ export class Combat {
       this.projs.push({
         id: i, active: false, owner: 'player', x: 0, y: 0, vx: 0, vy: 0, r: 3, dmg: 0, element: 'arcane',
         life: 0, pierce: 0, hits: [], spell: null, homing: 0, explode: 0, chain: 0, curse: false,
-        minDist: 999, grazed: false, sprite, spin: 0, trail: 0, shrapnel: false,
+        minDist: 999, grazed: false, sprite, spin: 0, trail: 0, shrapnel: false, hdRow: -1,
       });
     }
   }
@@ -172,6 +179,13 @@ export class Combat {
     } satisfies Partial<Proj>);
     p.hits.length = 0;
     p.sprite.setTexture(opts.texture).setVisible(true).setPosition(x, y).setRotation(angle).setAlpha(1).setScale(1).setDepth(4000).setBlendMode(Phaser.BlendModes.ADD);
+    p.hdRow = -1;
+    const hd = HD_BOLT[opts.texture];
+    if (hd && this.w.hdArt && this.w.phaser.textures.exists('hdproj')) {
+      p.hdRow = hd[0];
+      p.sprite.setTexture('hdproj', hd[0] * 8).setScale(hd[1]).setBlendMode(hd[0] === BOLT_LIGHTNING ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
+      this.orient(p);
+    }
     return p;
   }
 
@@ -195,6 +209,18 @@ export class Combat {
     } satisfies Partial<Proj>);
     p.hits.length = 0;
     p.sprite.setTexture(texture).setVisible(true).setPosition(x, y).setRotation(angle).setAlpha(1).setScale(1).setDepth(4100).setBlendMode(Phaser.BlendModes.NORMAL);
+    p.hdRow = -1;
+  }
+
+  /** Hi-res bolts: nearest of the 8 painted facings, rotated by what's left so aim stays 360°. */
+  private orient(p: Proj) {
+    const ang = Math.atan2(p.vy, p.vx);
+    const d = dir8(p.vx, p.vy);
+    const f = p.hdRow * 8 + d;
+    if (Number(p.sprite.frame.name) !== f) p.sprite.setFrame(f);
+    let rest = ang - (-Math.PI / 2 + d * (Math.PI / 4));
+    rest = Math.atan2(Math.sin(rest), Math.cos(rest));
+    p.sprite.setRotation(rest);
   }
 
   private kill(p: Proj) {
@@ -218,6 +244,7 @@ export class Combat {
     this.w.fx.burst(p.x, p.y, 0xff8a1c, 16, 110, 0.4);
     this.w.fx.burst(p.x, p.y, 0xffd060, 8, 60, 0.3);
     this.w.fx.ring(p.x, p.y, r, 0xff6a1c, 0.2);
+    this.w.spellFx.blast('fire', p.x, p.y, r);
     this.w.sfx('explosion');
     for (const e of this.enemies.inCircle(p.x, p.y, r, this.hitBuf)) {
       this.hit(e, p.dmg * (0.25 + 0.15 * lvl), 'fire', p.spell, 0, 0);
@@ -327,6 +354,7 @@ export class Combat {
           this.hit(e, base, 'frost', spell, (dx / d) * 120, (dy / d) * 120);
           if (e.active) this.enemies.freeze(e, def.duration ?? 1.5);
         }
+        this.w.spellFx.blast('frost', pl.x, pl.y, r * 0.7, { hold: 0.4 });
         this.w.sfx('nova');
         break;
       }
@@ -334,6 +362,7 @@ export class Combat {
         const tx = Phaser.Math.Clamp(pl.x + ax * 105, WX + 20, W - WX - 20);
         const ty = Phaser.Math.Clamp(pl.y + ay * 105, WT + 20, H - WB - 10);
         this.addZone({ kind: 'blizzard', x: tx, y: ty, r: (def.radius ?? 60) * st.area, dur: def.duration ?? 5, dmg: base });
+        this.w.spellFx.blast('frost', tx, ty, (def.radius ?? 60) * st.area * 0.8, { burst: 0.5, hold: (def.duration ?? 5) - 0.8 });
         this.w.sfx('cast_frost');
         break;
       }
@@ -347,6 +376,7 @@ export class Combat {
           if (e.active) this.enemies.freeze(e, def.duration ?? 3.2);
           if (e.active) this.w.fx.burst(e.x, e.y - 6, 0xe8fbff, 4, 40, 0.5);
         }
+        this.w.spellFx.blast('frost', pl.x, pl.y, 95, { burst: 0.5, hold: 1.2 });
         this.w.sfx('freeze');
         this.w.sfx('nova');
         break;
@@ -370,6 +400,7 @@ export class Combat {
           if (e.active) e.hexT = Math.max(e.hexT, def.duration ?? 5);
         }
         this.addZone({ kind: 'hex', x: tx, y: ty, r, dur: 0.6 });
+        this.w.spellFx.blast('dark', tx, ty, r * 0.8, { burst: 0.5 });
         this.w.sfx('curse');
         break;
       }
@@ -391,6 +422,7 @@ export class Combat {
           if (e.active) e.rootT = Math.max(e.rootT, dur);
         }
         this.addZone({ kind: 'entangle', x: tx, y: ty, r, dur });
+        this.w.spellFx.blast('nature', tx, ty, r * 0.8, { burst: 0.5, hold: Math.max(0, dur - 0.9) });
         this.w.sfx('summon', 0.6);
         break;
       }
@@ -421,6 +453,7 @@ export class Combat {
         for (const e of this.enemies.list) {
           if (!e.active || e.state === 'intro' || !e.inside) continue;
           const z = this.addZone({ kind: 'wrath', x: e.x, y: e.y, r: 16 * st.area, dur: 0.35 + (k++ % 12) * 0.06, dmg: base });
+          if (k < 14) this.w.spellFx.blast('nature', e.x, e.y, 20 * st.area, { burst: 0.4, hold: 0.2 });
           z.owner = e.id;
         }
         this.w.sfx('smash');
@@ -434,6 +467,7 @@ export class Combat {
         const tx = Phaser.Math.Clamp(pl.x + ax * 100, WX + 20, W - WX - 20);
         const ty = Phaser.Math.Clamp(pl.y + ay * 100, WT + 20, H - WB - 10);
         this.addZone({ kind: 'vortex', x: tx, y: ty, r: (def.radius ?? 70) * st.area, dur: def.duration ?? 3, dmg: base });
+        this.w.spellFx.blast('arcane', tx, ty, (def.radius ?? 70) * st.area * 0.7, { loop: (def.duration ?? 3) - 0.6, hold: 0 });
         this.w.sfx('nova');
         break;
       }
@@ -441,6 +475,7 @@ export class Combat {
         const tx = Phaser.Math.Clamp(pl.x + ax * 110, WX + 30, W - WX - 30);
         const ty = Phaser.Math.Clamp(pl.y + ay * 110, WT + 30, H - WB - 20);
         this.addZone({ kind: 'singularity', x: tx, y: ty, r: (def.radius ?? 120) * st.area, dur: def.duration ?? 5, dmg: base });
+        this.w.spellFx.blast('arcane', tx, ty, 80, { loop: (def.duration ?? 5) - 0.6, hold: 0.3 });
         this.w.callout('ARCANE SINGULARITY!', 'big');
         this.w.sfx('nova');
         break;
@@ -603,7 +638,9 @@ export class Combat {
           this.kill(p);
           continue;
         }
-        p.sprite.setPosition(Math.round(p.x), Math.round(p.y)).setRotation(Math.atan2(p.vy, p.vx));
+        p.sprite.setPosition(Math.round(p.x), Math.round(p.y));
+        if (p.hdRow >= 0) this.orient(p);
+        else p.sprite.setRotation(Math.atan2(p.vy, p.vx));
       } else {
         // Enemy projectile vs player.
         const dx = pl.x - p.x;
@@ -618,6 +655,7 @@ export class Combat {
           }
         }
         if (p.spin) p.sprite.rotation += p.spin * dt;
+        else if (p.hdRow >= 0) this.orient(p);
         else p.sprite.setRotation(Math.atan2(p.vy, p.vx));
         p.sprite.setPosition(Math.round(p.x), Math.round(p.y));
       }
@@ -813,6 +851,7 @@ export class Combat {
             if (z.a === 0) {
               this.w.fx.lightning(tx + (Math.random() - 0.5) * 30, -10, tx, ty - 4, 0xfffa9a, 0.18, 3);
               this.w.fx.burst(tx, ty, 0xfffa9a, 8, 70, 0.3);
+              this.w.spellFx.blast('lightning', tx, ty, z.r * 1.3, { burst: 0.3, hold: 0.1 });
               for (const e of this.enemies.inCircle(tx, ty, z.r, this.hitBuf).slice()) {
                 this.hit(e, z.dmg, 'lightning', 'thunderstorm');
                 const ch = this.w.build.mod('chain');
@@ -839,6 +878,7 @@ export class Combat {
             z.done = true;
             this.w.fx.burst(z.x, z.y, 0xff8a1c, 26, 140, 0.5, 2);
             this.w.fx.burst(z.x, z.y, 0xffd060, 12, 80, 0.4);
+            this.w.spellFx.blast('fire', z.x, z.y, z.r * 1.2, { hold: 0.5 });
             this.w.fx.shake(3);
             this.w.sfx('explosion');
             for (const e of this.enemies.inCircle(z.x, z.y, z.r, this.hitBuf).slice()) {
@@ -1021,6 +1061,7 @@ export class Combat {
     if (!u) return;
     this.w.fx.burst(x, y, 0xff7ad8, 30, 140, 0.5, 1.5);
     this.w.fx.ring(x, y, 40, 0xff7ad8, 0.3);
+    this.w.spellFx.blast('arcane', x, y, 40);
     this.w.sfx('explosion');
     for (const e of this.enemies.inCircle(x, y, 44, this.hitBuf).slice()) this.hit(e, 40 * u, 'arcane', spell);
   }

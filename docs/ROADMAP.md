@@ -51,6 +51,11 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 
 **Tested:** `tests/e2e/arcade.mjs` (herd spawn, 1000/2000/3000 rescue chain, orc trample, witch hex, wave-clear party banner, combo tiers + KI pop + combo breaker, extra life at a score milestone, 360° aim on a fake non-standard pad, D-pad 8-way, animated score DOM).
 
+## v0.6.0 — Spells with teeth
+- HD bolts (proj8, 8 facings + residual rotation), ground blasts (ground_fx) on impacts via game/spellfx.ts, HD barrels + debris.
+- PWA: generated service worker (scripts/sw-template.js), offline launch; music streams online only.
+- SHOW FPS readout; wave bursts and crowd cap scale with floor area; HD bestiary portraits.
+
 ## v0.5.1 — Painted arenas
 - Six Gemini arena paintings, floors fitted (per-image affine) to the new walkable insets ARENA.wallX/wallTop/wallBottom (28) so painted walls match collision; HUD and spell bar now sit over the walls.
 - Edge spawns enter through that wall's door.
@@ -67,7 +72,7 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 - [x] `src/game/juice.ts`: hit-stop, barrel shockwave, colour-matrix flashes (full-screen passes only active while in use), blood on the screen glass (UI layer), red low-health pulse, combo-scaled kill shake; Options → SCREEN EFFECTS
 - [x] 50 ElevenLabs sound effects (v0.3.3)
 - [~] Hi-res characters: 24 atlases built (8 facings, walk cycles for knight / Corrupted King / wolf / cow / chicken, attack + special poses for the rest) — not yet drawn in game
-- [ ] Suno soundtrack (5 tracks; first upload arrived empty)
+- [x] Suno soundtrack (5 tracks, v0.4.2)
 
 ## Phase 3 — RPG progression
 - [~] Wizard Tower — career stats, Arcane Essence balance, spellbook list and class roster exist; spending/unlocks do not
@@ -81,7 +86,8 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 ## Phase 4 — Polish & competition
 - [x] Global leaderboards (done in Phase 2)
 - [x] Daily challenges (done early)
-- [ ] Final artwork (replace placeholders via the asset manifest)
-- [ ] Final music + recorded announcer (hooks in place; device speech is the stand-in)
-- [ ] Device performance pass (real iPhones/iPads/Android), PWA offline cache
+- [x] Final artwork: characters, arenas, icons, gore, spells, barrels (v0.4–0.6)
+- [x] Final music + recorded announcer (45 voice lines, 50 SFX, 5 tracks)
+- [ ] Device performance pass (real iPhones/iPads/Android) — SHOW FPS readout in Options
+- [x] PWA offline install (v0.6.0)
 - [ ] Balance pass with real players

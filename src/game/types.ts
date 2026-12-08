@@ -77,6 +77,8 @@ export type ProjOwner = 'player' | 'enemy';
 
 export interface Proj {
   id: number;
+  /** Row in the hi-res bolt sheet (assets/hd/proj8.png), or -1 for pixel art. */
+  hdRow: number;
   active: boolean;
   owner: ProjOwner;
   x: number;
