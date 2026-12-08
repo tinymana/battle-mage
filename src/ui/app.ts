@@ -2,6 +2,7 @@
  * HTML UI controller: main menu, mode select, HUD, pause, game over, options,
  * bestiary, records, Wizard Tower, callouts and the touch overlay.
  */
+import { CUTSCENES, playCutscene, type CutsceneId } from './cutscene';
 import type Phaser from 'phaser';
 import { audio } from '../audio/audio';
 import { iconUrl, portraitUrl } from '../art/textures';
@@ -147,6 +148,7 @@ export class App {
       h('button', { class: 'px-btn', onclick: () => this.skills.open(new Build(this.selectedClass), { readOnly: true, onClose: () => {} }) }, 'SKILL TREE'),
       h('button', { class: 'px-btn', onclick: () => this.openTower() }, 'WIZARD TOWER'),
       h('button', { class: 'px-btn', onclick: () => this.openBestiary() }, 'BESTIARY'),
+      h('button', { class: 'px-btn', id: 'btn-story', onclick: () => this.openStory() }, 'STORY'),
       h('button', { class: 'px-btn', onclick: () => this.openRecords() }, 'LEADERBOARDS'),
       h('button', { class: 'px-btn', onclick: () => this.openOptions() }, 'OPTIONS'),
     );
@@ -219,7 +221,27 @@ export class App {
     );
   }
 
+  /** Has this cutscene not been seen yet? Debug/test runs skip the story unless ?story=1. */
+  private storyDue(id: CutsceneId): boolean {
+    if (this.debug && !new URLSearchParams(location.search).has('story')) return false;
+    return !loadSave().story.includes(id);
+  }
+
+  /** Play a cutscene (music ducks while it runs) and mark it watched. */
+  private story(id: CutsceneId, done: () => void): void {
+    const save = loadSave();
+    if (!save.story.includes(id)) {
+      save.story.push(id);
+      writeSave(save);
+    }
+    playCutscene(id, done);
+  }
+
   startGame(data: Omit<GameStartData, 'debug'>): void {
+    if (data.mode === 'standard' && this.storyDue('intro')) {
+      this.story('intro', () => this.startGame(data));
+      return;
+    }
     audio.unlock();
     this.loadTargets(data.mode);
     this.screens.menu.classList.add('hidden');
@@ -656,7 +678,19 @@ export class App {
     ui.on('levelup', () => {
       /* badge updates through the HUD */
     });
-    ui.on('victory', ({ title, subtitle }) => {
+    ui.on('cutscene', ({ id }) => {
+      if (!this.storyDue(id)) return;
+      commands.emit('pause', true);
+      this.screens.pause.classList.add('hidden');
+      this.story(id, () => commands.emit('pause', false));
+    });
+    ui.on('victory', ({ title, subtitle, cutscene }) => {
+      if (cutscene && this.storyDue(cutscene)) {
+        commands.emit('pause', true);
+        this.screens.pause.classList.add('hidden');
+        this.story(cutscene, () => ui.emit('victory', { title, subtitle }));
+        return;
+      }
       commands.emit('pause', true);
       this.screens.pause.classList.add('hidden');
       const scr = h('div', { id: 'victory', class: 'screen dim' },
@@ -846,6 +880,20 @@ export class App {
         h('div', { class: 'tiny muted', style: 'margin-top:8px' }, 'iPhone/iPad: Share → Add to Home Screen for full-screen landscape play.'),
       ),
     );
+  }
+
+  /** Rewatch the cutscenes you've unlocked. */
+  private openStory() {
+    const seen = loadSave().story;
+    const list = h('div', { class: 'story-list' });
+    for (const id of Object.keys(CUTSCENES) as CutsceneId[]) {
+      const cs = CUTSCENES[id];
+      const open = seen.includes(id) || id === 'intro';
+      list.append(h('button', { class: `story-card${open ? '' : ' locked'}`, disabled: !open, onclick: () => { scr.remove(); playCutscene(id, () => {}); } },
+        h('img', { src: open ? `assets/story/${cs.panels[0].img}.webp` : '', alt: '' }),
+        h('div', {}, open ? cs.title : '???')));
+    }
+    const scr = this.modal('story', 'STORY', list);
   }
 
   private openBestiary() {

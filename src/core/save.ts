@@ -71,6 +71,8 @@ export interface SaveData {
   collection: string[];
   /** Name shown on the global Top Wiz board. Empty until the player picks one. */
   wizardName: string;
+  /** Story cutscenes already watched (auto-play once; rewatch from STORY). */
+  story: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -105,6 +107,7 @@ export function defaultSave(): SaveData {
     spellbook: { fusions: [], spellsLearned: [] },
     collection: [],
     wizardName: '',
+    story: [],
   };
 }
 
@@ -141,6 +144,7 @@ export function migrate(raw: unknown): SaveData {
     spellbook: { ...base.spellbook, ...(d.spellbook ?? {}) },
     collection: Array.isArray(d.collection) ? d.collection : [],
     wizardName: typeof d.wizardName === 'string' ? d.wizardName : '',
+    story: Array.isArray(d.story) ? d.story : [],
   };
 }
 

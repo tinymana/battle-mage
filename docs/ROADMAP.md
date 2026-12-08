@@ -51,6 +51,9 @@ Legend: **[x]** built and tested · **[~]** partially built (details noted) · *
 
 **Tested:** `tests/e2e/arcade.mjs` (herd spawn, 1000/2000/3000 rescue chain, orc trample, witch hex, wave-clear party banner, combo tiers + KI pop + combo breaker, extra life at a score milestone, 360° aim on a fake non-standard pad, D-pad 8-way, animated score DOM).
 
+## v0.8.0 — Cutscenes
+- ui/cutscene.ts: 4 cutscenes (intro, king, mothership, ending) from assets/story panels; Ken Burns pan, typewriter captions, tap/key/pad advance, SKIP; save.story tracks watched; STORY menu to rewatch. Debug runs skip unless ?story=1.
+
 ## v0.7.1 — Smash it all
 - Destructible props (props.webp, hazards.ts Prop), painted badges (callouts.webp + banners/*.png), spike/fire grate traps (traps.webp), painted enemy shots (proj_enemy.webp), flayer gibs (gore_flayer.webp).
 

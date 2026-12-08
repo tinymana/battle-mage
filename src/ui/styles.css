@@ -420,3 +420,29 @@ img[src*="assets/icons/"] { image-rendering: auto; }
 #banner .b-img.hidden { display: none; }
 .go-badge { display: block; margin: 0 auto 6px; height: 72px; width: auto; image-rendering: auto; animation: badge-pop 0.6s cubic-bezier(.2,1.6,.4,1) both; }
 @keyframes badge-pop { 0% { transform: scale(0.2) rotate(-8deg); opacity: 0; } 60% { transform: scale(1.15) rotate(2deg); opacity: 1; } 100% { transform: scale(1) rotate(0); } }
+
+/* Story cutscenes */
+#cutscene { position: fixed; inset: 0; z-index: 200; background: #000; overflow: hidden; cursor: pointer; animation: cs-in 0.5s ease both; user-select: none; }
+#cutscene.out { animation: cs-out 0.45s ease both; }
+#cutscene .cs-stage { position: absolute; inset: 0; }
+#cutscene .cs-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; image-rendering: auto; will-change: transform, opacity; }
+#cutscene .cs-img.on { opacity: 1; }
+#cutscene .cs-bars::before, #cutscene .cs-bars::after { content: ''; position: absolute; left: 0; right: 0; height: 7vh; background: #000; z-index: 1; }
+#cutscene .cs-bars::before { top: 0; }
+#cutscene .cs-bars::after { bottom: 0; }
+#cutscene .cs-title { position: absolute; top: 12vh; left: 0; right: 0; text-align: center; z-index: 2; font-size: clamp(16px, 3.4vw, 34px); color: var(--gold); text-shadow: 3px 3px 0 #3a0a00, 0 0 24px rgba(255,170,60,0.6); opacity: 0; transition: opacity 0.8s ease; letter-spacing: 2px; }
+#cutscene .cs-title.show { opacity: 1; animation: cs-title 3.2s ease forwards; }
+#cutscene .cs-box { position: absolute; left: 50%; bottom: calc(7vh + 18px); transform: translateX(-50%); width: min(880px, 90vw); z-index: 2; background: rgba(8, 4, 18, 0.82); border: 3px solid #6a4fb8; box-shadow: 0 0 0 3px #1a0e30, 0 8px 30px rgba(0,0,0,0.6); padding: 14px 18px 16px; }
+#cutscene .cs-text { font-size: clamp(10px, 1.6vw, 15px); line-height: 1.7; color: #f4ecd8; min-height: 3.4em; }
+#cutscene .cs-more { position: absolute; right: 12px; bottom: 6px; color: var(--gold); font-size: 10px; opacity: 0; }
+#cutscene .cs-more.show { opacity: 1; animation: cs-blink 0.8s steps(2) infinite; }
+#cutscene .cs-skip { position: absolute; top: calc(7vh + 10px); right: 14px; left: auto; z-index: 3; width: auto !important; min-width: 0; padding: 6px 12px; }
+@keyframes cs-in { from { opacity: 0; } }
+@keyframes cs-out { to { opacity: 0; } }
+@keyframes cs-blink { 50% { opacity: 0; } }
+@keyframes cs-title { 0% { opacity: 0; transform: translateY(8px); } 15%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.story-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.story-card { background: #120a22; border: 2px solid #4a3482; padding: 0 0 8px; color: var(--gold); font-family: inherit; font-size: 10px; cursor: pointer; }
+.story-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; margin-bottom: 8px; image-rendering: auto; }
+.story-card.locked { opacity: 0.45; cursor: default; }
+.story-card.locked img { visibility: hidden; }

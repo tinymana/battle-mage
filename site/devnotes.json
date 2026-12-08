@@ -2,6 +2,21 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.8.0",
+      "date": "2026-12-07",
+      "title": "Cutscenes",
+      "items": [
+        {
+          "tag": "new",
+          "text": "The story now plays out in painted cutscenes: The Star That Fell before your first run, The King Has Fallen at wave 256, It Was Never A Star when the Mothership first rises, and Dawn when you finally bring it down."
+        },
+        {
+          "tag": "new",
+          "text": "Tap, click, press any key or a controller button to turn the page, or SKIP. Rewatch any cutscene you've unlocked from STORY on the main menu."
+        }
+      ]
+    },
+    {
       "version": "0.7.3",
       "date": "2026-12-07",
       "title": "The Mothership",

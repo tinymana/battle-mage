@@ -188,6 +188,10 @@ try {
     await page.waitForSelector('#btn-play');
     await page.click('#btn-play');
     await page.click('#mode-standard');
+    // A first-time player sees the intro cutscene first.
+    await page.waitForSelector('#cutscene', { timeout: 5000 });
+    check('story: the intro cutscene plays before the first run', true);
+    await page.click('.cs-skip');
     await waitFor(page, () => !!window.__BM && window.__BM.state().wave === 1);
     // Fight for a few seconds holding fire, then die for real (no cheats used, so records save).
     await page.keyboard.down('ArrowRight');
@@ -199,6 +203,7 @@ try {
     await page.reload();
     await page.waitForSelector('#btn-play');
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('battle-mage.save') ?? '{}'));
+    check('save: intro marked watched', (saved.story ?? []).includes('intro'), JSON.stringify(saved.story));
     check('save: run recorded and survives reload', saved.version === 1 && saved.career.runs === 1 && saved.records.standard.bestScore >= score, `best ${saved.records?.standard?.bestScore}, runs ${saved.career?.runs}`);
     check('save: bestiary updated', (saved.bestiary?.goblin?.seen ?? 0) > 0);
     // Options persist.

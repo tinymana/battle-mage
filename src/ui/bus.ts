@@ -85,7 +85,8 @@ export interface UIEvents extends Record<string, unknown> {
   gameover: GameOverData;
   pause: boolean;
   levelup: { level: number; points: number };
-  victory: { title: string; subtitle: string };
+  victory: { title: string; subtitle: string; cutscene?: 'king' | 'ending' };
+  cutscene: { id: 'mothership' };
   started: { mode: 'standard' | 'daily' };
   loot: { name: string; rarity: string };
 }
