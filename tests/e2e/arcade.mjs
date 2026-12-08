@@ -107,9 +107,18 @@ try {
   await waitFor(page, (n) => window.__BM.state().lost > n, s.lost, 3000);
   const afterOrc = await state(page);
   check('an orc tramples livestock', afterOrc.lost > s.lost, `lost ${afterOrc.lost}`);
-  const target = afterOrc.animals[0];
+  // Robotron rule: a plain goblin running into an animal hurts it (health bar), it doesn't just walk past.
+  const victim = afterOrc.animals.find((x) => x.kind === 'cow') ?? afterOrc.animals[0];
+  await page.evaluate(({ x, y }) => window.__BM.spawnAt('goblin', x + 3, y), victim);
+  const hurt = await waitFor(page, (v) => window.__BM.state().animals.some((x) => x.kind === v.kind && x.hp < x.maxHp) || window.__BM.state().lost > v.lost, { kind: victim.kind, lost: afterOrc.lost }, 4000);
+  const hs = await state(page);
+  check('any enemy that runs into livestock hurts it', hurt, JSON.stringify(hs.animals.map((x) => `${x.kind} ${Math.round(x.hp)}/${x.maxHp}`)));
+  await page.screenshot({ path: `${OUT}arcade-animal-hurt.png` });
+  await page.evaluate(() => window.__BM.killAll());
+  await waitFor(page, () => window.__BM.state().animals.length >= 1, null, 2000);
+  const target = (await state(page)).animals[0];
   await page.evaluate(({ x, y }) => window.__BM.spawnAt('witch', x + 10, y), target);
-  const cursed = await waitFor(page, (n) => window.__BM.state().lost > n, afterOrc.lost, 4000);
+  const cursed = await waitFor(page, (n) => window.__BM.state().lost > n, (await state(page)).lost, 4000);
   check('a witch hexes livestock into an imp', cursed);
   await page.screenshot({ path: `${OUT}arcade-witch.png` });
 

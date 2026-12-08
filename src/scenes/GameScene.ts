@@ -24,7 +24,7 @@ import { AllySystem } from '../game/allies';
 import { HazardSystem } from '../game/hazards';
 import { GoreSystem } from '../game/gore';
 import { Juice } from '../game/juice';
-import { LivestockSystem, type AnimalKind } from '../game/livestock';
+import { LivestockSystem, type AnimalKind, type LostHow } from '../game/livestock';
 import { makeItem, rollRarity, RARITY, SLOT_NAME, type Item, type Rarity } from '../game/items';
 import { Rng, dailyKey, hashSeed } from '../core/rng';
 import { applyRun, loadSave, writeSave, type RunSummary, type SaveData } from '../core/save';
@@ -698,11 +698,11 @@ export class GameScene extends Phaser.Scene implements World {
     }
   }
 
-  private onLivestockLost(kind: AnimalKind, how: 'trampled' | 'roasted' | 'cursed' | 'raised') {
+  private onLivestockLost(kind: AnimalKind, how: LostHow) {
     if (this.runTime - this.lostCalloutT < 2) return;
     this.lostCalloutT = this.runTime;
     const name = kind === 'cow' ? 'COW' : 'CHICKEN';
-    const text = how === 'trampled' ? `${name} TRAMPLED!` : how === 'roasted' ? `${name} ROASTED!` : how === 'cursed' ? `${name} HEXED INTO AN IMP!` : `UNDEAD ${name}!`;
+    const text = how === 'killed' ? `${name} DOWN!` : how === 'trampled' ? `${name} TRAMPLED!` : how === 'roasted' ? `${name} ROASTED!` : how === 'cursed' ? `${name} HEXED INTO AN IMP!` : `UNDEAD ${name}!`;
     this.callout(text, 'warn');
   }
 
@@ -1682,7 +1682,7 @@ export class GameScene extends Phaser.Scene implements World {
         coop: self.coop ? { heroes: self.coop.heroes.map((h) => ({ name: h.peer.name, hero: h.kit.id, x: Math.round(h.st.x), y: Math.round(h.st.y), hp: Math.round(h.st.hp), down: h.down })), hostDown: self.coop.hostDown, players: self.coop.session.players.length } : null,
         hd: { arena: self.bg.texture.key, player: self.playerSprite.texture.key, playerFrame: Number(self.playerSprite.frame.name), enemies: self.enemies.list.filter((e) => e.active).map((e) => e.sprite.texture.key), animals: self.livestock.list.filter((a) => a.active).map((a) => a.sprite.texture.key) },
         music: audio.musicState(), gore: self.gore.stats(), streak: self.streak, comboTier: self.comboTier, lives: self.lives, nextLifeAt: self.nextLifeAt, rescued: self.livestock.rescued, lost: self.livestock.lost, herd: self.livestock.total,
-        animals: self.livestock.list.filter((a) => a.active && a.leaving <= 0).map((a) => ({ kind: a.kind, x: a.x, y: a.y })),
+        animals: self.livestock.list.filter((a) => a.active && a.leaving <= 0).map((a) => ({ kind: a.kind, x: a.x, y: a.y, hp: a.hp, maxHp: a.maxHp })),
         cls: self.build.cls.id, maxHp: self.stats().maxHealth, fusionsFired: self.combat.fusionsFired, awards: [...self.awards], cheated: self.cheated,
       }),
     };

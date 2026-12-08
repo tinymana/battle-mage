@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { applyHd, dir8, POSE_DODGE, POSE_HIT } from '../art/hd';
+import { drawAnimalBar } from '../game/livestock';
 import { audio, type AnnouncerKey, type MusicTrack, type SfxName } from '../audio/audio';
 import { ARENA, RENDER_SCALE } from '../config/balance';
 import { ENEMIES } from '../config/enemies';
@@ -59,6 +60,7 @@ export class GuestScene extends Phaser.Scene {
   private projs: Phaser.GameObjects.Image[] = [];
   private picks: Phaser.GameObjects.Image[] = [];
   private animals: Phaser.GameObjects.Sprite[] = [];
+  private animalBars!: Phaser.GameObjects.Graphics;
   private fx!: Fx;
   private comic!: ComicFx;
   private gore!: GoreSystem;
@@ -89,6 +91,7 @@ export class GuestScene extends Phaser.Scene {
     this.projs = [];
     this.picks = [];
     this.animals = [];
+    this.animalBars = this.add.graphics().setDepth(4000);
     this.ended = false;
     this.music = '';
     this.arena = '';
@@ -450,6 +453,7 @@ export class GuestScene extends Phaser.Scene {
     for (; ki < this.picks.length; ki++) this.picks[ki].setVisible(false);
 
     // Cows and chickens.
+    this.animalBars.clear();
     let ai = 0;
     for (let i = 0; i < b.a.length; i += 3, ai++) {
       let sp = this.animals[ai];
@@ -457,8 +461,12 @@ export class GuestScene extends Phaser.Scene {
         sp = this.add.sprite(0, 0, 'cow', 0).setOrigin(0.5, 1);
         this.animals.push(sp);
       }
-      const kind = b.a[i + 2] % 2 === 0 ? 'cow' : 'chicken';
-      const dir = Math.floor(b.a[i + 2] / 2);
+      // kind + 2 * dir + 16 * health (tenths)
+      const code = b.a[i + 2];
+      const kind = code % 2 === 0 ? 'cow' : 'chicken';
+      const dir = Math.floor((code % 16) / 2);
+      const hp = code >= 16 ? Math.floor(code / 16) / 10 : 1;
+      drawAnimalBar(this.animalBars, kind, b.a[i], b.a[i + 1], hp);
       const res = applyHd(sp, kind, { dir, moving: true, t: now, pose: -1, west: dir >= 5 }, 1, this.hdArt);
       if (!res) sp.setTexture(kind, 0).setScale(1);
       sp.setVisible(true).setPosition(b.a[i], b.a[i + 1]).setDepth(b.a[i + 1]);

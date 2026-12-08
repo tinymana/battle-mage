@@ -360,7 +360,7 @@ export class CoopHost {
       if (k.length > 600) break;
     }
     const a: number[] = [];
-    for (const an of s.livestock.list) if (an.active) a.push(Math.round(an.x), Math.round(an.y), (an.kind === 'cow' ? 0 : 1) + 2 * (an.dir ?? 4));
+    for (const an of s.livestock.list) if (an.active) a.push(Math.round(an.x), Math.round(an.y), (an.kind === 'cow' ? 0 : 1) + 2 * (an.dir ?? 4) + 16 * Math.max(0, Math.min(10, Math.ceil((an.hp / an.maxHp) * 10))));
     const host = this.hostSt;
     const hh = this.session.players[0];
     const h: HeroRow[] = [[this.session.id, Math.round(host.x), Math.round(host.y), Math.round(host.hp), Math.round(s.stats().maxHealth), this.hostDown ? 1 : 0, s.playerDir, poseCode(host.dashT > 0, host.hitT ?? 0, !!s.lastFrame?.firing), 0, hh?.name ?? 'HOST']];

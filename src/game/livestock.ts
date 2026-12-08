@@ -3,8 +3,10 @@ import { applyHd, dir8 } from '../art/hd';
  * Livestock rescue: Robotron's "save the last human family", but cows and
  * chickens. They wander the arena; touch one to rescue it for an escalating
  * bonus (1000, 2000 ... 5000, reset each wave).
- *  - Brutes (orcs, trolls, knights, royal guards, bosses) trample them and
- *    drift toward any animal that is closer to them than you are.
+ *  - Like Robotron's humans, any enemy that runs into one hurts it (a health bar over
+ *    its head; cows take a few hits, chickens one or two). Brutes (orcs, trolls,
+ *    knights, royal guards) hit much harder and drift toward any animal that is
+ *    closer to them than you are; bosses trample them outright.
  *  - Dragons roast them when they fly over.
  *  - Witches turn them into imps after a short pink telegraph (Robotron's
  *    Brains turning humans into Progs); necromancers raise them as skeletons.
@@ -25,6 +27,19 @@ const WT = ARENA.wallTop;
 const WB = ARENA.wallBottom;
 
 export type AnimalKind = 'cow' | 'chicken';
+export type LostHow = 'trampled' | 'killed' | 'roasted' | 'cursed' | 'raised';
+
+/** Health bar over a cow or chicken (also used by co-op guests). */
+export function drawAnimalBar(g: Phaser.GameObjects.Graphics, kind: AnimalKind, x: number, feetY: number, frac: number): void {
+  const w = kind === 'cow' ? 14 : 10;
+  const y = Math.round(feetY - BAR_Y[kind]);
+  const x0 = Math.round(x - w / 2);
+  const f = Math.max(0, Math.min(1, frac));
+  g.fillStyle(0x000000, 0.75);
+  g.fillRect(x0 - 1, y - 1, w + 2, 4);
+  g.fillStyle(f > 0.6 ? 0x5ae04a : f > 0.3 ? 0xffc83d : 0xff3a3a, 1);
+  g.fillRect(x0, y, Math.max(1, Math.round(w * f)), 2);
+}
 
 export interface Animal {
   active: boolean;
@@ -40,6 +55,12 @@ export interface Animal {
   markBy: number;
   markT: number;
   leaving: number;
+  hp: number;
+  maxHp: number;
+  /** Brief invulnerability after a hit (so one touch is one hit), and knockback. */
+  hurtT: number;
+  kbx: number;
+  kby: number;
   sprite: Phaser.GameObjects.Sprite;
 }
 
@@ -47,6 +68,10 @@ const TRAMPLERS = new Set<EnemyId>(['orc', 'troll', 'knight', 'royal_guard', 'go
 const CONVERTERS: Partial<Record<EnemyId, EnemyId>> = { witch: 'imp', grand_witch: 'imp', necromancer: 'skeleton' };
 const MARK_TIME = 0.9;
 const SPEED: Record<AnimalKind, number> = { cow: 16, chicken: 30 };
+export const ANIMAL_HP: Record<AnimalKind, number> = { cow: 40, chicken: 16 };
+/** Height of the health bar above the feet. */
+const BAR_Y: Record<AnimalKind, number> = { cow: 19, chicken: 14 };
+const HURT_TIME = 0.5;
 
 export interface RescueEvent {
   kind: AnimalKind;
@@ -63,10 +88,12 @@ export class LivestockSystem {
   private scratch: Enemy[] = [];
   private gfx: Phaser.GameObjects.Graphics;
   onRescue: (e: RescueEvent) => void = () => {};
-  onLost: (kind: AnimalKind, how: 'trampled' | 'roasted' | 'cursed' | 'raised', x: number, y: number) => void = () => {};
+  onLost: (kind: AnimalKind, how: LostHow, x: number, y: number) => void = () => {};
+  private bars: Phaser.GameObjects.Graphics;
 
   constructor(private w: World, private enemies: EnemySystem, private hazards: HazardSystem) {
     this.gfx = w.phaser.add.graphics().setDepth(0.6);
+    this.bars = w.phaser.add.graphics().setDepth(4000);
   }
 
   get alive(): number {
@@ -97,7 +124,7 @@ export class LivestockSystem {
         if (!inPool && Math.hypot(x - p.x, y - p.y) > 60) break;
       }
       const a = this.alloc(kind);
-      Object.assign(a, { x, y, vx: 0, vy: 0, turnT: rng.range(0, 1.5), hopT: 0, dir: 4, markBy: -1, markT: 0, leaving: 0 });
+      Object.assign(a, { x, y, vx: 0, vy: 0, turnT: rng.range(0, 1.5), hopT: 0, dir: 4, markBy: -1, markT: 0, leaving: 0, hp: ANIMAL_HP[kind], maxHp: ANIMAL_HP[kind], hurtT: 0, kbx: 0, kby: 0 });
       a.sprite.setPosition(x, y).setVisible(true).setAlpha(1).setScale(1);
       this.w.fx.burst(x, y - 5, 0xffffff, 8, 40, 0.35);
     }
@@ -109,13 +136,14 @@ export class LivestockSystem {
       a.sprite.setVisible(false);
     }
     this.gfx.clear();
+    this.bars.clear();
   }
 
   private alloc(kind: AnimalKind): Animal {
     let a = this.list.find((x) => !x.active);
     if (!a) {
       a = {
-        active: false, kind, x: 0, y: 0, vx: 0, vy: 0, turnT: 0, hopT: 0, dir: 4, markBy: -1, markT: 0, leaving: 0,
+        active: false, kind, x: 0, y: 0, vx: 0, vy: 0, turnT: 0, hopT: 0, dir: 4, markBy: -1, markT: 0, leaving: 0, hp: 1, maxHp: 1, hurtT: 0, kbx: 0, kby: 0,
         sprite: this.w.phaser.add.sprite(0, 0, kind, 0).setOrigin(0.5, 1),
       };
       this.list.push(a);
@@ -134,6 +162,7 @@ export class LivestockSystem {
   update(dt: number): void {
     const g = this.gfx;
     g.clear();
+    this.bars.clear();
     const p = this.w.player;
     const rng = this.w.rng.ai;
     for (const a of this.list) {
@@ -208,8 +237,11 @@ export class LivestockSystem {
         vy *= 0.2;
       }
       a.hopT = Math.max(0, a.hopT - dt);
-      a.x += vx * dt;
-      a.y += vy * dt;
+      a.hurtT = Math.max(0, a.hurtT - dt);
+      a.x += (vx + a.kbx) * dt;
+      a.y += (vy + a.kby) * dt;
+      a.kbx *= Math.max(0, 1 - dt * 8);
+      a.kby *= Math.max(0, 1 - dt * 8);
       if (a.x < WX + 8 || a.x > W - WX - 8) a.vx = -a.vx;
       if (a.y < WT + 12 || a.y > H - WB - 2) a.vy = -a.vy;
       a.x = Phaser.Math.Clamp(a.x, WX + 8, W - WX - 8);
@@ -231,7 +263,10 @@ export class LivestockSystem {
         g.lineStyle(1, 0xff5ad8, 0.5 + f * 0.5);
         g.strokeEllipse(a.x, a.y - 4, 22 - f * 10, 14 - f * 6);
         a.sprite.setTint(Math.floor(this.w.runTime * 12) % 2 ? 0xff9af0 : 0xffffff);
-      } else a.sprite.clearTint();
+      } else if (a.hurtT > HURT_TIME - 0.12) a.sprite.setTintFill(0xffffff);
+      else if (a.hurtT > 0 && Math.floor(a.hurtT * 20) % 2) a.sprite.setTint(0xff8080);
+      else a.sprite.clearTint();
+      drawAnimalBar(this.bars, a.kind, a.x, a.y - lift, a.hp / a.maxHp);
     }
     // Hunters drift toward animals that are closer to them than the wizard is.
     for (const e of this.enemies.list) {
@@ -251,6 +286,28 @@ export class LivestockSystem {
         e.ky += ((best.y - e.y) / bd) * 220 * dt;
       }
     }
+  }
+
+  /** An enemy ran into it: knock it back and take a hit; returns true if that killed it. */
+  private hurt(a: Animal, e: Enemy, dmg: number): boolean {
+    a.hp -= dmg;
+    a.hurtT = HURT_TIME;
+    const dx = a.x - e.x;
+    const dy = a.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    a.kbx = (dx / d) * 120;
+    a.kby = (dy / d) * 90;
+    this.w.fx.burst(a.x, a.y - 6, a.kind === 'chicken' ? 0xffffff : 0xe03a3a, a.kind === 'chicken' ? 10 : 6, 60, 0.35);
+    this.w.fx.text(a.x, a.y - BAR_Y[a.kind] - 6, a.kind === 'cow' ? 'MOO!' : 'BOK!', a.kind === 'cow' ? '#ffd0d0' : '#fff6a0');
+    this.w.sfx('hit', a.kind === 'cow' ? 0.7 : 1.6);
+    if (a.hp > 0) return false;
+    this.w.fx.burst(a.x, a.y - 4, 0xffffff, 20, 90, 0.5, 1.5);
+    this.w.fx.burst(a.x, a.y - 2, 0xe03a3a, 10, 60, 0.4);
+    this.w.sfx('smash', 1.4);
+    this.lost++;
+    this.onLost(a.kind, TRAMPLERS.has(e.def.id) ? 'trampled' : 'killed', a.x, a.y);
+    this.remove(a);
+    return true;
   }
 
   /** Returns true if the animal was lost this frame. */
@@ -289,7 +346,7 @@ export class LivestockSystem {
           this.remove(a);
           return true;
         }
-      } else if (TRAMPLERS.has(e.def.id)) {
+      } else if (e.def.boss) {
         if (d < e.radius + 5) {
           this.w.fx.burst(a.x, a.y - 4, 0xffffff, 20, 90, 0.5, 1.5);
           this.w.fx.burst(a.x, a.y - 2, 0xe03a3a, 10, 60, 0.4);
@@ -299,9 +356,16 @@ export class LivestockSystem {
           this.remove(a);
           return true;
         }
-      } else if (CONVERTERS[e.def.id] && a.markBy < 0 && d < 34 && !this.list.some((o) => o.active && o.markBy === e.id)) {
-        a.markBy = e.id;
-        a.markT = 0;
+      } else {
+        // Robotron rule: whatever runs into it hurts it. Brutes hit far harder.
+        if (a.hurtT <= 0 && d < e.radius + 4) {
+          const dmg = e.def.damage * (TRAMPLERS.has(e.def.id) ? 2.5 : 1) * (e.elite || e.champion ? 1.5 : 1);
+          if (this.hurt(a, e, Math.max(4, dmg))) return true;
+        }
+        if (CONVERTERS[e.def.id] && a.markBy < 0 && d < 34 && !this.list.some((o) => o.active && o.markBy === e.id)) {
+          a.markBy = e.id;
+          a.markT = 0;
+        }
       }
     }
     return false;
