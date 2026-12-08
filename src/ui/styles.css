@@ -581,7 +581,7 @@ img[src*="assets/icons/"] { image-rendering: auto; }
 /* Wizard Tower: poster gallery */
 .poster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; margin-top: 8px; }
 .poster-card { display: flex; flex-direction: column; gap: 6px; padding: 6px; background: rgba(20, 10, 36, 0.8); border: 2px solid #5a3a8a; cursor: pointer; font: inherit; color: inherit; text-align: center; }
-.poster-card img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: #0a0612; image-rendering: auto; }
+.poster-card img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: #0a0612; image-rendering: auto; }
 .poster-card.got:hover, .poster-card.got:focus-visible { border-color: #ffd060; outline: none; }
 .poster-card.locked { cursor: default; }
 .poster-card.locked img { filter: blur(5px) brightness(0.25) saturate(0.4); }

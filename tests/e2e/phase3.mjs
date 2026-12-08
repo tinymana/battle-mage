@@ -58,7 +58,7 @@ try {
   await page.click('#tower [data-tab=spellbook]');
   check('the spellbook shows 8 undiscovered fusions', (await page.locator('#tower .fusion').count()) === 8 && (await page.locator('#tower .fusion.found').count()) === 0);
   await page.click('#tower [data-tab=posters]');
-  check('the posters tab shows all 29 posters, the early ones locked', (await page.locator('#tower .poster-card').count()) === 29 && (await page.locator('#tower [data-poster=starfall].locked').count()) === 1);
+  check('the posters tab shows all 35 posters, the early ones locked', (await page.locator('#tower .poster-card').count()) === 35 && (await page.locator('#tower [data-poster=starfall].locked').count()) === 1);
   await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('battle-mage.save')); s.achievements.push('goblin_king'); localStorage.setItem('battle-mage.save', JSON.stringify(s)); });
   await page.reload();
   await page.waitForSelector('#btn-play', { timeout: 15000 });
