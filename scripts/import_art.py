@@ -1073,3 +1073,109 @@ def portals():
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'portals':
     portals()
+
+
+# Spell fusion explosions: fusion_fx_a (green bg): plasma, superconductor, steam, time_freeze;
+# fusion_fx_b (cyan bg): hellfire, blight, wildfire, void_rift. 6 frames each -> hd/fusionfx.webp (8 rows).
+def fusion_fx():
+    cw, ch = 192, 144
+    rows_out = []
+    for sheet in ('fusion_fx_a', 'fusion_fx_b'):
+        arr = np.asarray(Image.open(os.path.join(SRC, f'{sheet}.jpg')).convert('RGB'))
+        H, W = arr.shape[:2]
+        bg = np.median(np.concatenate([arr[:24, :24].reshape(-1, 3), arr[-24:, -24:].reshape(-1, 3)]), axis=0)
+        k = key_distance(arr, bg)
+        # Residual spill from the key colour.
+        if bg[1] > 200 and bg[2] < 80:  # green screen
+            # Nothing on this sheet is meant to be green: pull green down to the red/blue average.
+            k[..., 1] = np.minimum(k[..., 1], (k[..., 0] + k[..., 2]) / 2 + 12)
+        else:  # cyan screen
+            sp = np.clip(np.minimum(k[..., 1], k[..., 2]) - k[..., 0] - 10, 0, None)
+            k[..., 1] -= sp
+            k[..., 2] -= sp * 0.6
+        fg = k[..., 3] > 60
+        rb = bands(fg.sum(1), 2, 40, gap=12)
+        while len(rb) > 4:
+            gaps = [rb[i + 1][0] - rb[i][1] for i in range(len(rb) - 1)]
+            i = int(np.argmin(gaps))
+            rb[i:i + 2] = [(rb[i][0], rb[i + 1][1])]
+        assert len(rb) == 4, (sheet, rb)
+        for (y0, y1) in rb:
+            cells = []
+            for c in range(6):
+                x0, x1 = round(c * W / 6), round((c + 1) * W / 6)
+                cells.append(Image.fromarray(np.clip(k[y0:y1, x0:x1], 0, 255).astype(np.uint8), 'RGBA'))
+            rows_out.append(cells)
+    band_h = max(r[0].height for r in rows_out)
+    s = min(cw / rows_out[0][0].width, ch / band_h)
+    out = Image.new('RGBA', (cw * 6, ch * 8), (0, 0, 0, 0))
+    peak = []
+    for r, cells in enumerate(rows_out):
+        for c, cell in enumerate(cells):
+            img = soft(cell, (max(1, round(cell.width * s)), max(1, round(cell.height * s))))
+            out.alpha_composite(img, (c * cw + (cw - img.width) // 2, r * ch + (ch - img.height) // 2))
+        bb = out.crop((2 * cw, r * ch, 3 * cw, (r + 1) * ch)).getchannel('A').point(lambda v: 255 if v > 60 else 0).getbbox()
+        peak.append(bb[2] - bb[0] if bb else cw)
+    out.save(os.path.join(OUT, 'fusionfx.webp'), quality=88, method=6)
+    meta_path = os.path.join(OUT, 'hd.json')
+    meta = json.load(open(meta_path))
+    meta['fusionfx'] = {'cols': 6, 'rows': 8, 'cw': cw, 'ch': ch, 'frames': 6, 'poses': 0, 'originY': 0.5, 'scale': 1, 'ext': 'webp', 'peak': peak}
+    json.dump(meta, open(meta_path, 'w'), indent=1)
+    print('fusionfx', out.size, 'peak widths', peak)
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'fusion_fx':
+    fusion_fx()
+
+
+ICON_SHEET_NAMES = [
+    'fusion_plasma', 'fusion_superconductor', 'fusion_steam', 'fusion_time_freeze', 'fusion_hellfire', 'fusion_blight',
+    'fusion_wildfire', 'fusion_void_rift', 'perk_vitality', 'perk_focus', 'perk_power', 'perk_haste',
+    'perk_swift', 'perk_insight', 'perk_fortune', 'perk_reach', 'perk_tome', 'perk_spare',
+]
+
+
+def icons_fusion_perks():
+    """18 tiles on magenta: cut each tile and clear only the magenta connected to its edges (the
+    tile art may contain pinks and purples). Saved as 96 px icons like the spell icons."""
+    from collections import deque
+    path = os.path.join(SRC, 'icons_fusion_perks.jpg')
+    a, rb, cb = grid(path, 3, 6)
+    for i, name in enumerate(ICON_SHEET_NAMES):
+        r, c = divmod(i, 6)
+        y0, y1 = rb[r]
+        x0, x1 = cb[c]
+        cell = a[max(0, y0 - 6):y1 + 6, max(0, x0 - 6):x1 + 6].astype(np.int32)
+        h, w = cell.shape[:2]
+        rr, gg, bbb = cell[..., 0], cell[..., 1], cell[..., 2]
+        mag = (np.minimum(rr, bbb) - gg) > 90
+        outside = np.zeros((h, w), bool)
+        q = deque([(y, x) for y in range(h) for x in (0, w - 1)] + [(y, x) for x in range(w) for y in (0, h - 1)])
+        while q:
+            y, x = q.popleft()
+            if y < 0 or x < 0 or y >= h or x >= w or outside[y, x] or not mag[y, x]:
+                continue
+            outside[y, x] = True
+            q.extend(((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)))
+        # Soften the edge: pixels next to the cleared area that are still pinkish fade out.
+        alpha = np.where(outside, 0, 255).astype(np.float32)
+        near = np.zeros_like(outside)
+        near[1:, :] |= outside[:-1, :]
+        near[:-1, :] |= outside[1:, :]
+        near[:, 1:] |= outside[:, :-1]
+        near[:, :-1] |= outside[:, 1:]
+        edge = near & ~outside & ((np.minimum(rr, bbb) - gg) > 40)
+        alpha[edge] = 90
+        img = Image.fromarray(np.dstack([cell.astype(np.uint8), alpha.astype(np.uint8)]), 'RGBA')
+        bb = img.getchannel('A').point(lambda v: 255 if v > 128 else 0).getbbox()
+        img = img.crop(bb)
+        side = max(img.width, img.height)
+        sq = Image.new('RGBA', (side, side), (0, 0, 0, 0))
+        sq.alpha_composite(img, ((side - img.width) // 2, (side - img.height) // 2))
+        sq = sq.resize((96, 96), Image.LANCZOS)
+        sq.save(os.path.join(ROOT, 'public', 'assets', 'icons', f'{name}.png'), optimize=True)
+    print('icons', len(ICON_SHEET_NAMES))
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'icons_fusion_perks':
+    icons_fusion_perks()

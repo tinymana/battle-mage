@@ -836,7 +836,7 @@ export class GameScene extends Phaser.Scene implements World {
     if (first) {
       save.spellbook.fusions.push(f.id);
       writeSave(save);
-      ui.emit('banner', { title: 'FUSION DISCOVERED', subtitle: f.name.toUpperCase(), boss: false, party: true });
+      ui.emit('banner', { title: 'FUSION DISCOVERED', subtitle: f.name.toUpperCase(), boss: false, party: true, img: `assets/icons/fusion_${f.id}.png` });
       this.sfx('fanfare');
       this.checkAchievements();
     } else this.callout(`${f.name.toUpperCase()}!`, 'big');

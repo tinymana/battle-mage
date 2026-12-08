@@ -8,7 +8,8 @@ import { dir8 } from '../art/hd';
 import Phaser from 'phaser';
 import { ARENA, CURSE, PANIC } from '../config/balance';
 import { VERSATILITY_BONUS } from '../config/classes';
-import { fusionFor, FUSION_ENEMY_CD, MARK_ELEMENTS, MARK_TIME, type FusionDef } from '../config/fusions';
+import { FUSIONS, fusionFor, FUSION_ENEMY_CD, MARK_ELEMENTS, MARK_TIME, type FusionDef } from '../config/fusions';
+import { HD_META } from '../art/hd';
 import type { EliteMod } from '../config/enemies';
 import { SPELLS, spellDamage, ELEMENT_COLORS } from '../config/spells';
 import type { Element, EnemyId, EntryKind, SlotId, SpellId } from '../config/types';
@@ -172,6 +173,7 @@ export class Combat {
     const near = (r: number) => this.enemies.inCircle(x, y + 6, r * area, []).slice();
     this.fusionsFired++;
     fx.text(x, y - e.radius * 2 - 10, f.name.toUpperCase(), `#${f.color.toString(16).padStart(6, '0')}`);
+    this.playFusionFx(f, x, y, area);
     switch (f.id) {
       case 'plasma': {
         fx.ring(x, y, 34 * area, f.color, 0.3);
@@ -409,6 +411,40 @@ export class Combat {
     return zone;
   }
 
+  // ───────── painted fusion explosions (hd_fusionfx: 8 rows x 6 frames) ─────────
+  private static FUSION_RADIUS: Record<string, number> = { plasma: 34, superconductor: 32, steam: 40, time_freeze: 46, hellfire: 28, blight: 50, wildfire: 44, void_rift: 50 };
+  private fusionPool: Phaser.GameObjects.Image[] = [];
+  private fusionAnims: { img: Phaser.GameObjects.Image; t: number; row: number }[] = [];
+
+  private playFusionFx(f: FusionDef, x: number, y: number, area: number) {
+    const sc = this.w.phaser;
+    const meta = HD_META.fusionfx;
+    if (!this.w.hdArt || !meta || !sc.textures.exists('hd_fusionfx')) return;
+    const row = FUSIONS.indexOf(f);
+    if (row < 0) return;
+    const img = this.fusionPool.pop() ?? sc.add.image(0, 0, 'hd_fusionfx', 0);
+    const r = (Combat.FUSION_RADIUS[f.id] ?? 36) * area;
+    const peak = meta.peak?.[row] ?? meta.cw * 0.7;
+    img.setTexture('hd_fusionfx', row * 6).setPosition(x, y).setScale((r * 2.1) / peak).setDepth(y + 30).setAlpha(1).setVisible(true);
+    this.fusionAnims.push({ img, t: 0, row });
+  }
+
+  private updateFusionFx(dt: number) {
+    const DUR = 0.55;
+    for (let i = this.fusionAnims.length - 1; i >= 0; i--) {
+      const a = this.fusionAnims[i];
+      a.t += dt;
+      const fi = Math.floor((a.t / DUR) * 6);
+      if (fi >= 6) {
+        a.img.setVisible(false);
+        this.fusionPool.push(a.img);
+        this.fusionAnims.splice(i, 1);
+        continue;
+      }
+      a.img.setFrame(a.row * 6 + fi);
+    }
+  }
+
   /** Co-op: run fn for every standing hero except the host (with `player` pointed at each). */
   private forOthers(fn: (p: PlayerState) => void) {
     if (!this.w.eachHero) return;
@@ -500,6 +536,11 @@ export class Combat {
       this.portalPool.push(p.img);
     }
     this.fading.length = 0;
+    for (const a of this.fusionAnims) {
+      a.img.setVisible(false);
+      this.fusionPool.push(a.img);
+    }
+    this.fusionAnims.length = 0;
   }
 
   clearEnemyProjectiles(): void {
@@ -826,6 +867,7 @@ export class Combat {
     const pl = this.w.player;
     this.healBudget = Math.min(10, this.healBudget + dt * 8);
     this.updatePortals(dt);
+    this.updateFusionFx(dt);
     for (const p of this.projs) {
       if (!p.active) continue;
       p.life -= dt;

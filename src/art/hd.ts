@@ -21,6 +21,8 @@ export interface HdMeta {
   /** Hero atlases: columns holding the dodge and hit frames. */
   dodge?: number;
   hit?: number;
+  /** fusionfx: drawn width (px) of each row's peak frame, for sizing blasts. */
+  peak?: number[];
   /** File extension (faction monsters ship as WebP). */
   ext?: string;
 }

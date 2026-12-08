@@ -571,3 +571,7 @@ img[src*="assets/icons/"] { image-rendering: auto; }
 .t-silver .ach-medal { filter: grayscale(1) brightness(1.25); }
 .ach-row:not(.got) .ach-medal { filter: grayscale(1) brightness(0.35); }
 #coop-notice { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 7000; font-size: 14px; color: var(--gold); text-shadow: 2px 2px 0 #000; background: rgba(10, 5, 20, 0.75); border: 3px solid var(--gold); padding: 12px 18px; pointer-events: none; animation: badge-pop 0.25s; }
+.fusion-ic { width: 40px; height: 40px; }
+.fusion:not(.found) .fusion-ic { filter: grayscale(1) brightness(0.35); }
+.perk-ic { width: 34px; height: 34px; flex: none; }
+.perk .perk-text { flex: 1; }

@@ -159,7 +159,7 @@ export class CoopHost {
           const ang = (i / 12) * Math.PI * 2;
           s.combat.firePlayer('magic_missile', st.x, st.y - 9, ang, { speed: b.speed, dmg: b.dmg * 1.4 * power, r: b.r, life: b.life, pierce: 2, homing: 0, texture: 'p_missile', element: b.element, hd: [b.row, b.scale] });
         }
-        s.sfx('bow');
+        s.sfx('volley');
         break;
       }
       case 'necro':

@@ -157,6 +157,7 @@ function page(tab: Tab, save: SaveData, rerender: () => void): (HTMLElement | st
         const r = perkRank(save.perks, p.id);
         const cost = nextPerkCost(save.perks, p.id);
         list.append(h('div', { class: 'perk', 'data-perk': p.id },
+          h('img', { class: 'perk-ic', src: `assets/icons/perk_${p.id}.png`, alt: '' }),
           h('div', { class: 'perk-text' }, h('div', { class: 'gold' }, p.name.toUpperCase()), h('div', { class: 'tiny' }, p.desc),
             h('div', { class: 'pips' }, ...p.costs.map((_, i) => h('span', { class: `pip ${i < r ? 'on' : ''}` })))),
           cost === null
@@ -176,6 +177,7 @@ function page(tab: Tab, save: SaveData, rerender: () => void): (HTMLElement | st
       for (const f of FUSIONS) {
         const found = save.spellbook.fusions.includes(f.id);
         fus.append(h('div', { class: `fusion ${found ? 'found' : ''}`, style: found ? `border-color:#${f.color.toString(16).padStart(6, '0')}` : '' },
+          h('img', { class: 'fusion-ic', src: `assets/icons/fusion_${f.id}.png`, alt: '' }),
           h('div', { class: found ? 'gold' : 'muted' }, found ? f.name.toUpperCase() : '???'),
           h('div', { class: 'tiny' }, `${ELEMENT_NAMES[f.mark]} then ${ELEMENT_NAMES[f.trigger]}`),
           found ? h('div', { class: 'tiny muted' }, f.desc) : null));

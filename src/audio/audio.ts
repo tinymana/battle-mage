@@ -13,12 +13,12 @@ export type SfxName =
   | 'smash' | 'summon' | 'nova' | 'meteor' | 'thunder' | 'death' | 'skill_learn'
   | 'moo' | 'cluck' | 'rescue' | 'combo' | 'combo_break' | 'fanfare'
   | 'splat' | 'block' | 'teleport' | 'howl' | 'raise' | 'legendary' | 'equip' | 'extra_life' | 'trap' | 'breath' | 'wave_start'
-  | 'crystal' | 'sword' | 'bow' | 'skull' | 'fusion' | 'portal';
+  | 'crystal' | 'sword' | 'bow' | 'skull' | 'fusion' | 'portal' | 'volley';
 
 /** New sounds fall back to an existing synth voice until their recording exists. */
 const SYNTH_ALIAS: Partial<Record<SfxName, SfxName>> = {
   splat: 'hit', block: 'hit', teleport: 'cast_arcane', howl: 'summon', raise: 'summon', legendary: 'skill_learn',
-  equip: 'pickup', extra_life: 'fanfare', trap: 'zap', breath: 'cast_fire', wave_start: 'telegraph',
+  equip: 'pickup', extra_life: 'fanfare', trap: 'zap', breath: 'cast_fire', wave_start: 'telegraph', volley: 'bow',
 };
 
 /** Recorded sound effects present on disk (scripts/battle_mage_sfx.command → public/assets/audio/sfx/). */

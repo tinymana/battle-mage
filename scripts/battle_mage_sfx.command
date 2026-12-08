@@ -55,6 +55,7 @@ SFX_LIST=(
   "skull|0.7|ghostly screaming skull launched, eerie descending shriek with a hollow whoosh"
   "fusion|1.0|two elements colliding in a magic reaction, crackling burst with a rising sparkle chord"
   "portal|0.8|magic portal swirling open on the ground, low whoomp and swirling hum"
+  "volley|1.0|bow drawn back hard and a volley of arrows released at once, creak then a big whoosh"
   # ── combat ──
   "hit|0.5|meaty punch impact on a monster, crunchy thwack"
   "crit|0.5|critical hit, heavy crunchy impact with a bright metallic ring"

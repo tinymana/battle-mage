@@ -144,7 +144,7 @@ if (want('fusion')) {
   await page.keyboard.down('ArrowRight');
   await wait(200);
   await page.evaluate((ids) => { window.__BM.hitEl(ids[0], 'lightning', 30); }, ids);
-  await wait(120);
+  await wait(260);
   await shot(page, 'shot-fusion');
   await ctx.close();
 }

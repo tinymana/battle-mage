@@ -538,7 +538,8 @@ export class App {
     // Painted badge (BOSS INCOMING!, STAGE CLEAR, GO!) above the pixel title, when hi-res art is on.
     const pic = b.querySelector('.b-img') as HTMLImageElement;
     const showPic = !!img && loadSave().settings.hdArt;
-    if (showPic) pic.src = `assets/banners/${img}.png`;
+    // A full path (fusion icons) or a banner name.
+    if (showPic) pic.src = img!.includes('/') ? img! : `assets/banners/${img}.png`;
     pic.classList.toggle('hidden', !showPic);
     const t = b.querySelector('.b-title') as HTMLElement;
     if (party) t.replaceChildren(...[...title].map((ch, i) => h('span', { style: `--i:${i}` }, ch === ' ' ? '\u00a0' : ch)));

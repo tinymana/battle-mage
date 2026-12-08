@@ -1338,5 +1338,26 @@
   "hit": 0,
   "dodge": 1,
   "ext": "webp"
+ },
+ "fusionfx": {
+  "cols": 6,
+  "rows": 8,
+  "cw": 192,
+  "ch": 144,
+  "frames": 6,
+  "poses": 0,
+  "originY": 0.5,
+  "scale": 1,
+  "ext": "webp",
+  "peak": [
+   138,
+   137,
+   128,
+   145,
+   122,
+   130,
+   139,
+   130
+  ]
  }
 }
