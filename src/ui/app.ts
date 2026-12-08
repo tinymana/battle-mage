@@ -126,6 +126,7 @@ export class App {
     if (scene?.fx) {
       scene.fx.shakeEnabled = s.screenShake;
       scene.fx.numbersEnabled = s.damageNumbers;
+      scene.gore?.setEnabled(s.gore);
     }
   }
 
@@ -773,6 +774,7 @@ export class App {
         toggle('CRT SCANLINES', 'crt'),
         toggle('SCREEN SHAKE', 'screenShake'),
         toggle('DAMAGE NUMBERS', 'damageNumbers'),
+        toggle('BLOOD & GORE', 'gore'),
         h('div', { class: 'controls-help', style: 'margin-top:10px' },
           h('div', {}, h('b', {}, 'MOBILE'), ' left thumb anywhere = move · right thumb anywhere = aim & auto-fire · DASH / 2ND / Q / E / ULT buttons · tap PANIC bar or UNLEASH when full'),
           h('div', {}, h('b', {}, 'KEYBOARD'), ' WASD move · mouse aim · LMB primary · RMB secondary · arrow keys 8-way fire · SPACE dash · Q/E abilities · R ultimate · F unleash · ESC pause'),

@@ -2,6 +2,25 @@
   "_howto": "Newest first. Add an entry at the top each time you push an update; the website reads this file. tag: new | improved | fixed. Written for players, not developers.",
   "notes": [
     {
+      "version": "0.3.2",
+      "date": "2026-12-07",
+      "title": "Smash TV mode",
+      "items": [
+        {
+          "tag": "new",
+          "text": "Blood and guts, Smash TV style. Hits squirt blood the way they knock enemies back, kills burst into chunky gibs that bounce and smear, and the floor keeps every stain until you move to a new arena."
+        },
+        {
+          "tag": "new",
+          "text": "How they die matters: fire leaves smoking ash piles and scorch marks, frost shatters enemies into ice shards, lightning chars the ground, skeletons crumble into bone chips and imps spill violet ichor."
+        },
+        {
+          "tag": "new",
+          "text": "Prefer it clean? Options → BLOOD & GORE switches it all off."
+        }
+      ]
+    },
+    {
       "version": "0.3.1",
       "date": "2026-12-07",
       "title": "C-C-C-COMBO VOICES",

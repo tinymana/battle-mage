@@ -14,6 +14,8 @@ export interface Settings {
   crt: boolean;
   screenShake: boolean;
   damageNumbers: boolean;
+  /** Smash TV-style blood, gibs and floor stains. */
+  gore: boolean;
 }
 
 export interface RunSummary {
@@ -74,6 +76,7 @@ export const DEFAULT_SETTINGS: Settings = {
   crt: false,
   screenShake: true,
   damageNumbers: true,
+  gore: true,
 };
 
 export function emptyRecords(): Records {

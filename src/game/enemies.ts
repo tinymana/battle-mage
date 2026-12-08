@@ -198,6 +198,10 @@ export class EnemySystem {
     if (e.frozenT > 0 && shatter) amount *= 1 + 0.25 * shatter;
     e.hp -= amount;
     e.flashT = 0.07;
+    if (amount >= 5 || Math.random() < 0.15) {
+      const p = this.w.player;
+      this.w.gore.hit(e, kx || e.x - p.x, ky || e.y - p.y, amount);
+    }
     const mass = e.def.mass;
     e.kx += kx / mass;
     e.ky += ky / mass;
@@ -239,6 +243,7 @@ export class EnemySystem {
 
   private finishKill(e: Enemy, element: Element | null) {
     const mods = this.w.build.mods();
+    this.w.gore.kill(e, element, e.hp < -e.maxHp * 0.6);
     if (!e.def.boss && !e.def.summon && !e.def.flying) {
       this.corpses.push({ x: e.x, y: e.y, t: this.clock });
       if (this.corpses.length > 40) this.corpses.shift();

@@ -5,6 +5,7 @@ import type { WaveParams } from '../config/waves';
 import type { Element, SpellId, Stats } from '../config/types';
 import type { Build } from './build';
 import type { Fx } from './fx';
+import type { GoreSystem } from './gore';
 import type { Enemy } from './types';
 
 export interface PlayerState {
@@ -37,6 +38,7 @@ export interface World {
   readonly player: PlayerState;
   readonly build: Build;
   readonly fx: Fx;
+  readonly gore: GoreSystem;
   readonly rng: { spawn: Rng; loot: Rng; ai: Rng };
   readonly runTime: number;
   readonly wave: number;

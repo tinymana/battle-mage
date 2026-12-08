@@ -14,6 +14,7 @@ import { CAMPAIGN_FINAL_WAVE, KING_WAVE, waveParams as baseParams, livestockFor,
 import { ARENA_NAMES } from '../art/arena2';
 import { AllySystem } from '../game/allies';
 import { HazardSystem } from '../game/hazards';
+import { GoreSystem } from '../game/gore';
 import { LivestockSystem, type AnimalKind } from '../game/livestock';
 import { makeItem, rollRarity, RARITY, SLOT_NAME, type Item, type Rarity } from '../game/items';
 import { Rng, dailyKey, hashSeed } from '../core/rng';
@@ -51,6 +52,7 @@ export class GameScene extends Phaser.Scene implements World {
   allies!: AllySystem;
   hazards!: HazardSystem;
   livestock!: LivestockSystem;
+  gore!: GoreSystem;
   private rescueChain = 0;
   lives = SCORING.startLives;
   private nextLifeAt = SCORING.extraLifeEvery;
@@ -150,6 +152,8 @@ export class GameScene extends Phaser.Scene implements World {
     }
     this.tele = this.add.graphics().setDepth(0);
     this.fx = new Fx(this);
+    this.gore = new GoreSystem(this);
+    this.gore.enabled = loadSave().settings.gore;
     this.fx.shakeEnabled = settings.screenShake;
     this.fx.numbersEnabled = settings.damageNumbers;
 
@@ -177,7 +181,10 @@ export class GameScene extends Phaser.Scene implements World {
     this.hazards.setArena('goblin_forest');
     this.livestock = new LivestockSystem(this, this.enemies, this.hazards);
     this.livestock.onRescue = (r) => this.onRescue(r.kind, r.x, r.y);
-    this.livestock.onLost = (kind, how) => this.onLivestockLost(kind, how);
+    this.livestock.onLost = (kind, how, x, y) => {
+      this.gore.animal(x, y, how === 'roasted');
+      this.onLivestockLost(kind, how);
+    };
     this.zoom = this.add.graphics().setDepth(5000);
     this.waves = new WaveDirector(this, this.enemies, this.combat);
     this.waves.onStarted = (def) => this.onWaveStarted(def);
@@ -297,6 +304,7 @@ export class GameScene extends Phaser.Scene implements World {
       p.cursedT = CURSE.duration;
     }
     this.fx.text(p.x, p.y - 24, `-${Math.round(dmg)}`, '#ff5a5a');
+    this.gore.playerHit(p.x, p.y, fromX, fromY, dmg);
     this.fx.burst(p.x, p.y - 8, 0xff3040, 8, 60);
     this.fx.shake(3);
     this.cameras.main.flash(90, 120, 0, 20, true);
@@ -371,6 +379,7 @@ export class GameScene extends Phaser.Scene implements World {
       this.arenaKey = def.arena;
       this.bg.setTexture(`arena_${def.arena}`);
       this.hazards.setArena(def.arena);
+      this.gore.clear();
       this.cameras.main.fadeIn(600, 0, 0, 0);
       newArena = true;
     } else this.hazards.resetWave();
@@ -1044,6 +1053,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.allies.update(dt);
     this.hazards.update(dt);
     this.livestock.update(dt);
+    this.gore.update(dt);
     this.checkExtraLife();
     this.updateZoom(dt);
     if (this.player.alive && this.enemies.activeCount > 0) {
@@ -1256,7 +1266,7 @@ export class GameScene extends Phaser.Scene implements World {
         bossState: self.enemies.boss?.state ?? null, bossPhase: self.enemies.boss?.phase ?? null, arena: self.arenaKey, allies: self.allies.count,
         gear: self.build.equipped().map((g) => g.key), bag: self.build.bag.length, souls: self.combat.souls, kingTime: self.kingTime,
         pickups: self.pickups.filter((pk) => pk.active).map((pk) => pk.kind), title: self.waves.def?.title ?? '',
-        streak: self.streak, comboTier: self.comboTier, lives: self.lives, nextLifeAt: self.nextLifeAt, rescued: self.livestock.rescued, lost: self.livestock.lost, herd: self.livestock.total,
+        gore: self.gore.stats(), streak: self.streak, comboTier: self.comboTier, lives: self.lives, nextLifeAt: self.nextLifeAt, rescued: self.livestock.rescued, lost: self.livestock.lost, herd: self.livestock.total,
         animals: self.livestock.list.filter((a) => a.active && a.leaving <= 0).map((a) => ({ kind: a.kind, x: a.x, y: a.y })),
       }),
     };

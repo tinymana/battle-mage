@@ -33,7 +33,8 @@ Left stick move · **right stick aim + fire** · RT primary · LT secondary · A
 
 ## What's in the game
 
-**v0.3.0 — Arcade layer**
+**v0.3.x — Arcade layer** (Smash TV × Robotron × fantasy RPG)
+- **Smash TV gore** (`src/game/gore.ts`): directional blood squirts, bouncing gibs, persistent floor stains; fire → ash + scorch, frost → ice shards, lightning → char, skeletons → bone chips, imps → ichor. Options → BLOOD & GORE.
 - **Save the farm:** cows and chickens wander every arena (Robotron's family). Rescues pay 1,000 → 5,000; brutes trample them, dragons roast them, witches hex them into imps.
 - **Extra lives** every 50,000 points, **Killer Instinct-style HIT COMBO** counter with combo breakers, a rolling arcade score with HI score and the Wiz Board #1 on screen, Robotron rainbow wave transitions.
 - Controllers aim a full 360° on non-standard pads; the D-pad fires 8 ways.

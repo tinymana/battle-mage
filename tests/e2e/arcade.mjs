@@ -96,6 +96,26 @@ try {
   await wait(250);
   await page.screenshot({ path: `${OUT}arcade-party.png` });
 
+  // ── Smash TV gore ──
+  await page.evaluate(() => window.__BM.skipTo(3));
+  await page.evaluate(() => { window.__BM.tp(240, 130); window.__BM.spawn('goblin', 30); window.__BM.spawn('orc', 6); });
+  await wait(400);
+  await page.evaluate(() => window.__BM.killAll());
+  await wait(120);
+  const g1 = (await state(page)).gore;
+  await wait(1200);
+  const g2 = (await state(page)).gore;
+  await page.screenshot({ path: `${OUT}arcade-gore.png` });
+  check('kills burst into gibs and blood that land as floor stains', g1.bits > 50 && g2.splats >= 30 && g2.drops > 50, `bits ${g1.bits} · splats ${g2.splats} · drops ${g2.drops}`);
+  await page.click('#hud .hud-pause');
+  await page.click('#pause .px-btn:has-text("OPTIONS")');
+  await page.locator('#options label:has-text("BLOOD & GORE") input').uncheck();
+  const g3 = (await state(page)).gore;
+  check('Options: BLOOD & GORE off scrubs the floor', g3.splats === 0 && g3.drops === 0);
+  await page.locator('#options label:has-text("BLOOD & GORE") input').check();
+  await page.click('#options .close');
+  await page.click('#btn-resume');
+
   // ── Combo counter (Killer Instinct) ──
   await page.evaluate(() => window.__BM.skipTo(7));
   await page.evaluate(() => window.__BM.tp(240, 130));

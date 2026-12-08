@@ -1,0 +1,338 @@
+/**
+ * Smash TV-style gore. Every hit squirts blood in the direction it was
+ * knocked; every kill bursts into chunky gibs that arc, bounce and smear, and
+ * the floor keeps the stains. Element changes the mess:
+ *   fire  → ash pile, scorch ring, embers      frost → ice shards, frosty stain
+ *   lightning → black scorch + sparks          skeletons → bone chips, no blood
+ *   imps / illusions / the Corrupted King → violet ichor
+ * Pure pixels: droplets and gibs are simulated in pseudo-3D (z height) and
+ * drawn to one Graphics; stains are pooled Images that fade to a floor tint.
+ * Toggle with Options → BLOOD & GORE.
+ */
+import Phaser from 'phaser';
+import { ARENA } from '../config/balance';
+import type { Element } from '../config/types';
+import type { Enemy } from './types';
+import type { World } from './world';
+
+const W = ARENA.width;
+const H = ARENA.height;
+
+type Fluid = 'blood' | 'ichor' | 'bone' | 'none';
+
+interface Bit {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  size: number;
+  color: number;
+  /** Gibs bounce once and smear; droplets just land. */
+  gib: boolean;
+  bounced: boolean;
+  fluid: Fluid;
+  trailT: number;
+}
+
+interface Decal {
+  img: Phaser.GameObjects.Image;
+  t: number;
+  base: number;
+}
+
+const FLUID_COLORS: Record<Exclude<Fluid, 'none'>, number[]> = {
+  blood: [0xb0141e, 0x8a0e18, 0xd8262a, 0x6a0810],
+  ichor: [0x7a1aa0, 0x5a0e7a, 0xa040d0, 0x3a0850],
+  bone: [0xece4cc, 0xc8bea4, 0xa89c80],
+};
+
+const FLUID_OF: Record<string, Fluid> = {
+  skeleton: 'bone', bone_pile: 'bone', imp: 'ichor', illusion: 'none',
+};
+
+const MAX_BITS = 700;
+const MAX_SPLATS = 220;
+const MAX_DROPS = 320;
+
+export class GoreSystem {
+  enabled = true;
+  private bits: Bit[] = [];
+  private gfx: Phaser.GameObjects.Graphics;
+  private splats: Decal[] = [];
+  private drops: Decal[] = [];
+
+  constructor(private w: World) {
+    this.gfx = w.phaser.add.graphics().setDepth(4000);
+    GoreSystem.makeTextures(w.phaser);
+  }
+
+  // ───────── public hooks ─────────
+  /** A hit landed: squirt a little in the knock direction. */
+  hit(e: Enemy, dx: number, dy: number, amount: number): void {
+    if (!this.enabled) return;
+    const fluid = this.fluid(e);
+    if (fluid === 'none') return;
+    const n = Math.min(6, 1 + Math.floor(amount / 15));
+    this.spray(e.x, e.y - e.radius * 0.8, dx, dy, n, fluid, 70, 0.7);
+  }
+
+  /** The wizard takes a hit. */
+  playerHit(x: number, y: number, fromX: number, fromY: number, dmg: number): void {
+    if (!this.enabled) return;
+    const n = Math.min(10, 2 + Math.floor(dmg / 4));
+    this.spray(x, y - 10, x - fromX, y - fromY, n, 'blood', 60, 0.8);
+  }
+
+  /** A kill: Smash TV burst. */
+  kill(e: Enemy, element: Element | null, overkill = false): void {
+    if (!this.enabled) return;
+    const fluid = this.fluid(e);
+    const p = this.w.player;
+    let dx = e.x - p.x;
+    let dy = e.y - p.y;
+    const l = Math.hypot(dx, dy) || 1;
+    dx /= l;
+    dy /= l;
+    const big = e.def.boss ? 4 : e.champion ? 2.2 : e.elite ? 1.6 : 1;
+    const size = Math.max(0.7, (e.radius / 7) * big);
+    const cx = e.x;
+    const cy = e.y - e.radius * 0.6;
+
+    if (element === 'fire' || e.burnT > 0) {
+      // Burnt to a crisp: ash pile + scorch ring + embers, a little blood.
+      this.decal('scorch', e.x, e.y, size * 1.1, 0.75, true);
+      this.decal('ash', e.x, e.y - 1, size, 0.95, true);
+      for (let i = 0; i < 10 * size; i++) this.w.fx.spawn(cx + (Math.random() - 0.5) * 10, cy, (Math.random() - 0.5) * 20, -30 - Math.random() * 40, Math.random() < 0.5 ? 0xff8a1c : 0x5a5050, 0.8 + Math.random() * 0.6, 1, 1, -10);
+      if (fluid !== 'none') this.spray(cx, cy, dx, dy, Math.round(3 * size), fluid, 60, 0.6);
+      return;
+    }
+    if (element === 'frost' || e.frozenT > 0) {
+      // Shattered: ice shards fly, a frosty pink stain.
+      for (let i = 0; i < 14 * size; i++) this.bit(cx, cy, dx, dy, 110, 2, Math.random() < 0.6 ? 0xc8f4ff : 0x6ad8ff, true, 'none');
+      this.decal('ice', e.x, e.y, size, 0.8, false);
+      if (fluid === 'blood') this.decal('splat', e.x + dx * 4, e.y + dy * 3, size * 0.7, 0.6, false, 0xd06a80);
+      return;
+    }
+    if (element === 'lightning') {
+      this.decal('scorch', e.x, e.y, size, 0.8, true);
+      for (let i = 0; i < 8; i++) this.w.fx.spawn(cx, cy, (Math.random() - 0.5) * 160, (Math.random() - 0.5) * 120, 0xfff2a0, 0.25, 1, 4);
+    }
+    if (fluid === 'none') {
+      this.w.fx.burst(cx, cy, 0xd8b0ff, 12, 70, 0.4);
+      return;
+    }
+    if (fluid === 'bone') {
+      for (let i = 0; i < 9 * size; i++) this.bit(cx, cy, dx, dy, 90, 2, FLUID_COLORS.bone[i % 3], true, 'bone');
+      this.decal('dust', e.x, e.y, size, 0.7, false);
+      return;
+    }
+    // The full Smash TV: big splat, gibs, a fountain of droplets.
+    const cols = FLUID_COLORS[fluid];
+    this.decal('splat', e.x + dx * 3, e.y + dy * 2, size * (overkill ? 1.4 : 1.1), 0.95, false, cols[0]);
+    const gibs = Math.round((overkill ? 9 : 5) * size);
+    for (let i = 0; i < gibs; i++) this.bit(cx, cy, dx, dy, overkill ? 160 : 120, Math.random() < 0.3 ? 3 : 2, i % 5 === 0 ? 0xe8d0c0 : cols[i % 2 ? 1 : 3], true, fluid);
+    this.spray(cx, cy, dx, dy, Math.round((overkill ? 22 : 12) * size), fluid, overkill ? 150 : 110, 1);
+    if (e.def.boss) {
+      for (let k = 0; k < 6; k++) this.decal('splat', e.x + (Math.random() - 0.5) * 50, e.y + (Math.random() - 0.5) * 26, 1.2 + Math.random(), 0.9, false, cols[k % cols.length]);
+    }
+  }
+
+  /** Livestock trampled / roasted. */
+  animal(x: number, y: number, roasted: boolean): void {
+    if (!this.enabled) return;
+    if (roasted) {
+      this.decal('scorch', x, y, 0.8, 0.7, true);
+      this.decal('ash', x, y, 0.6, 0.9, true);
+      return;
+    }
+    this.decal('splat', x, y, 0.8, 0.9, false, FLUID_COLORS.blood[0]);
+    this.spray(x, y - 4, 0, -1, 8, 'blood', 90, 1);
+    for (let i = 0; i < 6; i++) this.bit(x, y - 5, 0, -1, 70, 2, 0xffffff, true, 'none');
+  }
+
+  stats(): { bits: number; splats: number; drops: number } {
+    return { bits: this.bits.length, splats: this.splats.length, drops: this.drops.length };
+  }
+
+  /** New arena: scrub the floor. */
+  clear(): void {
+    for (const d of [...this.splats, ...this.drops]) d.img.destroy();
+    this.splats = [];
+    this.drops = [];
+    this.bits = [];
+    this.gfx.clear();
+  }
+
+  setEnabled(on: boolean): void {
+    this.enabled = on;
+    if (!on) this.clear();
+  }
+
+  // ───────── sim ─────────
+  private fluid(e: Enemy): Fluid {
+    if (e.def.id === 'mad_king' && e.phase === 3) return 'ichor';
+    return FLUID_OF[e.def.id] ?? 'blood';
+  }
+
+  private spray(x: number, y: number, dx: number, dy: number, n: number, fluid: Fluid, speed: number, spread: number) {
+    if (fluid === 'none') return;
+    const l = Math.hypot(dx, dy) || 1;
+    const cols = FLUID_COLORS[fluid];
+    for (let i = 0; i < n; i++) {
+      const a = Math.atan2(dy / l, dx / l) + (Math.random() - 0.5) * 2 * spread;
+      const s = speed * (0.4 + Math.random() * 0.8);
+      this.push({ x, y, z: 4 + Math.random() * 6, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: 30 + Math.random() * 70, size: 1, color: cols[i % cols.length], gib: false, bounced: false, fluid, trailT: 0 });
+    }
+  }
+
+  private bit(x: number, y: number, dx: number, dy: number, speed: number, size: number, color: number, gib: boolean, fluid: Fluid) {
+    const a = Math.atan2(dy, dx) + (Math.random() - 0.5) * 2.4;
+    const s = speed * (0.4 + Math.random() * 0.9);
+    this.push({ x, y, z: 6 + Math.random() * 6, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: 50 + Math.random() * 90, size, color, gib, bounced: false, fluid, trailT: 0 });
+  }
+
+  private push(b: Bit) {
+    if (this.bits.length >= MAX_BITS) this.bits.shift();
+    this.bits.push(b);
+  }
+
+  update(dt: number): void {
+    const g = this.gfx;
+    g.clear();
+    const keep: Bit[] = [];
+    for (const b of this.bits) {
+      b.vz -= 380 * dt;
+      b.z += b.vz * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.x < 4 || b.x > W - 4 || b.y < 6 || b.y > H - 2) {
+        b.vx = -b.vx * 0.4;
+        b.vy = -b.vy * 0.4;
+        b.x = Phaser.Math.Clamp(b.x, 4, W - 4);
+        b.y = Phaser.Math.Clamp(b.y, 6, H - 2);
+      }
+      // Gibs leave a smear while they fly low.
+      if (b.gib && b.fluid !== 'none' && b.fluid !== 'bone' && b.z < 8) {
+        b.trailT -= dt;
+        if (b.trailT <= 0) {
+          b.trailT = 0.03;
+          this.drop(b.x, b.y, b.color, 1);
+        }
+      }
+      if (b.z <= 0) {
+        if (b.gib && !b.bounced) {
+          b.bounced = true;
+          b.z = 0;
+          b.vz = -b.vz * 0.35;
+          b.vx *= 0.5;
+          b.vy *= 0.5;
+          if (b.fluid === 'blood' || b.fluid === 'ichor') this.drop(b.x, b.y, b.color, 2);
+        } else {
+          if (b.fluid === 'blood' || b.fluid === 'ichor') this.drop(b.x, b.y, b.color, b.size + (b.gib ? 1 : 0));
+          else if (b.gib && b.fluid === 'bone') this.drop(b.x, b.y, b.color, 1);
+          continue;
+        }
+      }
+      keep.push(b);
+      g.fillStyle(b.color, 1);
+      g.fillRect(Math.round(b.x), Math.round(b.y - b.z), b.size, b.size);
+      if (b.gib && b.size >= 2) {
+        g.fillStyle(0x000000, 0.35);
+        g.fillRect(Math.round(b.x), Math.round(b.y), b.size, 1);
+      }
+    }
+    this.bits = keep;
+    // Fresh stains are glossy; they dry to a darker floor tint.
+    for (const list of [this.splats, this.drops]) {
+      for (const d of list) {
+        if (d.t >= 30) continue;
+        d.t += dt;
+        d.img.setAlpha(d.base * (1 - Math.min(1, d.t / 30) * 0.45));
+      }
+    }
+  }
+
+  private drop(x: number, y: number, color: number, size: number) {
+    const img = this.recycle(this.drops, MAX_DROPS, 'g_drop');
+    img.setPosition(Math.round(x), Math.round(y)).setTint(color).setScale(size, Math.max(1, size * 0.7)).setAlpha(0.9).setVisible(true);
+    this.drops[this.drops.length - 1].base = 0.9;
+  }
+
+  private decal(kind: 'splat' | 'ash' | 'scorch' | 'ice' | 'dust', x: number, y: number, scale: number, alpha: number, tintless: boolean, tint = 0xffffff) {
+    const variant = Math.floor(Math.random() * 4);
+    const img = this.recycle(this.splats, MAX_SPLATS, `g_${kind}${variant}`);
+    img.setPosition(Math.round(x), Math.round(y)).setScale(scale).setAlpha(alpha).setVisible(true).setFlipX(Math.random() < 0.5).setRotation(kind === 'splat' ? (Math.random() - 0.5) * 0.6 : 0);
+    if (tintless || kind !== 'splat') img.clearTint();
+    else img.setTint(tint);
+    if (kind === 'ash') img.setDepth(y - 2);
+    else img.setDepth(-95 + (kind === 'scorch' ? 0 : 0.5));
+    this.splats[this.splats.length - 1].base = alpha;
+  }
+
+  private recycle(list: Decal[], max: number, key: string): Phaser.GameObjects.Image {
+    let d: Decal;
+    if (list.length >= max) {
+      d = list.shift()!;
+      d.img.setTexture(key);
+    } else {
+      d = { img: this.w.phaser.add.image(0, 0, key).setDepth(-95), t: 0, base: 1 };
+    }
+    d.t = 0;
+    d.img.setDepth(-95).setRotation(0).setFlipX(false);
+    list.push(d);
+    return d.img;
+  }
+
+  // ───────── procedural decal textures ─────────
+  static makeTextures(scene: Phaser.Scene): void {
+    if (scene.textures.exists('g_drop')) return;
+    const make = (key: string, w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      draw(c.getContext('2d')!);
+      scene.textures.addCanvas(key, c);
+    };
+    const px = (ctx: CanvasRenderingContext2D, x: number, y: number, col: string, s = 1) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(Math.round(x), Math.round(y), s, s);
+    };
+    const blob = (ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, cols: string[], seed: number) => {
+      let r = seed;
+      const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+      for (let y = -ry; y <= ry; y++) {
+        for (let x = -rx; x <= rx; x++) {
+          const d = (x / rx) ** 2 + (y / ry) ** 2;
+          if (d < 0.55 + rnd() * 0.5) px(ctx, cx + x, cy + y, cols[d < 0.3 ? 0 : d < 0.7 ? 1 : 2]);
+        }
+      }
+      // Splatter droplets and streaks out from the middle.
+      for (let i = 0; i < 14; i++) {
+        const a = rnd() * Math.PI * 2;
+        const len = 0.9 + rnd() * 0.9;
+        for (let s = 0; s < 3; s++) px(ctx, cx + Math.cos(a) * rx * (len + s * 0.15), cy + Math.sin(a) * ry * (len + s * 0.15), cols[1 + (s > 0 ? 1 : 0)]);
+      }
+    };
+    make('g_drop', 1, 1, (ctx) => px(ctx, 0, 0, '#ffffff'));
+    for (let v = 0; v < 4; v++) {
+      // White-ish splat, tinted per fluid at runtime (shades survive the tint).
+      make(`g_splat${v}`, 24, 14, (ctx) => blob(ctx, 12, 7, 6 + (v % 2), 3 + (v >> 1), ['#ffffff', '#d0d0d0', '#a0a0a0'], 17 + v * 31));
+      make(`g_ash${v}`, 12, 7, (ctx) => {
+        blob(ctx, 6, 4, 4, 2, ['#3a3434', '#5a5252', '#2a2424'], 7 + v * 13);
+        px(ctx, 5, 2, '#7a7070');
+        px(ctx, 6 + (v % 2), 3, '#ff6a1c');
+      });
+      make(`g_scorch${v}`, 26, 14, (ctx) => {
+        ctx.globalAlpha = 0.65;
+        blob(ctx, 13, 7, 9, 4, ['#100808', '#1a1010', '#241818'], 3 + v * 11);
+      });
+      make(`g_ice${v}`, 20, 12, (ctx) => {
+        blob(ctx, 10, 6, 5, 3, ['#c8f4ff', '#8ae0ff', '#5ab0e0'], 23 + v * 7);
+        for (let i = 0; i < 4; i++) px(ctx, 4 + i * 4, 2 + ((i + v) % 3) * 3, '#ffffff', 2);
+      });
+      make(`g_dust${v}`, 18, 10, (ctx) => blob(ctx, 9, 5, 5, 2, ['#c8bea4', '#a89c80', '#8a8070'], 29 + v * 5));
+    }
+  }
+}
