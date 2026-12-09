@@ -21,7 +21,7 @@ import { ENEMIES } from '../config/enemies';
 import { DISCIPLINES, SKILL_NODES } from '../config/skills';
 import { SPELLS } from '../config/spells';
 import type { Element, EnemyId, SlotId, Stats } from '../config/types';
-import { CAMPAIGN_FINAL_WAVE, KING_WAVE, madnessLevel, MADNESS_START, waveParams as baseParams, livestockFor, LIVESTOCK, type ArenaKey, type WaveDef, type WaveParams } from '../config/waves';
+import { getWave, CAMPAIGN_FINAL_WAVE, KING_WAVE, madnessLevel, MADNESS_START, waveParams as baseParams, livestockFor, LIVESTOCK, type ArenaKey, type WaveDef, type WaveParams } from '../config/waves';
 import { ARENA_NAMES } from '../art/arena2';
 import { AllySystem } from '../game/allies';
 import { HazardSystem } from '../game/hazards';
@@ -277,7 +277,9 @@ export class GameScene extends Phaser.Scene implements World {
     this.events.once('shutdown', () => this.cleanup());
     this.events.once('destroy', () => this.cleanup());
 
-    this.waves.start(1);
+    const testWave = this.testStartWave();
+    if (testWave > 1) this.fastForwardTo(testWave);
+    this.waves.start(testWave);
     ui.emit('started', { mode: this.mode });
     this.time_(0.4, () => this.voice('begin'));
     audio.playMusic('battle');
@@ -1339,6 +1341,40 @@ export class GameScene extends Phaser.Scene implements World {
       this.comic.badge('health', p.x, p.y - 18, 0.9, 1.5);
       this.sfx('heal');
     }
+  }
+
+  /** ?test=N: a playtest link that starts the run at wave N (solo only; the run doesn't count). */
+  private testStartWave(): number {
+    if (this.coopSession) return 1;
+    const n = Number(new URLSearchParams(location.search).get('test'));
+    return Number.isFinite(n) && n > 1 ? Math.min(Math.floor(n), 300) : 1;
+  }
+
+  /** Level, skill points and health a player would have after clearing waves 1..N-1. */
+  private fastForwardTo(wave: number): void {
+    this.cheated = true;
+    let xp = 0;
+    let bonus = 0;
+    for (let w = 1; w < wave; w++) {
+      const d = getWave(w, new Rng(w));
+      for (const o of d.opening) xp += o.count * (ENEMIES[o.enemy]?.xp ?? 0);
+      for (const g of d.groups) xp += g.count * (ENEMIES[g.enemy]?.xp ?? 0);
+      if (d.boss) xp += ENEMIES[d.boss]?.xp ?? 0;
+      bonus += w >= KING_WAVE ? 0 : w > 40 ? 2 : w > 20 ? 1 : 0;
+    }
+    let need = xpToNext(this.build.level);
+    while (xp >= need) {
+      xp -= need;
+      this.build.addLevel();
+      need = xpToNext(this.build.level);
+    }
+    this.xp = xp;
+    this.build.points += bonus;
+    this.gold += wave * 40;
+    this.onBuildChanged();
+    this.player.hp = this.stats().maxHealth;
+    this.player.mana = this.stats().maxMana;
+    this.time_(1.2, () => this.callout(`TEST RUN · STARTING AT WAVE ${wave}`, 'big'));
   }
 
   gainXp(v: number): void {

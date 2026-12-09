@@ -327,6 +327,7 @@ export class App {
   /** Has this cutscene not been seen yet? Debug/test runs skip the story unless ?story=1. */
   private storyDue(id: CutsceneId): boolean {
     if (this.debug && !new URLSearchParams(location.search).has('story')) return false;
+    if (new URLSearchParams(location.search).has('test')) return false;
     return !loadSave().story.includes(id);
   }
 
